@@ -135,9 +135,9 @@ export async function assess(technician: APIRequestContext, id: string, opts: { 
   return act(technician, id, "assess", { expectedDoneOn: opts.on ?? bangkokToday(), ...by, reason: opts.reason });
 }
 
-/** #10 as the technician with one after photo; `rating` = the contractor stars of a contractor job. */
-export async function resolve(technician: APIRequestContext, id: string, rating?: number) {
-  return act(technician, id, "resolve", { note: "ล้างแผงคอยล์เย็น เปลี่ยนท่อน้ำทิ้ง", photoIds: [await uploadPhoto(technician)], ...(rating ? { contractorRating: rating } : {}) });
+/** #10 as the technician with one after photo; `rating` = the contractor stars of a contractor job; CR-062 cost = ไม่มีค่าใช้จ่าย unless given. */
+export async function resolve(technician: APIRequestContext, id: string, rating?: number, cost: { costType: string; costBudget?: number; costPoNo?: string } = { costType: "none" }) {
+  return act(technician, id, "resolve", { note: "ล้างแผงคอยล์เย็น เปลี่ยนท่อน้ำทิ้ง", photoIds: [await uploadPhoto(technician)], ...(rating ? { contractorRating: rating } : {}), ...cost });
 }
 
 /** #11 as the reporter: the stars close the ticket. */

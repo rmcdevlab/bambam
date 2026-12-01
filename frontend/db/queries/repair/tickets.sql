@@ -41,6 +41,7 @@ SELECT
     t.expected_done_on, t.assessed_at, t.work_by,
     t.contractor_id, ct.name AS contractor_name, t.contractor_rating, t.contractor_rating_comment,
     t.assignee_id, asg.name AS assignee_name, asg.role_name AS assignee_role_name,
+    t.cost_type, t.cost_budget, t.cost_po_no,
     t.auto_close_at, t.resolved_at, t.closed_at, t.created_at, t.updated_at,
     EXISTS (SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = @viewer_id) AS viewer_subscribed,
     (SELECT count(*) FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id) AS subscriber_count
@@ -243,7 +244,7 @@ WHERE t.id = @id;
 
 -- name: LockTicket :one
 -- Every status change locks the row first, so concurrent actions see each other's result.
-SELECT id, status, closed_reason, reporter_id, expected_done_on, work_by, contractor_id, contractor_rating, send_back_count FROM repair.tickets
+SELECT id, status, closed_reason, reporter_id, expected_done_on, work_by, contractor_id, assignee_id, contractor_rating, send_back_count FROM repair.tickets
 WHERE id = @id
 FOR UPDATE;
 
@@ -260,9 +261,28 @@ SET expected_done_on = @expected_done_on, holder_id = @technician_id,
     assessed_at = COALESCE(assessed_at, @now), updated_at = @now
 WHERE id = @id;
 
+-- name: ChangeRepairer :exec
+-- CR-064 (#38): who does the work changes without touching the date. Same rating rule as AssessTicket: a new contractor
+-- drops the old contractor's rating.
+UPDATE repair.tickets
+SET work_by = @work_by,
+    contractor_rating = CASE WHEN contractor_id IS NOT DISTINCT FROM sqlc.narg('contractor_id')::uuid THEN contractor_rating END,
+    contractor_rating_comment = CASE WHEN contractor_id IS NOT DISTINCT FROM sqlc.narg('contractor_id')::uuid THEN contractor_rating_comment END,
+    contractor_id = sqlc.narg('contractor_id')::uuid,
+    assignee_id = sqlc.narg('assignee_id')::uuid,
+    updated_at = @now
+WHERE id = @id;
+
+-- name: RepairerNames :one
+-- CR-064: names for the `repairer_changed` snapshot (kept in the event, so later renames do not rewrite history).
+SELECT (SELECT c.name FROM repair.contractors c WHERE c.id = sqlc.narg('contractor_id')::uuid) AS contractor_name,
+       (SELECT p.name FROM repair.people p WHERE p.id = sqlc.narg('assignee_id')::uuid) AS assignee_name;
+
 -- name: ResolveTicket :exec
+-- CR-062: the cost (type, amount in baht, PO number) is recorded with the result; a rework's result replaces it.
 UPDATE repair.tickets
 SET status = 'resolved', result_note = @note, resolved_by_id = @technician_id, holder_id = @technician_id,
+    cost_type = @cost_type, cost_budget = sqlc.narg('cost_budget')::numeric, cost_po_no = sqlc.narg('cost_po_no')::text,
     contractor_rating = COALESCE(sqlc.narg('contractor_rating')::smallint, contractor_rating),
     contractor_rating_comment = CASE WHEN sqlc.narg('contractor_rating')::smallint IS NULL THEN contractor_rating_comment
                                      ELSE sqlc.narg('contractor_rating_comment')::text END,
@@ -303,9 +323,11 @@ SET status = 'closed', closed_reason = 'auto_closed', closed_at = @now, auto_clo
 WHERE status = 'resolved' AND auto_close_at <= @now
 RETURNING id;
 
--- name: InsertAutoClosedEvents :exec
+-- name: InsertAutoClosedEvents :many
+-- CR-063: returns the events so maintenance can queue their e-mails.
 INSERT INTO repair.ticket_events (ticket_id, type, created_at)
-SELECT unnest(@ticket_ids::uuid[]), 'auto_closed', @now;
+SELECT unnest(@ticket_ids::uuid[]), 'auto_closed', @now
+RETURNING id, ticket_id;
 
 -- name: ListRecentPlaces :many
 -- "ที่เคยแจ้ง" (#28, CR-008, CR-014): the reporter's last 3 distinct rooms on active buildings / floors / rooms;

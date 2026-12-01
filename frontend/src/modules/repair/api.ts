@@ -38,6 +38,7 @@ import type {
   AssetType,
   Building,
   Category,
+  ChangeRepairerRequest,
   CloseRequest,
   ConfirmRequest,
   Contractor,
@@ -238,6 +239,11 @@ export function confirmTicket(id: string, req: ConfirmRequest): Promise<TicketDe
 /** S08: reporter sends the work back with a reason → reworking. */
 export function sendBackTicket(id: string, req: SendBackRequest): Promise<TicketDetail> {
   return http.post<TicketDetail>(`${ticketPath(id)}/send-back`, req);
+}
+
+/** #38 (CR-064): technician changes who does the work (incl. from จัดหาผ่าน CPO to the real repairer); the date stays. */
+export function changeRepairer(id: string, req: ChangeRepairerRequest): Promise<TicketDetail> {
+  return http.post<TicketDetail>(`${ticketPath(id)}/repairer`, req);
 }
 
 /** #37 (CR-059): technician / Admin posts a progress update (message + 0–5 photos) while the job is in repair or reworking. */

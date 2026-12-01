@@ -23,6 +23,7 @@ const messages: Partial<Record<RepairErrorCode, string>> = {
   INVALID_STATE: "งานนี้มีการเปลี่ยนแปลง โหลดข้อมูลล่าสุดให้แล้ว",
   ASSESSMENT_REQUIRED: "กดเริ่มดำเนินการ (กำหนดวันที่คาดว่าจะเสร็จ และผู้ดำเนินการซ่อม) ก่อนบันทึกผล", // CR-034 copy
   ASSIGNEE_INVALID: "ช่างคนนี้รับงานซ่อมไม่ได้แล้ว เลือกคนอื่น", // CR-034 (#9)
+  REPAIRER_REQUIRED: "งานนี้ยังจัดหาผ่าน CPO อยู่ ระบุผู้ซ่อมก่อนบันทึกผล", // CR-064 (#10)
   CONTRACTOR_NOT_FOUND: "ไม่พบช่างภายนอกนี้ หรือถูกปิดใช้งานแล้ว",
   CONTRACTOR_TYPE_NOT_FOUND: "ประเภทช่างบางรายการไม่มีในระบบแล้ว เลือกใหม่อีกครั้ง",
   CONTRACTOR_NAME_TAKEN: "มีช่างภายนอกชื่อนี้แล้ว",
@@ -134,12 +135,24 @@ export const assessFieldMessages: FieldMessages = {
   reason: { REQUIRED: "กรุณาใส่เหตุผลที่เลื่อน", TOO_LONG: "ไม่เกิน 100 ตัวอักษร" },
 };
 
+/** #38 เปลี่ยนผู้ซ่อม (CR-064). */
+export const repairerFieldMessages: FieldMessages = {
+  workBy: { REQUIRED: "เลือกประเภทผู้ดำเนินการซ่อม", INVALID: "เลือกประเภทผู้ดำเนินการซ่อม", UNCHANGED: "เลือกผู้ซ่อมคนใหม่ ยังเป็นผู้ซ่อมเดิมอยู่" },
+  contractorId: { REQUIRED: "เลือกช่างภายนอก", INVALID: "เลือกช่างภายนอก" },
+  assigneeId: { REQUIRED: "เลือกช่างผู้รับผิดชอบ", INVALID: "เลือกช่างผู้รับผิดชอบ" },
+  reason: { TOO_LONG: "ไม่เกิน 200 ตัวอักษร" },
+};
+
 /** S10 resolve. */
 export const resolveFieldMessages: FieldMessages = {
   note: { REQUIRED: "กรุณาใส่รายละเอียดการซ่อม", TOO_LONG: "ไม่เกิน 500 ตัวอักษร" }, // CR-034
   photoIds: { MIN_ITEMS: "แนบรูปหลังซ่อมอย่างน้อย 1 รูป", MAX_ITEMS: "แนบได้สูงสุด 5 รูป", INVALID: "มีรูปที่อัปโหลดไม่สำเร็จ ลองใหม่หรือลบรูปนั้น" },
   contractorRating: { REQUIRED: "ให้คะแนนช่างภายนอก", INVALID: "ให้คะแนนช่างภายนอก" },
   contractorRatingComment: { TOO_LONG: "ไม่เกิน 500 ตัวอักษร" },
+  // CR-062
+  costType: { REQUIRED: "เลือกประเภทค่าใช้จ่าย", INVALID: "เลือกประเภทค่าใช้จ่าย" },
+  costBudget: { REQUIRED: "กรอก Budget", INVALID: "กรอกจำนวนเงินมากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง" },
+  costPoNo: { REQUIRED: "กรอกเลขที่ PO", TOO_LONG: "ไม่เกิน 30 ตัวอักษร" },
 };
 
 /** S08 confirm + send back. */

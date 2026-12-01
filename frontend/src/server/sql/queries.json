@@ -363,6 +363,12 @@
       "year"
     ]
   },
+  "repair.ListTicketEmailRecipients": {
+    "sql": "\n\n\nSELECT u.id, u.email, p.name, x.role\nFROM (\n    SELECT t.reporter_id AS user_id, 'reporter' AS role, 1 AS rank FROM repair.tickets t WHERE t.id = $1\n    UNION ALL\n    SELECT s.user_id, 'subscriber', 2 FROM repair.ticket_subscribers s WHERE s.ticket_id = $1\n    UNION ALL\n    SELECT t.assignee_id, 'technician', 3 FROM repair.tickets t WHERE t.id = $1 AND t.assignee_id IS NOT NULL\n    UNION ALL\n    SELECT t.holder_id, 'technician', 3 FROM repair.tickets t WHERE t.id = $1 AND t.holder_id IS NOT NULL\n    UNION ALL\n    SELECT au.id, 'admin', 4\n    FROM platform.users au\n    JOIN platform.user_roles ur ON ur.employee_code = au.employee_code\n    JOIN platform.roles r ON r.id = ur.role_id\n    WHERE r.key = 'admin'\n) x\nJOIN platform.users u ON u.id = x.user_id\nJOIN repair.people p ON p.id = u.id\nWHERE u.email IS NOT NULL AND btrim(u.email) <> ''\nORDER BY x.rank, u.id;",
+    "params": [
+      "ticket_id"
+    ]
+  },
   "repair.InsertPhoto": {
     "sql": "INSERT INTO repair.photos (id, uploader_id, content_type, size_bytes, storage_key, thumb_key, thumb_content_type)\nVALUES ($1, $2, $3, $4, $5, $6, $7);",
     "params": [
@@ -658,7 +664,7 @@
     ]
   },
   "repair.GetTicket": {
-    "sql": "SELECT\n    t.id, t.ticket_no, t.status, t.closed_reason, t.priority, t.priority_source,\n    t.category_id, c.name AS category_name, c.icon AS category_icon, t.category_other, t.symptom_other,\n    t.building_id, b.name AS building_name,\n    t.floor_id, f.name AS floor_name,\n    t.room_id, rm.name AS room_name,\n    t.location_detail, t.details, t.asset_code, ast.code AS linked_asset_code, ast.name AS linked_asset_name,\n    t.reporter_id, rp.name AS reporter_name, rp.department AS reporter_department,\n    t.holder_id, hp.name AS holder_name, hp.department AS holder_department,\n    t.result_note,\n    t.resolved_by_id, rb.name AS resolved_by_name, rb.department AS resolved_by_department,\n    t.rating, t.rating_comment, t.send_back_count,\n    t.expected_done_on, t.assessed_at, t.work_by,\n    t.contractor_id, ct.name AS contractor_name, t.contractor_rating, t.contractor_rating_comment,\n    t.assignee_id, asg.name AS assignee_name, asg.role_name AS assignee_role_name,\n    t.auto_close_at, t.resolved_at, t.closed_at, t.created_at, t.updated_at,\n    EXISTS (SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = $1) AS viewer_subscribed,\n    (SELECT count(*) FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id) AS subscriber_count\nFROM repair.tickets t\nLEFT JOIN repair.categories c ON c.id = t.category_id\nJOIN platform.buildings b ON b.id = t.building_id\nJOIN platform.floors f ON f.id = t.floor_id\nLEFT JOIN platform.rooms rm ON rm.id = t.room_id\nJOIN repair.people rp ON rp.id = t.reporter_id\nLEFT JOIN repair.people hp ON hp.id = t.holder_id\nLEFT JOIN repair.people rb ON rb.id = t.resolved_by_id\nLEFT JOIN repair.contractors ct ON ct.id = t.contractor_id\nLEFT JOIN repair.staff asg ON asg.id = t.assignee_id\nLEFT JOIN platform.assets ast ON ast.id = t.asset_id\nWHERE t.id = $2;",
+    "sql": "SELECT\n    t.id, t.ticket_no, t.status, t.closed_reason, t.priority, t.priority_source,\n    t.category_id, c.name AS category_name, c.icon AS category_icon, t.category_other, t.symptom_other,\n    t.building_id, b.name AS building_name,\n    t.floor_id, f.name AS floor_name,\n    t.room_id, rm.name AS room_name,\n    t.location_detail, t.details, t.asset_code, ast.code AS linked_asset_code, ast.name AS linked_asset_name,\n    t.reporter_id, rp.name AS reporter_name, rp.department AS reporter_department,\n    t.holder_id, hp.name AS holder_name, hp.department AS holder_department,\n    t.result_note,\n    t.resolved_by_id, rb.name AS resolved_by_name, rb.department AS resolved_by_department,\n    t.rating, t.rating_comment, t.send_back_count,\n    t.expected_done_on, t.assessed_at, t.work_by,\n    t.contractor_id, ct.name AS contractor_name, t.contractor_rating, t.contractor_rating_comment,\n    t.assignee_id, asg.name AS assignee_name, asg.role_name AS assignee_role_name,\n    t.cost_type, t.cost_budget, t.cost_po_no,\n    t.auto_close_at, t.resolved_at, t.closed_at, t.created_at, t.updated_at,\n    EXISTS (SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = $1) AS viewer_subscribed,\n    (SELECT count(*) FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id) AS subscriber_count\nFROM repair.tickets t\nLEFT JOIN repair.categories c ON c.id = t.category_id\nJOIN platform.buildings b ON b.id = t.building_id\nJOIN platform.floors f ON f.id = t.floor_id\nLEFT JOIN platform.rooms rm ON rm.id = t.room_id\nJOIN repair.people rp ON rp.id = t.reporter_id\nLEFT JOIN repair.people hp ON hp.id = t.holder_id\nLEFT JOIN repair.people rb ON rb.id = t.resolved_by_id\nLEFT JOIN repair.contractors ct ON ct.id = t.contractor_id\nLEFT JOIN repair.staff asg ON asg.id = t.assignee_id\nLEFT JOIN platform.assets ast ON ast.id = t.asset_id\nWHERE t.id = $2;",
     "params": [
       "viewer_id",
       "id"
@@ -760,7 +766,7 @@
     ]
   },
   "repair.LockTicket": {
-    "sql": "\nSELECT id, status, closed_reason, reporter_id, expected_done_on, work_by, contractor_id, contractor_rating, send_back_count FROM repair.tickets\nWHERE id = $1\nFOR UPDATE;",
+    "sql": "\nSELECT id, status, closed_reason, reporter_id, expected_done_on, work_by, contractor_id, assignee_id, contractor_rating, send_back_count FROM repair.tickets\nWHERE id = $1\nFOR UPDATE;",
     "params": [
       "id"
     ]
@@ -777,11 +783,31 @@
       "id"
     ]
   },
+  "repair.ChangeRepairer": {
+    "sql": "\n\nUPDATE repair.tickets\nSET work_by = $1,\n    contractor_rating = CASE WHEN contractor_id IS NOT DISTINCT FROM $2::uuid THEN contractor_rating END,\n    contractor_rating_comment = CASE WHEN contractor_id IS NOT DISTINCT FROM $2::uuid THEN contractor_rating_comment END,\n    contractor_id = $2::uuid,\n    assignee_id = $3::uuid,\n    updated_at = $4\nWHERE id = $5;",
+    "params": [
+      "work_by",
+      "contractor_id",
+      "assignee_id",
+      "now",
+      "id"
+    ]
+  },
+  "repair.RepairerNames": {
+    "sql": "\nSELECT (SELECT c.name FROM repair.contractors c WHERE c.id = $1::uuid) AS contractor_name,\n       (SELECT p.name FROM repair.people p WHERE p.id = $2::uuid) AS assignee_name;",
+    "params": [
+      "contractor_id",
+      "assignee_id"
+    ]
+  },
   "repair.ResolveTicket": {
-    "sql": "UPDATE repair.tickets\nSET status = 'resolved', result_note = $1, resolved_by_id = $2, holder_id = $2,\n    contractor_rating = COALESCE($3::smallint, contractor_rating),\n    contractor_rating_comment = CASE WHEN $3::smallint IS NULL THEN contractor_rating_comment\n                                     ELSE $4::text END,\n    resolved_at = $5, auto_close_at = $6, updated_at = $5\nWHERE id = $7;",
+    "sql": "\nUPDATE repair.tickets\nSET status = 'resolved', result_note = $1, resolved_by_id = $2, holder_id = $2,\n    cost_type = $3, cost_budget = $4::numeric, cost_po_no = $5::text,\n    contractor_rating = COALESCE($6::smallint, contractor_rating),\n    contractor_rating_comment = CASE WHEN $6::smallint IS NULL THEN contractor_rating_comment\n                                     ELSE $7::text END,\n    resolved_at = $8, auto_close_at = $9, updated_at = $8\nWHERE id = $10;",
     "params": [
       "note",
       "technician_id",
+      "cost_type",
+      "cost_budget",
+      "cost_po_no",
       "contractor_rating",
       "contractor_rating_comment",
       "now",
@@ -833,7 +859,7 @@
     ]
   },
   "repair.InsertAutoClosedEvents": {
-    "sql": "INSERT INTO repair.ticket_events (ticket_id, type, created_at)\nSELECT unnest($1::uuid[]), 'auto_closed', $2;",
+    "sql": "\nINSERT INTO repair.ticket_events (ticket_id, type, created_at)\nSELECT unnest($1::uuid[]), 'auto_closed', $2\nRETURNING id, ticket_id;",
     "params": [
       "ticket_ids",
       "now"
@@ -1051,6 +1077,49 @@
     "sql": "\nSELECT a.created_at, a.data,\n       a.actor_user_id, au.employee_code AS actor_employee_code, au.first_name_th AS actor_first_name_th,\n       au.last_name_th AS actor_last_name_th, au.first_name_en AS actor_first_name_en,\n       au.last_name_en AS actor_last_name_en, au.department AS actor_department\nFROM platform.audit_log a\nLEFT JOIN platform.users au ON au.id = a.actor_user_id\nWHERE a.target_type = 'user' AND a.target_id = $1 AND a.action = 'role_change'\nORDER BY a.created_at DESC\nLIMIT 50;",
     "params": [
       "target_id"
+    ]
+  },
+  "platform.InsertEmails": {
+    "sql": "\nINSERT INTO platform.email_outbox (\n    ref_type, ref_id, topic, to_user_id, to_email, recipient_role, subject, html_body, text_body,\n    next_attempt_at, created_at, updated_at)\nSELECT $1, $2, $3, m.to_user_id, m.to_email, m.recipient_role, m.subject, m.html_body, m.text_body,\n       $4, $4, $4\nFROM jsonb_to_recordset($5::jsonb) AS m (\n    to_user_id uuid, to_email text, recipient_role text, subject text, html_body text, text_body text);",
+    "params": [
+      "ref_type",
+      "ref_id",
+      "topic",
+      "now",
+      "messages"
+    ]
+  },
+  "platform.ClaimDueEmails": {
+    "sql": "\n\nUPDATE platform.email_outbox o\nSET attempts = o.attempts + 1, next_attempt_at = $1, updated_at = $2\nWHERE o.id IN (\n    SELECT q.id FROM platform.email_outbox q\n    WHERE q.status = 'pending' AND q.next_attempt_at <= $2 AND q.created_at > $3\n    ORDER BY q.next_attempt_at, q.created_at\n    LIMIT $4\n    FOR UPDATE SKIP LOCKED)\nRETURNING o.id, o.to_email, o.subject, o.html_body, o.text_body, o.attempts;",
+    "params": [
+      "lease_until",
+      "now",
+      "not_before",
+      "max_rows"
+    ]
+  },
+  "platform.MarkEmailSent": {
+    "sql": "UPDATE platform.email_outbox SET status = 'sent', sent_at = $1, last_error = NULL, updated_at = $1 WHERE id = $2;",
+    "params": [
+      "now",
+      "id"
+    ]
+  },
+  "platform.MarkEmailRetry": {
+    "sql": "\nUPDATE platform.email_outbox\nSET status = $1, next_attempt_at = $2, last_error = $3, updated_at = $4\nWHERE id = $5;",
+    "params": [
+      "status",
+      "next_attempt_at",
+      "last_error",
+      "now",
+      "id"
+    ]
+  },
+  "platform.ExpireStaleEmails": {
+    "sql": "UPDATE platform.email_outbox SET status = 'expired', updated_at = $1\nWHERE status = 'pending' AND created_at <= $2;",
+    "params": [
+      "now",
+      "not_before"
     ]
   },
   "platform.ListPlanBuildings": {

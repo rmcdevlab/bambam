@@ -64,9 +64,9 @@ test("all native backend modules against PostgreSQL",async()=>{
  await test.step("technician assessment, rescheduling, resolve/send-back, confirmation preserve workflow",async()=>{
   const assessed=await ok(w,`repair/tickets/${ticketId}/assess`,"POST",{expectedDoneOn:"2099-01-01",workBy:"in_house",assigneeId:w.id});assert.equal(assessed.step,"in_repair");
   const rescheduled=await call(w,`repair/tickets/${ticketId}/assess`,"POST",{expectedDoneOn:"2099-01-02",workBy:"in_house",assigneeId:w.id});assert.equal(rescheduled.error.fields.reason,"REQUIRED");
-  await ok(w,`repair/tickets/${ticketId}/resolve`,"POST",{note:"fixed",photoIds:[await upload(w)]});
+  await ok(w,`repair/tickets/${ticketId}/resolve`,"POST",{note:"fixed",photoIds:[await upload(w)],costType:"none"});
   await ok(e,`repair/tickets/${ticketId}/send-back`,"POST",{reason:"still broken",photoIds:[]});
-  await ok(w,`repair/tickets/${ticketId}/resolve`,"POST",{note:"fixed again",photoIds:[await upload(w)]});
+  await ok(w,`repair/tickets/${ticketId}/resolve`,"POST",{note:"fixed again",photoIds:[await upload(w)],costType:"none"});
   const closed=await ok(e,`repair/tickets/${ticketId}/confirm`,"POST",{rating:5});assert.equal(closed.closedReason,"confirmed");
   assert.equal((await call(w,`repair/tickets/${ticketId}/resolve`,"POST",{})).error.code,"TICKET_CLOSED");
  });
@@ -76,7 +76,7 @@ test("all native backend modules against PostgreSQL",async()=>{
   assert.equal((await call(w,"repair/contractors","POST",{name:"native contractor",typeIds:[type.id]})).error.code,"CONTRACTOR_NAME_TAKEN");
   const created=await ok(e,"repair/tickets","POST",{...base(),photoIds:[await upload(e)]});
   await ok(w,`repair/tickets/${created.id}/assess`,"POST",{expectedDoneOn:"2099-01-01",workBy:"contractor",contractorId});
-  await ok(w,`repair/tickets/${created.id}/resolve`,"POST",{note:"done",photoIds:[await upload(w)],contractorRating:4});
+  await ok(w,`repair/tickets/${created.id}/resolve`,"POST",{note:"done",photoIds:[await upload(w)],contractorRating:4,costType:"ga",costBudget:1500});
   const reporter=await ok(e,`repair/tickets/${created.id}`);assert.equal(reporter.contractor,null);assert.equal(reporter.result.contractorRating,null);
   const technician=await ok(w,`repair/tickets/${created.id}`);assert.equal(technician.result.contractorRating,4);await ok(w,`repair/contractors/${contractorId}/jobs`);
  });

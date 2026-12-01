@@ -1,5 +1,7 @@
 # S10 — บันทึกผลซ่อม
 
+> **CR-062 (2026-11-30):** under `รายละเอียดการซ่อม`: `ประเภทค่าใช้จ่าย *` + lock caption `เห็นเฉพาะช่างและ Admin`; segmented `GA | CAPEX | ไม่มีค่าใช้จ่าย` (none preselected; rework starts from the previous values). GA → `Budget (บาท) *`; CAPEX → `Budget (บาท) *` + `เลขที่ PO *` side by side from `sm`. Errors `เลือกประเภทค่าใช้จ่าย` · `กรอก Budget` · `กรอกจำนวนเงินมากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง` · `กรอกเลขที่ PO`. CR-064: a CPO job opened here shows the forbidden state `งานนี้ยังจัดหาผ่าน CPO อยู่ กด ระบุผู้ซ่อม ในหน้างานก่อนบันทึกผล`. Specs: `changes/CR-062.md`, `changes/CR-064.md`.
+
 > **CR-046 (2026-11-17):** the responsible card moves into one group at the end of the form — `ผู้ดำเนินการซ่อมและการประเมิน` (contractor job: shop, types, `ผู้ติดต่อ: … · phone` from #19, then `คะแนนช่างภายนอก` + `ประเมินผลงานของร้านที่แสดงด้านบน · เห็นเฉพาะช่างและ Admin`, stars, comment) or `ผู้ดำเนินการซ่อม` (in-house: technician + `ผู้แจ้งจะเป็นผู้ให้คะแนนหลังจากตรวจรับงานซ่อม`).
 
 Status: APPROVED (2026-10-14) · CR-024 applied 2026-10-26 (block below) · CR-034 applied 2026-11-01 (block below)

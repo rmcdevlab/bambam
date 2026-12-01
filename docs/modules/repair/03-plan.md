@@ -847,6 +847,18 @@ Rework after accepted stages (repair + one settings permission key + app shell).
 - [x] Migration `20261123000001` applied to the `frontend/.env` database (2026-11-23)
 - [x] Full e2e on the test stack (Docker test DB), owner acceptance 2026-11-24 (`repair-cr-059`)
 
+## Stage CR-062–064 — จัดหาผ่าน CPO + เปลี่ยนผู้ซ่อม, ประเภทค่าใช้จ่าย, automatic e-mail (CR-062, CR-063, CR-064)
+
+Rework after accepted stages (repair + platform mail). Specs: `changes/CR-064.md`, `changes/CR-062.md`, `changes/CR-063.md` (part 3 — Admin work categories / moving a job — designed only).
+
+- [x] Migrations `20261130000001` (work_by `cpo`, event `repairer_changed`), `20261130000002` (cost columns), `20261130000003` (`platform.email_outbox`)
+- [x] #9 accepts `cpo`; #38 `POST /tickets/{id}/repairer`; #10 `REPAIRER_REQUIRED` + cost fields; `allowedActions` `change_repairer`; `result.cost` staff-only; route allowlist
+- [x] S17 third choice; S07 band (ระบุผู้ซ่อม / เปลี่ยนผู้ซ่อม), dialog, timeline, info tab; S10 ประเภทค่าใช้จ่าย; S07 / PDF cost (staff)
+- [x] E-mail: outbox queued in the action's transaction, one mail per person per action, recipients per CR-063, SMTP sender (`nodemailer`) after commit + interval, retry / expire; auto-close e-mail
+- [x] e2e `F21-cr064-cpo-repairer`, `F21-cr062-resolve-cost`, `F21-cr063-email`; existing resolve flows send a cost
+- [ ] Owner: SMTP host / port / account / sender address for production; confirm `Budget` = amount in baht
+- [ ] Owner acceptance
+
 ## Decisions recorded with this plan (DECISIONS.md)
 
 - D-021 IDs are UUIDs (not guessable in URLs; tickets are shown by `ticketNo`)

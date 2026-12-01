@@ -13,6 +13,7 @@ Approved 2026-11-19. One Next.js 16.4.6 application now serves the UI, auth, rep
 - Server startup validates configuration, assigns configured Superadmins and initializes dev/UAT demo users. `proxy.ts` is only a UI gate; each native API resolves the session and reloads effective permissions. (CR-056)
 - Photos use `PHOTO_STORAGE_DIR` (development default `frontend/data/photos`, explicit persistent directory required in UAT/production). Existing files stay accessible when this points to their original directory. Do not store uploads in `public/`. (CR-056)
 - The Node server's instrumentation runs maintenance every `MAINTENANCE_INTERVAL` (default 10 minutes; dev `.env` uses 1 minute); a PostgreSQL advisory lock prevents overlapping processes. `MAINTENANCE_SCHEDULER=external` instead requires a scheduled `POST /api/internal/maintenance` (every 10 minutes is enough) with a server-only bearer secret. Due tickets close after the existing 72-hour window (`REPAIR_AUTO_CLOSE_AFTER` can shorten it outside production for testing; the window is fixed when the technician resolves), expired sessions are removed, and unattached uploads expire after 24 hours. Hosting has not been selected; deployment must provide reliable scheduling and persistent/shared photo storage. (CR-056)
+- E-mail (repair CR-063): services queue messages in `platform.email_outbox` inside the transaction of the change they report (`server/platform/mailer.ts` `queueEmails`, behind a savepoint so a mail problem never undoes the change). The sender (`nodemailer`, SMTP from env) runs right after each commit and every `EMAIL_SEND_INTERVAL` in every instance with `SMTP_HOST`; claims are leased with `FOR UPDATE SKIP LOCKED`; failures retry after 1 / 5 / 15 / 60 min, then `failed`; anything older than `EMAIL_EXPIRE_AFTER` becomes `expired` (also swept by maintenance). Logs carry counts and error codes only.
 
 ## API conventions
 
@@ -85,6 +86,12 @@ How dev → production switching works: **code is identical; only env vars diffe
 | `MAINTENANCE_INTERVAL` | server | `1m` in dev `.env` (default `10m`) | `10m`; Go duration, 10 s – 24 h; interval mode only |
 | `MAINTENANCE_JOB_SECRET` | server secret | optional | optional separate secret, at least 32 chars; otherwise session secret is used for the internal job endpoint |
 | `REPAIR_AUTO_CLOSE_AFTER` | server | `72h`; may be shortened (e.g. `5m`) to test auto-close | ignored, always `72h` |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | server | unset = e-mail queued, not sent (repair CR-063) | company SMTP relay; port default 587, `SMTP_SECURE=true` for TLS on connect (465) |
+| `SMTP_USER` / `SMTP_PASSWORD` | server secret | optional | relay account if the relay needs one |
+| `MAIL_FROM` | server | — | required with `SMTP_HOST`, e.g. `BAMBAM <bambam@…>` |
+| `MAIL_MAILER` / `MAIL_HOST` / `MAIL_PORT` / `MAIL_USERNAME` / `MAIL_PASSWORD` / `MAIL_ENCRYPTION` / `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME` | server (password secret) | Laravel-style aliases used when `SMTP_*` is unset (dev `.env` uses them: Hostinger, 465 SSL) | same; `MAIL_ENCRYPTION=ssl` = TLS on connect; `MAIL_MAILER` other than `smtp` turns the aliases off |
+| `EMAIL_SEND_INTERVAL` / `EMAIL_EXPIRE_AFTER` | server | `30s` / `24h` | retry sweep interval (5 s – 1 h) / queued mail older than this is never sent |
+| `APP_PUBLIC_URL` | server | default `https://rmc.cipcloud.net/bambam` (owner 2026-12-01: mail links always open production) | base URL of links in e-mails, incl. base path |
 | `NEXT_PUBLIC_API_BASE_URL` | browser build | `/api/v1` | `/api/v1` |
 | `NEXT_PUBLIC_USE_MOCKS` | browser build | `false` for the real app | `false` |
 | `NEXT_PUBLIC_ROLE_SWITCHER` | browser build | `true` | `false` |

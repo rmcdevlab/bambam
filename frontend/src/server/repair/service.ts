@@ -8,6 +8,8 @@ import { one,rows,query,ref,page,uuid,ids,text,nullable,invalid,fail,escapeLike,
 import { requirePermission as permit } from "../platform/permissions";
 import type { User } from "../platform/service";
 import * as repo from "./repository";
+import { notifyTicket } from "./notify";
+import { kickEmails } from "../platform/mailer";
 export const can=(u:User,p:string)=>u.permissions.includes(p);
 const report=(u:User)=>permit(u.permissions,"repair.ticket.report");
 export const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -51,9 +53,44 @@ export async function attach(db:DB,id:string,u:User,photoIds:string[],kind:strin
  if(owned.length!==photoIds.length)fail("PHOTO_NOT_FOUND");
  await query("repair.MarkPhotosAttached",{ids:photoIds},db);await query("repair.InsertTicketPhotos",{photo_ids:photoIds,ticket_id:id,kind,event_id:eventId},db);
 }
-export async function event(db:DB,id:string,u:User,type:string,note:string|null=null,data:Row={},photos:string[]=[],kind:string|null=null) {
- const eventId=randomUUID();await query("repair.InsertTicketEvent",{id:eventId,ticket_id:id,type,actor_id:u.id,note,data:JSON.stringify(data),created_at:new Date()},db);
+// CR-063: the events each transaction adds, so its e-mails go out once per action (not once per event).
+const added=new WeakMap<object,string[]>();
+export async function event(db:DB,id:string,u:User,type:string,note:string|null=null,data:Row={},photos:string[]=[],kind:string|null=null,at=new Date()) {
+ const eventId=randomUUID();await query("repair.InsertTicketEvent",{id:eventId,ticket_id:id,type,actor_id:u.id,note,data:JSON.stringify(data),created_at:at},db);
  if(kind)await attach(db,id,u,photos,kind,eventId);
+ added.set(db,[...(added.get(db)??[]),eventId]);
+}
+/** Queues this transaction's e-mails (CR-063); call last inside the transaction. */
+async function mail(db:DB,id:string,u:User) {const ids=added.get(db)??[];added.delete(db);await notifyTicket(db,id,u.id,ids);}
+
+// CR-064: who does the work - ช่างของบริษัท (+ ช่างผู้รับผิดชอบ), ช่างภายนอก (+ the shop) or จัดหาผ่าน CPO (nobody named yet).
+const WORK_BY=["in_house","contractor","cpo"];
+type Repairer={workBy:string;contractorId:string|null;assigneeId:string|null};
+async function repairerOf(b:Row,db:DB):Promise<Repairer> {
+ const workBy=b.workBy;if(!WORK_BY.includes(workBy))invalid({workBy:workBy?"INVALID":"REQUIRED"});
+ const contractorId=workBy==="contractor"?uuid(b.contractorId,"contractorId"):null,assigneeId=workBy==="in_house"?uuid(b.assigneeId,"assigneeId"):null;
+ if(contractorId&&!Object.values(await one("repair.ActiveContractorExists",{id:contractorId},db))[0])fail("CONTRACTOR_NOT_FOUND");
+ if(assigneeId&&!Object.values(await one("repair.IsTechnician",{id:assigneeId},db))[0])fail("ASSIGNEE_INVALID");
+ return {workBy,contractorId,assigneeId};
+}
+const current=(t:Row):Repairer=>({workBy:t.work_by,contractorId:t.contractor_id??null,assigneeId:t.assignee_id??null});
+const same=(a:Repairer,b:Repairer)=>a.workBy===b.workBy&&a.contractorId===b.contractorId&&a.assigneeId===b.assigneeId;
+/** One side of a repairer_changed event, with names as they are now (history keeps them if renamed later). */
+async function snapshot(r:Repairer,db:DB) {
+ const n=await one("repair.RepairerNames",{contractor_id:r.contractorId,assignee_id:r.assigneeId},db);
+ return {workBy:r.workBy,...(r.contractorId?{contractor:{id:r.contractorId,name:n.contractor_name}}:{}),...(r.assigneeId?{assignee:{id:r.assigneeId,name:n.assignee_name}}:{})};
+}
+// CR-062: the cost recorded with the result - GA / CAPEX need the amount in baht (> 0, 2 decimals), CAPEX the PO number.
+function costOf(b:Row) {
+ const type=b.costType;if(!["ga","capex","none"].includes(type))invalid({costType:type?"INVALID":"REQUIRED"});
+ let budget:string|null=null;
+ if(type!=="none"){
+  const v=b.costBudget;if(v==null||v==="")invalid({costBudget:"REQUIRED"});
+  const n=typeof v==="number"?v:typeof v==="string"&&/^\d+(\.\d{1,2})?$/.test(v.trim())?Number(v):NaN;
+  if(!Number.isFinite(n)||n<=0||n>=1e12||Math.abs(n*100-Math.round(n*100))>1e-6)invalid({costBudget:"INVALID"});
+  budget=n.toFixed(2);
+ }
+ return {type:type as string,budget,poNo:type==="capex"?text(b.costPoNo,"costPoNo",30,true):null};
 }
 const normalize=(s:string)=>s.trim().replace(/\s+/g," ").toLowerCase();
 export async function duplicates(u:User,b:Row,db?:DB) {
@@ -70,7 +107,7 @@ export async function create(u:User,b:Row) {
  const teamPhotos=team?ids(team.photoIds,"teamHandled.photoIds",1,5):[],teamNote=team?text(team.note,"teamHandled.note",500,true):"";
  if(teamPhotos.some(id=>photos.includes(id)))invalid({"teamHandled.photoIds":"INVALID"});
  const id=randomUUID();
- await transaction(async db=>{
+ await transaction(async db=>{added.delete(db);
   const cat=await one("repair.LockActiveCategory",{id:categoryId},db,"MASTER_DATA_CHANGED");
   if(categoryOther&&!cat.is_other)invalid({categoryOther:"NOT_ALLOWED"});
   for(const [name,args]of [["repair.ActiveFloorInBuilding",{floor_id:floorId,building_id:buildingId}],["repair.ActiveRoomOnFloor",{room_id:roomId,floor_id:floorId}]] as const){if(!Object.values(await one(name,args,db))[0])fail("MASTER_DATA_CHANGED");}
@@ -88,38 +125,50 @@ export async function create(u:User,b:Row) {
   await query("repair.InsertTicketSymptoms",{ticket_id:id,symptom_ids:symptoms},db);
   await event(db,id,u,"created");await attach(db,id,u,photos,"report",null);
   if(team)await event(db,id,u,"team_handled",teamNote,{},teamPhotos,"team");
- });return repo.detail(id,u);
+  await mail(db,id,u);
+ });kickEmails();return repo.detail(id,u);
 }
 export async function action(id:string,action:string,u:User,b:Row) {
- if((action==="assess"||action==="resolve")&&!can(u,"repair.ticket.work"))fail("NOT_TECHNICIAN","forbidden");
+ if((action==="assess"||action==="resolve"||action==="repairer")&&!can(u,"repair.ticket.work"))fail("NOT_TECHNICIAN","forbidden");
  if(action==="follow")report(u);
  if(action==="close")permit(u.permissions,"repair.ticket.close_any");
  if(action==="progress")permit(u.permissions,"repair.ticket.update_progress");
  if(action==="handover")permit(u.permissions,"repair.ticket.handover_any","repair.ticket.team_handle");
- await transaction(async db=>{
+ await transaction(async db=>{added.delete(db);
   const t=await one("repair.LockTicket",{id},db,"TICKET_NOT_FOUND"),now=new Date();
   if(action==="handover"){
    if(t.status!=="closed"||t.closed_reason!=="team_handled")fail("NOT_TEAM_HANDLED");
    if(!can(u,"repair.ticket.handover_any")&&!(t.reporter_id===u.id&&can(u,"repair.ticket.team_handle")))fail("FORBIDDEN","forbidden");
-   const reason=text(b.reason,"reason",500,true);await query("repair.HandOverTicket",{id,now},db);await event(db,id,u,"handed_over",reason);return;
+   const reason=text(b.reason,"reason",500,true);await query("repair.HandOverTicket",{id,now},db);await event(db,id,u,"handed_over",reason);await mail(db,id,u);return;
   }
   if(t.status==="closed")fail("TICKET_CLOSED","conflict");
   const state=(want:string)=>{if(t.status!==want)fail("INVALID_STATE","conflict");};
-  if((action==="assess"||action==="resolve")&&!can(u,"repair.ticket.work"))fail("NOT_TECHNICIAN","forbidden");
+  if((action==="assess"||action==="resolve"||action==="repairer")&&!can(u,"repair.ticket.work"))fail("NOT_TECHNICIAN","forbidden");
   if(action==="assess"){
    state("in_progress");const date=text(b.expectedDoneOn,"expectedDoneOn",10,true);if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)invalid({expectedDoneOn:"INVALID"});if(date<today())invalid({expectedDoneOn:"PAST"});
-   const workBy=b.workBy;if(!["in_house","contractor"].includes(workBy))invalid({workBy:workBy?"INVALID":"REQUIRED"});
+   const workBy=b.workBy;if(!WORK_BY.includes(workBy))invalid({workBy:workBy?"INVALID":"REQUIRED"});
    const reason=text(b.reason,"reason",100);if(t.expected_done_on&&t.send_back_count===0&&date!==t.expected_done_on&&!reason)invalid({reason:"REQUIRED"});
-   const contractorId=workBy==="contractor"?uuid(b.contractorId,"contractorId"):null,assigneeId=workBy==="in_house"?uuid(b.assigneeId,"assigneeId"):null;
-   if(contractorId&&!Object.values(await one("repair.ActiveContractorExists",{id:contractorId},db))[0])fail("CONTRACTOR_NOT_FOUND");
-   if(assigneeId&&!Object.values(await one("repair.IsTechnician",{id:assigneeId},db))[0])fail("ASSIGNEE_INVALID");
-   await query("repair.AssessTicket",{id,technician_id:u.id,expected_done_on:date,work_by:workBy,contractor_id:contractorId,assignee_id:assigneeId,now},db);
-   await event(db,id,u,t.expected_done_on?"assessment_changed":"assessed",null,{expectedDoneOn:date,workBy,...(t.expected_done_on&&reason?{reason}:{})});
+   const r=await repairerOf(b,db);
+   // CR-064: a new repairer on an assessed job is its own timeline event (the same one #38 writes).
+   const changed=!!t.expected_done_on&&!!t.work_by&&!same(current(t),r),from=changed?await snapshot(current(t),db):null;
+   await query("repair.AssessTicket",{id,technician_id:u.id,expected_done_on:date,work_by:r.workBy,contractor_id:r.contractorId,assignee_id:r.assigneeId,now},db);
+   await event(db,id,u,t.expected_done_on?"assessment_changed":"assessed",null,{expectedDoneOn:date,workBy:r.workBy,...(t.expected_done_on&&reason?{reason}:{}),...(changed?{repairerChanged:true}:{})},[],null,now);
+   if(changed)await event(db,id,u,"repairer_changed",null,{fromRepairer:from,toRepairer:await snapshot(r,db)},[],null,new Date(now.getTime()+1));
+  }else if(action==="repairer"){
+   // CR-064 (#38): change who does the work without touching the date - e.g. CPO found a shop, or another technician takes over.
+   state("in_progress");if(!t.expected_done_on||!t.work_by)fail("INVALID_STATE","conflict");
+   const r=await repairerOf(b,db),reason=text(b.reason,"reason",200);
+   if(same(current(t),r))invalid({workBy:"UNCHANGED"});
+   const from=await snapshot(current(t),db);
+   await query("repair.ChangeRepairer",{id,work_by:r.workBy,contractor_id:r.contractorId,assignee_id:r.assigneeId,now},db);
+   await event(db,id,u,"repairer_changed",nullable(reason),{fromRepairer:from,toRepairer:await snapshot(r,db)});
   }else if(action==="resolve"){
    state("in_progress");if(!t.expected_done_on||!t.work_by)fail("ASSESSMENT_REQUIRED");
+   if(t.work_by==="cpo")fail("REPAIRER_REQUIRED"); // CR-064: name the real repairer first
    const note=text(b.note,"note",500,true),photos=ids(b.photoIds,"photoIds",1,5),rating=t.work_by==="contractor"?b.contractorRating??null:null;
    if(t.work_by==="contractor"&&!t.contractor_rating&&rating==null)invalid({contractorRating:"REQUIRED"});if(rating!=null&&(!Number.isInteger(rating)||rating<1||rating>5))invalid({contractorRating:"INVALID"});
-   await query("repair.ResolveTicket",{id,technician_id:u.id,note,contractor_rating:rating,contractor_rating_comment:nullable(text(b.contractorRatingComment,"contractorRatingComment",500)),now,auto_close_at:new Date(Date.now()+config().repairAutoCloseMs)},db);
+   const comment=nullable(text(b.contractorRatingComment,"contractorRatingComment",500)),cost=costOf(b);
+   await query("repair.ResolveTicket",{id,technician_id:u.id,note,contractor_rating:rating,contractor_rating_comment:comment,cost_type:cost.type,cost_budget:cost.budget,cost_po_no:cost.poNo,now,auto_close_at:new Date(Date.now()+config().repairAutoCloseMs)},db);
    await event(db,id,u,"resolved",note,{},photos,"result");
   }else if(action==="confirm"||action==="send-back"){
    if(t.reporter_id!==u.id)fail("NOT_REPORTER","forbidden");state("resolved");
@@ -137,7 +186,8 @@ export async function action(id:string,action:string,u:User,b:Row) {
   }else if(action==="follow"){
    report(u);if(t.reporter_id===u.id)fail("ALREADY_FOLLOWING","conflict");const inserted=await query("repair.InsertSubscriber",{ticket_id:id,user_id:u.id,now},db);if(!inserted.rowCount)fail("ALREADY_FOLLOWING","conflict");await event(db,id,u,"subscribed",nullable(text(b.note,"note",500)),{},ids(b.photoIds,"photoIds",0,5),"follow");
   }else fail("NOT_FOUND","not_found");
- });return getTicket(id,u);
+  await mail(db,id,u);
+ });kickEmails();return getTicket(id,u);
 }
 
 export const categories=repo.categories;

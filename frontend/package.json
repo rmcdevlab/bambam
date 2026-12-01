@@ -18,6 +18,7 @@
     "db:migrate": "node --conditions=react-server --import tsx scripts/migrate.mts",
     "dev:session": "node --conditions=react-server --import tsx scripts/session.mts",
     "db:generate": "node scripts/generate-queries.mjs",
+    "email:preview": "node --import tsx scripts/email-preview.mts",
     "test": "node scripts/test-e2e.mjs"
   },
   "dependencies": {
@@ -29,6 +30,7 @@
     "lucide-react": "^1.57.0",
     "next": "16.4.6",
     "next-themes": "^0.4.6",
+    "nodemailer": "^10.6.2",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "radix-ui": "^1.8.1",
@@ -46,6 +48,7 @@
     "@playwright/test": "^1.64.0",
     "@tailwindcss/turbopack": "^4",
     "@types/node": "^20",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19",

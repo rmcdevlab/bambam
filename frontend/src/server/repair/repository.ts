@@ -19,12 +19,21 @@ export async function summary(r:Row,u:User,db?:DB) {
  contractor:u.permissions.includes("repair.ticket.view_all")?ref(r,"contractor"):null,contractorTypes:types.map(t=>t.name),assignee:staff(r,"assignee"),
  autoCloseAt:r.auto_close_at,sendBackCount:r.send_back_count,rating:r.rating,createdAt:r.created_at,assessedAt:r.assessed_at,resolvedAt:r.resolved_at,closedAt:r.closed_at,updatedAt:r.updated_at};
 }
+/** CR-064: contractor names stay staff-only (`view_all`, like `TicketSummary.contractor`) in repairer_changed too. */
+function eventData(e:Row,u:User) {
+ const d=e.data??{};
+ if(e.type!=="repairer_changed"||u.permissions.includes("repair.ticket.view_all"))return d;
+ const hide=(x:Row|undefined)=>{if(!x)return x;const rest={...x};delete rest.contractor;return rest;};
+ return {...d,fromRepairer:hide(d.fromRepairer),toRepairer:hide(d.toRepairer)};
+}
 export async function detail(id:string,u:User,db?:DB) {
  const r=await one("repair.GetTicket",{id,viewer_id:u.id},db,"TICKET_NOT_FOUND");
  const s=await summary(r,u,db),photos=await rows("repair.ListTicketPhotos",{ticket_id:id},db),events=await rows("repair.ListTicketEvents",{ticket_id:id},db);
  const byEvent=(eventId:string)=>photos.filter(p=>p.event_id===eventId).map(p=>photo(p.photo_id));
- const actions:string[]=[],blocked:Record<string,string>={};
- if(r.status==="in_progress"&&u.permissions.includes("repair.ticket.work")){actions.push("assess");if(r.expected_done_on&&r.work_by)actions.push("resolve");else blocked.resolve="ASSESSMENT_REQUIRED";}
+ const actions:string[]=[],blocked:Record<string,string>={},staff=u.permissions.includes("repair.ticket.view_all")||u.permissions.includes("repair.ticket.work");
+ // CR-064: a CPO job (nobody named yet) records no result until the repairer is named; the repairer changes via #38.
+ if(r.status==="in_progress"&&u.permissions.includes("repair.ticket.work")){actions.push("assess");
+  if(!r.expected_done_on||!r.work_by)blocked.resolve="ASSESSMENT_REQUIRED";else{actions.push("change_repairer");if(r.work_by==="cpo")blocked.resolve="REPAIRER_REQUIRED";else actions.push("resolve");}}
  // CR-059: progress updates while in repair or reworking (assessed, not yet resolved).
  if(r.status==="in_progress"&&r.expected_done_on&&u.permissions.includes("repair.ticket.update_progress"))actions.push("update_progress");
  if(r.status==="resolved"&&r.reporter_id===u.id)actions.push("confirm","send_back");
@@ -33,8 +42,10 @@ export async function detail(id:string,u:User,db?:DB) {
  return {...s,details:r.details,asset:r.linked_asset_code?{code:r.linked_asset_code,name:r.linked_asset_name}:null,
  photos:photos.filter(p=>p.kind==="report").map(p=>photo(p.photo_id)),subscriberCount:Number(r.subscriber_count),ratingComment:r.rating_comment,
  result:r.result_note==null?null:{note:r.result_note,photos:byEvent(events.find(e=>e.type==="resolved")?.id),by:person(r,"resolved_by"),at:r.resolved_at,
- contractorRating:u.permissions.includes("repair.ticket.view_all")?r.contractor_rating:null,contractorRatingComment:u.permissions.includes("repair.ticket.view_all")?r.contractor_rating_comment:null},
- timeline:events.map(e=>({id:e.id,type:e.type,actor:person(e,"actor"),at:e.created_at,note:e.note,photos:byEvent(e.id),data:e.data??{}})),allowedActions:actions,blockedActions:blocked};
+ contractorRating:u.permissions.includes("repair.ticket.view_all")?r.contractor_rating:null,contractorRatingComment:u.permissions.includes("repair.ticket.view_all")?r.contractor_rating_comment:null,
+ // CR-062: staff only (technician / Admin), like the contractor rating.
+ cost:staff&&r.cost_type?{type:r.cost_type,budget:r.cost_budget==null?null:Number(r.cost_budget),poNo:r.cost_po_no}:null},
+ timeline:events.map(e=>({id:e.id,type:e.type,actor:person(e,"actor"),at:e.created_at,note:e.note,photos:byEvent(e.id),data:eventData(e,u)})),allowedActions:actions,blockedActions:blocked};
 }
 export async function buildings() {
  const [b,f,r]=await Promise.all([rows("repair.ListActiveBuildings"),rows("repair.ListActiveFloors"),rows("repair.ListActiveRooms")]);

@@ -1,0 +1,138 @@
+import "server-only";
+import { config } from "../platform/config";
+import { queueEmails, type OutgoingEmail } from "../platform/mailer";
+import { one, rows, type DB, type Row } from "../platform/query";
+import { step as stepOf } from "./repository";
+import { renderTicketEmail, type EmailEvent, type EmailRole, type TicketEmailView, type TicketStep } from "./email-template";
+
+// CR-063: one e-mail per person for every action that adds to a ticket's timeline (incl. the report itself).
+// Recipients: reporter, followers, the responsible technician(s) and every Admin (until item 4: Admins by category /
+// the Admin a job was moved to — only `ListTicketEmailRecipients` changes then). The person who acted gets nothing,
+// except the reporter, who gets a receipt of their own report. Staff (technician / Admin) see the same staff-only facts
+// as on S07 (priority, contractor and technician names); reporters and followers do not. No cost, no photos.
+// The look and the copy live in `email-template.ts` (pure, previewable with `npm run email:preview`).
+
+type Role = EmailRole;
+type Recipient = { id: string; email: string; name: string; role: Role };
+
+const WORK_BY: Record<string, string> = { in_house: "ช่างของบริษัท", contractor: "ช่างภายนอก", cpo: "จัดหาผ่าน CPO" };
+const PRIORITY: Record<string, string> = { critical: "ฉุกเฉิน", high: "สูง", medium: "ปกติ", low: "ต่ำ" };
+const RATING = ["", "ต้องปรับปรุง", "พอใช้", "ดี", "ดีมาก", "ยอดเยี่ยม"];
+
+const thaiDay = new Intl.DateTimeFormat("th-TH-u-ca-buddhist", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", year: "numeric" });
+const thaiTime = new Intl.DateTimeFormat("th-TH", { timeZone: "Asia/Bangkok", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const day = (ymd: string) => thaiDay.format(new Date(`${ymd}T00:00:00+07:00`));
+const dateTime = (at: string | Date) => `${thaiDay.format(new Date(at))} ${thaiTime.format(new Date(at))} น.`;
+const join = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
+
+type Snapshot = { workBy?: string; contractor?: { name?: string }; assignee?: { name?: string } };
+function repairer(s: Snapshot | undefined, staff: boolean) {
+  if (!s?.workBy) return "";
+  const name = staff ? (s.contractor?.name ?? s.assignee?.name) : undefined;
+  return name ? `${WORK_BY[s.workBy] ?? s.workBy} (${name})` : WORK_BY[s.workBy] ?? s.workBy;
+}
+
+type Line = { type: string; title: string; detail: string; by: string; at: string; skip?: boolean };
+
+/** One timeline event as a title + detail, in the S07 wording (ticket-story.ts). */
+function describe(e: Row, history: Row[], t: Row, staff: boolean): Line {
+  const d = e.data ?? {}, actor = e.actor_name ?? "";
+  const base = { type: e.type as string, by: actor, at: dateTime(e.created_at) };
+  switch (e.type) {
+    case "created": return { ...base, title: "แจ้งงาน", detail: t.details ?? "" };
+    case "subscribed": return { ...base, title: "มีผู้ติดตามเพิ่ม", detail: join(`${actor} แจ้งเรื่องเดียวกันและติดตามงานนี้`, e.note) };
+    case "assessed": return { ...base, title: "เริ่มดำเนินการ", detail: join(d.expectedDoneOn && `คาดว่าจะเสร็จ ${day(d.expectedDoneOn)}`, WORK_BY[d.workBy]) };
+    case "assessment_changed": {
+      const earlier = history.filter((h) => h.created_at < e.created_at && (h.type === "assessed" || h.type === "assessment_changed")).at(-1);
+      const from = earlier?.data?.expectedDoneOn as string | undefined, to = d.expectedDoneOn as string | undefined;
+      if (from && to && from !== to) return { ...base, title: "เลื่อนวันเสร็จ", detail: join(`จาก ${day(from)} เป็น ${day(to)}`, d.reason && `เหตุผล: ${d.reason}`) };
+      // Same date: the repairer change (its own event) or a re-accept after a send back says what happened.
+      if (d.repairerChanged) return { ...base, title: "", detail: "", skip: true };
+      return { ...base, title: Number(t.send_back_count) > 0 ? "ช่างรับแก้ไข" : "ยืนยันกำหนดการ", detail: join(to && `คาดว่าจะเสร็จ ${day(to)}`, d.reason) };
+    }
+    case "repairer_changed":
+      return { ...base, title: "เปลี่ยนผู้ซ่อม", detail: join(`จาก ${repairer(d.fromRepairer, staff) || "—"} เป็น ${repairer(d.toRepairer, staff) || "—"}`, e.note && `เหตุผล: ${e.note}`) };
+    case "progress_updated": return { ...base, title: "อัปเดตความคืบหน้า", detail: e.note ?? "" };
+    case "resolved": return { ...base, title: "ช่างบันทึกผลซ่อม", detail: e.note ?? "" };
+    case "sent_back": return { ...base, title: "ผู้แจ้งส่งกลับให้แก้", detail: e.note ?? "" };
+    case "confirmed": return { ...base, title: "ประเมินตรวจงานและปิดงาน", detail: join(d.rating && `${d.rating}/5 · ${RATING[d.rating]}`, t.rating_comment) };
+    case "auto_closed": return { ...base, by: "ระบบ", title: "ระบบปิดงานอัตโนมัติ", detail: "ผู้แจ้งไม่ได้ประเมินตรวจงานภายในเวลาที่กำหนด" };
+    case "team_handled": return { ...base, title: "ทีมดำเนินการเอง", detail: e.note ?? "" };
+    case "handed_over": return { ...base, title: "ส่งต่อให้ช่าง", detail: e.note ?? "" };
+    case "admin_closed": return { ...base, title: "Admin ปิดงาน", detail: e.note ?? "" };
+    default: return { ...base, title: "อัปเดตงาน", detail: e.note ?? "" };
+  }
+}
+
+/** What the template gets: only the facts this person may see (staff-only values null otherwise). */
+function view(r: Recipient, t: Row, symptoms: string[], lines: Line[], types: string[], link: string): TicketEmailView {
+  const staff = r.role === "technician" || r.role === "admin";
+  const step = stepOf(t) as TicketStep;
+  return {
+    role: r.role, staff, recipientName: r.name, types, link,
+    events: lines.filter((l) => !l.skip).map((l): EmailEvent => ({ type: l.type, title: l.title, detail: l.detail, by: l.by, at: l.at })),
+    ticket: {
+      no: t.ticket_no, title: symptoms.join(" · "),
+      category: t.category_name ? join(t.category_name, t.category_other) : join("อื่น ๆ", t.category_other),
+      place: join(t.building_name, `ชั้น ${t.floor_name}`, t.room_name, t.location_detail),
+      step, expectedDoneOn: t.status === "in_progress" && t.expected_done_on ? day(t.expected_done_on) : null,
+      reporter: join(t.reporter_name, t.reporter_department),
+      repairer: t.work_by ? repairer({ workBy: t.work_by, contractor: t.contractor_id ? { name: t.contractor_name } : undefined,
+        assignee: t.assignee_id ? { name: t.assignee_name } : undefined }, staff) : "",
+      priority: staff ? PRIORITY[t.priority] ?? t.priority : null,
+    },
+  };
+}
+
+/**
+ * Queues the e-mails for the events this action added (`eventIds`, already inserted in `db`'s transaction).
+ * `actorId` = who acted (null for the system, e.g. auto-close).
+ */
+export async function notifyTicket(db: DB, ticketId: string, actorId: string | null, eventIds: string[]) {
+  if (!eventIds.length) return;
+  // Whatever goes wrong while building the mail (a read, a render bug) must never undo the action being reported.
+  await db.query("SAVEPOINT ticket_email");
+  try {
+    await build(db, ticketId, actorId, eventIds);
+    await db.query("RELEASE SAVEPOINT ticket_email");
+  } catch {
+    await db.query("ROLLBACK TO SAVEPOINT ticket_email");
+    console.error(JSON.stringify({ event: "email_build_failed", ref: "repair.ticket" }));
+  }
+}
+
+async function build(db: DB, ticketId: string, actorId: string | null, eventIds: string[]) {
+  const t = await one("repair.GetTicket", { id: ticketId, viewer_id: actorId ?? "00000000-0000-0000-0000-000000000000" }, db);
+  const [symptomRows, history, people] = await Promise.all([
+    rows("repair.ListSymptomsForTickets", { ticket_ids: [ticketId] }, db),
+    rows("repair.ListTicketEvents", { ticket_id: ticketId }, db),
+    rows("repair.ListTicketEmailRecipients", { ticket_id: ticketId }, db),
+  ]);
+  const chronological = [...history].reverse();
+  const mine = chronological.filter((e) => eventIds.includes(e.id));
+  if (!mine.length) return;
+  const types = mine.map((e) => e.type as string);
+  const symptoms = [...symptomRows.map((s) => s.name as string), ...(t.symptom_other ? [t.symptom_other as string] : [])];
+
+  // First role per person wins (reporter → subscriber → technician → admin); one mail per address.
+  const seen = new Set<string>(), emails = new Set<string>(), recipients: Recipient[] = [];
+  for (const p of people) {
+    const email = String(p.email).trim(), key = email.toLowerCase();
+    if (seen.has(p.id) || emails.has(key)) continue;
+    seen.add(p.id); emails.add(key);
+    const receipt = p.role === "reporter" && types.includes("created");
+    if (p.id === actorId && !receipt) continue;
+    recipients.push({ id: p.id, email, name: p.name, role: p.role });
+  }
+  if (!recipients.length) return;
+
+  // Owner 2026-12-01: always the production app (APP_PUBLIC_URL, default https://rmc.cipcloud.net/bambam), never localhost.
+  const link = `${config().publicUrl}/repair/tickets/${ticketId}`;
+  const messages: OutgoingEmail[] = recipients.map((r) => {
+    const staff = r.role === "technician" || r.role === "admin";
+    const lines = mine.map((e) => describe(e, chronological, t, staff));
+    const m = renderTicketEmail(view(r, t, symptoms, lines, types, link));
+    return { toUserId: r.id, toEmail: r.email, recipientRole: r.role, subject: m.subject, html: m.html, text: m.text };
+  });
+  await queueEmails(db, { type: "repair.ticket", id: ticketId, topic: types.join(",") }, messages);
+}

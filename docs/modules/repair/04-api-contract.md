@@ -150,7 +150,8 @@ S12's floor ticket list reuses #6 (`scope=all&floorId=…&status=in_progress,res
     "by": { "id": "d2e8…", "name": "ธนากร พึ่งบุญ", "department": "ฝ่ายอาคารสถานที่" },
     "at": "2026-10-14T02:10:00Z",
     "contractorRating": null,
-    "contractorRatingComment": null
+    "contractorRatingComment": null,
+    "cost": { "type": "capex", "budget": 12500.5, "poNo": "4500012345" }
   },
   "ratingComment": null,
   "timeline": [ "TimelineEvent", "…newest first" ],
@@ -160,8 +161,9 @@ S12's floor ticket list reuses #6 (`scope=all&floorId=…&status=in_progress,res
 ```
 
 - `asset`, `result` may be `null`. `result` is the latest resolution; earlier ones stay in the timeline (`resolved` events with their photos). `contractorRating` / `contractorRatingComment` are staff-only (`null` for others).
-- `allowedActions` values: `assess` · `resolve` (technician, `in_progress`) · `confirm` · `send_back` (reporter, `resolved`) · later: `handover` · `close` (CR-015: no `change_priority`) · (CR-059) `update_progress` (caller has `repair.ticket.update_progress`, ticket `in_progress` with an expected date = steps `in_repair` / `reworking`) → #37.
-- `blockedActions`: `{ "resolve": "ASSESSMENT_REQUIRED" }` while the technician has not assessed yet (no expected date or no `workBy`) → disabled "บันทึกผลซ่อม" + helper.
+- (CR-062) `result.cost` = `{ "type": "ga" | "capex" | "none", "budget": number | null, "poNo": string | null }` — **staff only** (`repair.ticket.view_all` or `repair.ticket.work`; `null` for others and for results recorded before CR-062). `budget` in baht for `ga` / `capex`; `poNo` (เลขที่ PO) for `capex`.
+- `allowedActions` values: `assess` · `resolve` (technician, `in_progress`) · `confirm` · `send_back` (reporter, `resolved`) · later: `handover` · `close` (CR-015: no `change_priority`) · (CR-059) `update_progress` (caller has `repair.ticket.update_progress`, ticket `in_progress` with an expected date = steps `in_repair` / `reworking`) → #37 · (CR-064) `change_repairer` (technician, `in_progress` with an expected date and `workBy`) → #38; `resolve` is left out while `workBy` is `cpo`.
+- `blockedActions`: `{ "resolve": "ASSESSMENT_REQUIRED" }` while the technician has not assessed yet (no expected date or no `workBy`) → disabled "บันทึกผลซ่อม" + helper. (CR-064) `{ "resolve": "REPAIRER_REQUIRED" }` while `workBy` is `cpo` (จัดหาผ่าน CPO) → S07 shows ระบุผู้ซ่อม instead.
 
 ### `TimelineEvent`
 ```json
@@ -176,7 +178,7 @@ S12's floor ticket list reuses #6 (`scope=all&floorId=…&status=in_progress,res
 }
 ```
 
-`type` → S07 label: `created` · `subscribed` · `assessed` / `assessment_changed` (`data.expectedDoneOn`, `data.workBy`) · `resolved` (`note` = result, photos = result photos) · `sent_back` (`note` = reason, photos) · `confirmed` (`data.rating`, `note` = comment) · `auto_closed` · `team_handled` · `handed_over` · `admin_closed`  (CR-015: no `priority_changed`; existing rows, if any, stay readable) · (CR-059) `progress_updated` (`note` = the message, photos = its photos; every viewer).
+`type` → S07 label: `created` · `subscribed` · `assessed` / `assessment_changed` (`data.expectedDoneOn`, `data.workBy`) · `resolved` (`note` = result, photos = result photos) · `sent_back` (`note` = reason, photos) · `confirmed` (`data.rating`, `note` = comment) · `auto_closed` · `team_handled` · `handed_over` · `admin_closed`  (CR-015: no `priority_changed`; existing rows, if any, stay readable) · (CR-059) `progress_updated` (`note` = the message, photos = its photos; every viewer) · (CR-064) `repairer_changed` (`data.fromRepairer` / `data.toRepairer` = `{ workBy, contractor?: Ref, assignee?: Ref }` with names at the time; `note` = optional reason; `contractor` stripped for viewers without `repair.ticket.view_all`). (CR-064) An `assessment_changed` that also changed the repairer has `data.repairerChanged: true` and is followed (1 ms later) by its `repairer_changed`.
 
 ---
 
@@ -343,7 +345,7 @@ Empty list for a first-time reporter. S03 shows them as one-tap shortcuts, never
 Every action locks the ticket row first; a closed ticket → 409 `TICKET_CLOSED`, a ticket in another status → 409 `INVALID_STATE`. Each returns 200 `{ "data": <TicketDetail> }`.
 
 ### 9. POST /api/v1/repair/tickets/{id}/assess
-Request `{ "expectedDoneOn": "2026-10-20", "workBy": "contractor", "contractorId": "5c0a…", "reason": "รออะไหล่" }` — (CR-034) `assigneeId` (uuid) **required for `in_house`** (active user with `repair.ticket.work`), ignored for `contractor` (assignee cleared); stored as the ticket `assignee`. (CR-034) `reason` **required** (≤ 100) when `expectedDoneOn` changes on an assessed ticket that is not `reworking`, otherwise optional ≤ 100; kept only on a change (event `assessment_changed` `data.reason`, shown to the reporter in the S07 timeline, CR-008); `expectedDoneOn` today or later (Asia/Bangkok); `workBy` `in_house` · `contractor`; `contractorId` (active contractor) required for `contractor`, ignored for `in_house` (CR-006). First call → event `assessed`; later calls → `assessment_changed` (event `data`: `expectedDoneOn`, `workBy`). Sets `technician` = me. Allowed while `in_progress` (also during rework). Changing the contractor clears the previous contractor's rating on this ticket.
+Request `{ "expectedDoneOn": "2026-10-20", "workBy": "contractor", "contractorId": "5c0a…", "reason": "รออะไหล่" }` — (CR-034) `assigneeId` (uuid) **required for `in_house`** (active user with `repair.ticket.work`), ignored for `contractor` (assignee cleared); stored as the ticket `assignee`. (CR-034) `reason` **required** (≤ 100) when `expectedDoneOn` changes on an assessed ticket that is not `reworking`, otherwise optional ≤ 100; kept only on a change (event `assessment_changed` `data.reason`, shown to the reporter in the S07 timeline, CR-008); `expectedDoneOn` today or later (Asia/Bangkok); `workBy` `in_house` · `contractor`; `contractorId` (active contractor) required for `contractor`, ignored for `in_house` (CR-006). First call → event `assessed`; later calls → `assessment_changed` (event `data`: `expectedDoneOn`, `workBy`). Sets `technician` = me. (CR-064) `workBy` may also be `cpo` (จัดหาผ่าน CPO: no `contractorId`, no `assigneeId`); a later call that changes the repairer (kind, shop or assignee) also writes `repairer_changed` (see #38). Allowed while `in_progress` (also during rework). Changing the contractor clears the previous contractor's rating on this ticket.
 
 | Status | code | When | Thai message |
 |---|---|---|---|
@@ -363,13 +365,14 @@ Request:
 ```json
 { "note": "ล้างแผงคอยล์เย็น เปลี่ยนท่อน้ำทิ้ง", "photoIds": ["e1…"], "contractorRating": 4, "contractorRatingComment": "มาตรงเวลา" }
 ```
-`note` 1–500 and photos 1–5 required (BR-F21-4). Who did the work comes from the assessment (CR-006). For a **contractor job** `contractorRating` 1–5 is required unless this ticket already has one (a second resolve after a send back keeps it; a new value replaces it), comment ≤ 500 optional (BR-F24-3); for an in-house job both are ignored. → `resolved`, `autoCloseAt` = now + 72 h (BR-F07-4); event `resolved` carries the note and the photos.
+`note` 1–500 and photos 1–5 required (BR-F21-4). (CR-062) `costType` **required**: `ga` · `capex` · `none`; `costBudget` (number, baht, > 0, ≤ 2 decimals, < 10^12) required for `ga` / `capex`; `costPoNo` (1–30) required for `capex`; extra cost fields of other types are ignored; stored on the ticket (a rework's result replaces them), returned as `result.cost` to staff only. Who did the work comes from the assessment (CR-006). For a **contractor job** `contractorRating` 1–5 is required unless this ticket already has one (a second resolve after a send back keeps it; a new value replaces it), comment ≤ 500 optional (BR-F24-3); for an in-house job both are ignored. → `resolved`, `autoCloseAt` = now + 72 h (BR-F07-4); event `resolved` carries the note and the photos.
 
 | Status | code | When | Thai message |
 |---|---|---|---|
-| 400 | `VALIDATION_FAILED` | `note` REQUIRED/TOO_LONG · `photoIds` MIN_ITEMS/MAX_ITEMS · `contractorRating` REQUIRED/INVALID · `contractorRatingComment` TOO_LONG | S10 messages |
+| 400 | `VALIDATION_FAILED` | `note` REQUIRED/TOO_LONG · `photoIds` MIN_ITEMS/MAX_ITEMS · `contractorRating` REQUIRED/INVALID · `contractorRatingComment` TOO_LONG · (CR-062) `costType` REQUIRED/INVALID · `costBudget` REQUIRED/INVALID · `costPoNo` REQUIRED/TOO_LONG | S10 messages |
 | 403 | `NOT_TECHNICIAN` | | เฉพาะช่างเท่านั้นที่ทำรายการนี้ได้ |
 | 422 | `ASSESSMENT_REQUIRED` | no expected date or no `workBy` yet | ประเมินงาน (วันที่คาดว่าจะเสร็จ และผู้ดำเนินการ) ก่อนบันทึกผล |
+| 422 | `REPAIRER_REQUIRED` | (CR-064) `workBy` is `cpo` — name the repairer (#38) first | งานนี้ยังจัดหาผ่าน CPO อยู่ ระบุผู้ซ่อมก่อนบันทึกผล |
 | 422 | `PHOTO_NOT_FOUND` | | มีรูปที่อัปโหลดไม่สำเร็จ ลองใหม่หรือลบรูปนั้น |
 
 ### 11. POST /api/v1/repair/tickets/{id}/confirm
@@ -397,6 +400,18 @@ Request `{ "note": "สั่งอะไหล่คอมเพรสเซอ
 | 409 | `TICKET_CLOSED` | closed meanwhile | งานนี้ปิดไปแล้ว |
 | 409 | `INVALID_STATE` | not assessed yet (`awaiting_assessment`) or `resolved` | |
 | 422 | `PHOTO_NOT_FOUND` | | มีรูปที่อัปโหลดไม่สำเร็จ ลองใหม่หรือลบรูปนั้น |
+
+### 38. POST /api/v1/repair/tickets/{id}/repairer (CR-064)
+Request `{ "workBy": "contractor", "contractorId": "5c0a…", "reason": "CPO ได้ร้านแล้ว" }` — same repairer fields as #9 (`assigneeId` for `in_house`, `contractorId` for `contractor`, neither for `cpo`); `reason` ≤ 200 optional (the reporter sees it). Caller needs `repair.ticket.work`. Allowed while `in_progress` **after** the assessment (steps `in_repair`, `reworking`); the expected date does not change. Updates `workBy` / `contractor` / `assignee` (a new contractor drops the previous contractor's rating, as #9), touches `updatedAt`, writes event `repairer_changed`. → 200 `<TicketDetail>`.
+
+| Status | code | When | Thai message |
+|---|---|---|---|
+| 400 | `VALIDATION_FAILED` | `workBy` REQUIRED / INVALID / UNCHANGED (same repairer) · `contractorId` / `assigneeId` REQUIRED / INVALID · `reason` TOO_LONG | เลือกประเภทผู้ดำเนินการซ่อม · เลือกผู้ซ่อมคนใหม่ ยังเป็นผู้ซ่อมเดิมอยู่ · เลือกช่างภายนอก · เลือกช่างผู้รับผิดชอบ · ไม่เกิน 200 ตัวอักษร |
+| 403 | `NOT_TECHNICIAN` | | เฉพาะช่างเท่านั้นที่ทำรายการนี้ได้ |
+| 409 | `TICKET_CLOSED` / `INVALID_STATE` | closed · not assessed yet or `resolved` | งานนี้มีการเปลี่ยนแปลง โหลดข้อมูลล่าสุดให้แล้ว |
+| 422 | `CONTRACTOR_NOT_FOUND` / `ASSIGNEE_INVALID` | as #9 | as #9 |
+
+**E-mail (CR-063, no endpoint):** every action above (and #5 report, #23 follow, #24 hand over, #21 close, auto-close) queues e-mail in the same transaction — see `changes/CR-063.md`.
 
 **Auto-close job (no endpoint):** at API start and every 15 min, `resolved` tickets with `autoCloseAt <= now` → `closed` / `auto_closed`, event `auto_closed` without actor (BR-F07-4). ~~Stage 6 adds the reminder notification 24 h before.~~ (CR-024)
 
@@ -639,6 +654,7 @@ Every #31–#33 writes `platform.audit_log` (`asset.created` / `asset.updated` /
 | `POINT_OUTSIDE_ROOM` | 422 | drop point not inside the room (CR-016) | วางอุปกรณ์ในห้องที่เลือกเท่านั้น |
 | `FLOOR_NOT_FOUND` | 404 | (CR-016) | ไม่พบชั้นนี้ |
 | `ASSESSMENT_REQUIRED` | 422 | resolve before assessing | ประเมินงาน (วันที่คาดว่าจะเสร็จ และผู้ดำเนินการ) ก่อนบันทึกผล |
+| `REPAIRER_REQUIRED` | 422 | (CR-064) #10 on a `cpo` job (จัดหาผ่าน CPO) | งานนี้ยังจัดหาผ่าน CPO อยู่ ระบุผู้ซ่อมก่อนบันทึกผล |
 | `CONTRACTOR_NOT_FOUND` | 404 / 422 | unknown, or inactive on resolve | ไม่พบช่างภายนอกนี้ หรือถูกปิดใช้งานแล้ว |
 | `CONTRACTOR_TYPE_NOT_FOUND` | 422 | unknown type id | ประเภทช่างบางรายการไม่มีในระบบแล้ว เลือกใหม่อีกครั้ง |
 | `ALREADY_FOLLOWING` | 409 | | คุณติดตามเคสนี้อยู่แล้ว |

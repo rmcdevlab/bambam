@@ -1,6 +1,88 @@
 # UI handoff — ระบบแจ้งซ่อม — Stages 1–5
 
-Status: BUILT BY CLAUDE — Stage 5C / CR-044 (2026-11-16, owner approved and asked to build now: S03 room toggle in the label row + symptom groups by priority, confirm popups on S03 / S17 / S10 / S08 / settings S25 via shared `components/shared/confirm-action.tsx`; e2e updated, not run; waiting for acceptance). Codex has nothing to build. Before: BUILT BY CLAUDE — Stage 5B (2026-11-02, owner asked for prepare + wire in one go, so Claude built the UI instead of Codex: settings S30 พิมพ์ป้าย QR `/settings/buildings/labels`, S20 row menu `พิมพ์ป้าย QR` + room button `พิมพ์ป้ายทั้งห้อง` + label badge + code read-only after print, repair S29 asset dialog shows `ASSET_CODE_LOCKED`; wired + e2e `e2e/settings/F13A-qr-labels.spec.ts`; ACCEPTED 2026-11-02, tag `repair-stage-5B`). Codex has nothing to build; `modules/settings/components/labels/**`, `modules/settings/labels.ts`, `places/places-screen.tsx`, `places/asset-dialog.tsx` were Claude-owned during 5B. Before: BUILT BY CLAUDE — Stage 5 (2026-11-01, owner asked Claude to build the UI with the Impeccable skill instead of Codex; S16 scan page, S03 QR banner + prefill, สแกน QR on S06 / Home; wired + e2e F13B; ACCEPTED 2026-11-02, tag `repair-stage-5`). Codex has nothing to build until Stage 5B prepare. Before: READY FOR CODEX — Stage 5 (2026-11-01, F13-B QR scan → prefilled S03; CR-036: `/q/{code}`, scan button on phones only). Before: BUILT BY CLAUDE — Stage 5P (2026-11-01, CR-034 page polish: S03 / S04 step gating + sticky spot `*`, navbar gear right + stacked lock-up (D-138), S17 assignee + required reschedule reason, S10 responsible card, S07 copy, tracking needs `report`; wired + e2e; ACCEPTED 2026-11-01, tag `repair-stage-5P`). Codex has nothing to build until Stage 5 prepare; `components/shared/app-navbar.tsx`, `modules/settings/components/settings-menu.tsx` and `modules/repair/components/**` are Claude-owned until 5P is accepted. Before: BUILT BY CLAUDE — Stage 3D-5 (2026-11-01, CR-033: ground from the site plan / OSM, อาคาร 4 turned, in-map side button; wired + e2e; waiting for acceptance). Codex has nothing to build. Before: PREPARED — Stage 3D-5. Before: BUILT BY CLAUDE — Stage 4R (2026-10-29, CR-024: no executive, no bell / notification copy; no new UI, Codex has nothing to build; waiting for acceptance). Before: BUILT BY CLAUDE — Stage 4P (2026-10-29, owner asked Claude to build the UI instead of Codex; wired + e2e; waiting for acceptance). Codex has nothing to build. Before: READY FOR CODEX — Stage 4P. Before: ACCEPTED — Stage 4 (2026-10-26, tag `repair-stage-4`; incl. CR-021 / CR-022 built by Claude). Codex has nothing to build until Stage 5 prepare. Before: BUILT BY CLAUDE — Stage 4 CR-021 rework (2026-10-25, waiting for user acceptance with Stage 4: S03 / S04 / S06 relayout, built by Claude with the Impeccable skill — Codex has nothing to build; files below are Claude-owned until this note changes). Before: WIRED — Stage 4 (2026-10-25, Claude: real API + e2e F03 / F04 / F05), waiting for user acceptance. Earlier: UI DONE — Stage 4 by Codex (2026-10-24: S03 team mode + duplicate card, S04, S05 team variant, S07 / S11 hand over — section "Stage 4" below). Earlier: BUILT BY CLAUDE — Stage 3D (owner asked Claude to build the S29 UI and wire it, 2026-10-20, D-085); waiting for user acceptance; Codex has nothing to build. Earlier: BUILT BY CLAUDE — Stage 3 (S11 งานทั้งหมด + S07 admin close, CR-015 S09 order), waiting for user acceptance; Codex has nothing to build. Earlier: Stage 2M (CR-014 S03 + location line) on top of Stage 2N (CR-010 navbar + CR-011 S06 / S07 + CR-012 S07 / S08 + S06 polish D-068) on top of Stage 2R (CR-008 + CR-009), waiting for user acceptance; Codex has nothing to build. Visual sources: `output/navbar-redesign/` (CR-010 / CR-011), docs/modules/repair/changes/CR-008/ (design demo 06)
+Status: SUPERSEDED BY OWNER — CR-063 e-mail redesign (2026-12-01: the owner chose the first layout with larger type and the app font; Claude rebuilt `email-template.ts` that way; Codex has nothing to build). Before: WIRED — CR-063 e-mail redesign (2026-12-01, Claude: Codex's `email-template.ts` reviewed against "Must keep" (esc on all user text, staff-only facts only when given, cid images only, plain text complete), previews checked at 375 / 640 px, `F21-cr063-email.spec.ts` updated for the new copy + logo / mascot / no remote images (4/4 pass), one real test mail to the system mailbox via Hostinger (inline logo + mascot); waiting for owner acceptance). Before: UI DONE — CR-063 e-mail redesign, waiting for Claude wire (2026-12-01, owner asked Codex to redesign the ticket e-mail: friendly copy, mascot, bigger type, clear hierarchy; section "CR-063 amendment — e-mail redesign" below; Codex owns only `frontend/src/server/repair/email-template.ts`, `frontend/public/email/**`, `frontend/scripts/email-preview.mts`). Before: BUILT BY CLAUDE — Stage 5C / CR-044 (2026-11-16, owner approved and asked to build now: S03 room toggle in the label row + symptom groups by priority, confirm popups on S03 / S17 / S10 / S08 / settings S25 via shared `components/shared/confirm-action.tsx`; e2e updated, not run; waiting for acceptance). Codex has nothing to build. Before: BUILT BY CLAUDE — Stage 5B (2026-11-02, owner asked for prepare + wire in one go, so Claude built the UI instead of Codex: settings S30 พิมพ์ป้าย QR `/settings/buildings/labels`, S20 row menu `พิมพ์ป้าย QR` + room button `พิมพ์ป้ายทั้งห้อง` + label badge + code read-only after print, repair S29 asset dialog shows `ASSET_CODE_LOCKED`; wired + e2e `e2e/settings/F13A-qr-labels.spec.ts`; ACCEPTED 2026-11-02, tag `repair-stage-5B`). Codex has nothing to build; `modules/settings/components/labels/**`, `modules/settings/labels.ts`, `places/places-screen.tsx`, `places/asset-dialog.tsx` were Claude-owned during 5B. Before: BUILT BY CLAUDE — Stage 5 (2026-11-01, owner asked Claude to build the UI with the Impeccable skill instead of Codex; S16 scan page, S03 QR banner + prefill, สแกน QR on S06 / Home; wired + e2e F13B; ACCEPTED 2026-11-02, tag `repair-stage-5`). Codex has nothing to build until Stage 5B prepare. Before: READY FOR CODEX — Stage 5 (2026-11-01, F13-B QR scan → prefilled S03; CR-036: `/q/{code}`, scan button on phones only). Before: BUILT BY CLAUDE — Stage 5P (2026-11-01, CR-034 page polish: S03 / S04 step gating + sticky spot `*`, navbar gear right + stacked lock-up (D-138), S17 assignee + required reschedule reason, S10 responsible card, S07 copy, tracking needs `report`; wired + e2e; ACCEPTED 2026-11-01, tag `repair-stage-5P`). Codex has nothing to build until Stage 5 prepare; `components/shared/app-navbar.tsx`, `modules/settings/components/settings-menu.tsx` and `modules/repair/components/**` are Claude-owned until 5P is accepted. Before: BUILT BY CLAUDE — Stage 3D-5 (2026-11-01, CR-033: ground from the site plan / OSM, อาคาร 4 turned, in-map side button; wired + e2e; waiting for acceptance). Codex has nothing to build. Before: PREPARED — Stage 3D-5. Before: BUILT BY CLAUDE — Stage 4R (2026-10-29, CR-024: no executive, no bell / notification copy; no new UI, Codex has nothing to build; waiting for acceptance). Before: BUILT BY CLAUDE — Stage 4P (2026-10-29, owner asked Claude to build the UI instead of Codex; wired + e2e; waiting for acceptance). Codex has nothing to build. Before: READY FOR CODEX — Stage 4P. Before: ACCEPTED — Stage 4 (2026-10-26, tag `repair-stage-4`; incl. CR-021 / CR-022 built by Claude). Codex has nothing to build until Stage 5 prepare. Before: BUILT BY CLAUDE — Stage 4 CR-021 rework (2026-10-25, waiting for user acceptance with Stage 4: S03 / S04 / S06 relayout, built by Claude with the Impeccable skill — Codex has nothing to build; files below are Claude-owned until this note changes). Before: WIRED — Stage 4 (2026-10-25, Claude: real API + e2e F03 / F04 / F05), waiting for user acceptance. Earlier: UI DONE — Stage 4 by Codex (2026-10-24: S03 team mode + duplicate card, S04, S05 team variant, S07 / S11 hand over — section "Stage 4" below). Earlier: BUILT BY CLAUDE — Stage 3D (owner asked Claude to build the S29 UI and wire it, 2026-10-20, D-085); waiting for user acceptance; Codex has nothing to build. Earlier: BUILT BY CLAUDE — Stage 3 (S11 งานทั้งหมด + S07 admin close, CR-015 S09 order), waiting for user acceptance; Codex has nothing to build. Earlier: Stage 2M (CR-014 S03 + location line) on top of Stage 2N (CR-010 navbar + CR-011 S06 / S07 + CR-012 S07 / S08 + S06 polish D-068) on top of Stage 2R (CR-008 + CR-009), waiting for user acceptance; Codex has nothing to build. Visual sources: `output/navbar-redesign/` (CR-010 / CR-011), docs/modules/repair/changes/CR-008/ (design demo 06)
+
+## CR-063 amendment — e-mail redesign (UI DONE, 2026-12-01, waiting for Claude wire)
+
+Owner request (2026-12-01): "ออกแบบข้อความในเมลใหม่ ให้ friendly เพิ่มมาสคอตลงไปได้ และทำให้ font ใหญ่ขึ้นหน่อย และปรับความเข้มของตัวอักษรให้เหมาะกับเนื้อหาหรือข้อมูลที่มีความสำคัญ ทำให้อ่านเข้าใจง่ายที่สุด ให้ออกแบบให้สมัยใหม่"
+
+The automatic ticket e-mail (CR-063) works and is sent through the company SMTP. Only its look and copy change now. Claude has split the look into one pure file you own; data, recipients and privacy stay with Claude.
+
+### Read in this order
+
+1. `docs/modules/repair/changes/CR-063.md` — when mail is sent, who gets it, what each person may see.
+2. `docs/shared/design-system.md` — colours, tone, the mascot rule (CR-035: the mascot sits on a solid primary panel beside white copy; D-181 snow leopard).
+3. `frontend/src/server/repair/email-template.ts` — the current template and the `TicketEmailView` contract (read the type comments).
+4. `frontend/scripts/email-preview.mts` — the 10 sample situations.
+
+### You may edit
+
+- `frontend/src/server/repair/email-template.ts` — everything **except** the exported types (`TicketEmailView`, `EmailEvent`, `EmailRole`, `TicketStep`, `RenderedEmail`) and the `renderTicketEmail(view)` signature.
+- `frontend/public/email/**` — add or replace PNG / JPEG / GIF images (lowercase names `[a-z0-9._-]`).
+- `frontend/scripts/email-preview.mts` — more samples if useful.
+- This section: checklist results, open questions.
+
+Do not edit anything else (`notify.ts`, `mailer.ts`, e2e specs, types, docs). Need more data in the view (e.g. the category icon, the ticket's first photo)? Write it under Open questions.
+
+### What to build
+
+- **Friendly, modern Thai copy.** Speak to the person: a greeting with `recipientName` (it can be an employee code, so keep the line natural either way). Then one short sentence per situation that says what happened and **what they need to do next**:
+  - reporter: receipt, started, update, finished → please rate, sent back, closed
+  - follower: the same facts, with no rating action
+  - technician / Admin: new job, changes, closed
+  Keep facts exact; tone friendly, never cute in a way that hides information. Subject lines may become friendlier but must start with `[BAMBAM] {ticket.no}`.
+- **Mascot.** Ready-made poses in `public/email/`, 320 px tall (show at ≤ 160 px): `mascot-welcome.png`, `mascot-guide.png`, `mascot-review.png`, `mascot-tracking.png`, `mascot-loading.png`, plus `bam-logo.png` (blue wordmark, 299 × 96). Pick a pose per situation, e.g.:
+  - welcome → receipt
+  - tracking → updates / date or repairer changes
+  - review → finished, please rate
+  - guide → staff new job
+  Use `src="${emailImage("mascot-welcome.png")}"`; the mailer attaches every referenced file inline. Always set `width`, `height`, Thai `alt`. Follow the design-system rule: mascot on a solid primary (`#2741FA`) panel with white copy. The mail must still read fully with images blocked.
+- **Bigger type, clear hierarchy:**
+  - Body ≥ 16 px; headline about 24 px bold.
+  - Most important = darkest and boldest: headline, status, expected date, what to do, the button.
+  - Values regular dark; labels, time and "โดย" muted.
+  - Text contrast ≥ 4.5 : 1. Line height about 1.6 for Thai.
+- **Modern, robust layout:**
+  - One column, max 600 px; works at 320–375 px wide.
+  - Table-based with inline styles.
+  - Bulletproof button (table cell with background, ≥ 44 px tall, full width on phones).
+  - Hidden preheader text summarising the update.
+  - Optional `color-scheme` meta. Never put text on a transparent image, so inverted dark modes stay readable.
+
+### Must keep (Claude checks these in wire)
+
+- Every user-provided string (`detail`, names, place, …) goes through `esc()` in HTML.
+- Show `ticket.priority` and named repairers only as given; they arrive null / without names for reporters and followers. Never add data that is not in the view.
+- No cost, no photos, no remote images, no web fonts, no JavaScript, no CSS classes / `<style>` blocks for layout. Font stack: `'Noto Sans Thai','Sukhumvit Set','Leelawadee UI',Tahoma,Arial,sans-serif`.
+- The button and any links use `view.link` only.
+- The plain-text part keeps: the headline, each event's title + detail + who / when, the ticket facts, the link, and the "why you get this" line.
+- **Exception to the implement-ui rules:** hex colours and inline styles are required here (e-mail clients ignore CSS variables and classes); no shadcn / Tailwind. There are no mocks / api / page states for this task.
+- Do not configure SMTP or send any mail. Preview only.
+
+### How to check
+
+1. `cd frontend && npm run email:preview` → open `.email-preview/index.html` (images load from `public/email/`).
+2. Screenshot all 10 samples at 375 px and 640 px wide (Playwright) and review them; also once with images hidden.
+3. `npm run lint` and `npm run typecheck`.
+
+### Checklist results (Codex)
+
+- [x] 10 samples at 375 / 640 px: Playwright screenshots captured and visually reviewed; no horizontal scroll or clipped content. Additional layout checks at 320 / 1280 px pass.
+- [x] Mascot per situation: existing welcome / guide / review / tracking poses, displayed at 128 px tall, explicit dimensions and Thai alt text. All 10 samples captured with images hidden; copy and actions remain readable.
+- [x] Hierarchy: 24 px headline, 18 px status, 20 px expected date, bold next step and full-width table-cell button (56 px in Chromium). Body and metadata 16 px / 1.6 line height; muted labels / actor / time. Contrast: white on primary 6.52:1, ink on white 15.85:1, muted on white 5.93:1 and on canvas 5.53:1.
+- [x] Friendly Thai greeting and next step per role / event, including combined date + repairer changes. Reporter-only review CTA on resolved / awaiting-rating; followers receive no rating action. Employee-code greeting, empty events and long unbroken values checked at 320 px.
+- [x] Subject prefix, complete plain text, escaped user strings, CID-only images and `view.link`-only links checked across 56 role / event combinations with hostile strings. Null priority / absent repairer names remain absent; exported types and render signature unchanged.
+- [x] `npm run lint` and `npm run typecheck` pass. `npm run email:preview` passes (sandbox Node userInfo error avoided by running this local-only command outside the sandbox).
+
+Built: only `frontend/src/server/repair/email-template.ts` and this handoff changed by Codex; existing assets and preview script reused. No shared code, recipient logic, SMTP configuration, database, e2e specs or other documents changed; no e-mail sent and no commit.
+
+Demo: `cd frontend` then `npm run email:preview`; open `frontend/.email-preview/index.html` (no server or account required). Review captures are in `.email-preview/checks/`; re-running the generator clears that ignored folder. No separate redesign mockup was supplied; implementation follows this amendment and the design-system mascot rule.
+
+Next: Claude wire review of the Must keep list and copy-dependent e2e assertions. Browser preview only: Outlook / Gmail rendering, forced dark mode and delivery were not exercised. Keep the owner's no-send / no-SMTP / no-commit constraints for this task.
+
+### Open questions (Codex)
+
+- (none yet)
 
 ## Checklist results — S29 detailed mascot motion (2026-11-18)
 

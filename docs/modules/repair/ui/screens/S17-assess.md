@@ -1,5 +1,7 @@
 # S17 — ประเมินงาน (CR-005)
 
+> **CR-064 (2026-11-30):** `ประเภทผู้ดำเนินการซ่อม` = `ช่างของบริษัท | ช่างภายนอก | จัดหาผ่าน CPO` (tighter segment padding on phones). `จัดหาผ่าน CPO`: no picker; note (package-search icon, secondary panel) `ยังไม่ระบุผู้ซ่อม รอจัดหาผ่าน CPO · เมื่อได้ผู้ซ่อมแล้ว กด "ระบุผู้ซ่อม" ในหน้างาน จึงบันทึกผลซ่อมได้`; confirm description ends `· จัดหาผ่าน CPO`. Changing the repairer here on an assessed job also writes the `repairer_changed` timeline event. The same repairer fields are reused by the S07 dialog `ระบุผู้ซ่อม` / `เปลี่ยนผู้ซ่อม` (#38) — `changes/CR-064.md`.
+
 > **CR-052 (2026-11-18):** `ช่างภายนอก` options: icon per fact — ประเภทงาน (tags) · ผู้ติดต่อ (person) · เบอร์โทร (phone, own item); the trigger's contact line uses the person + phone icons.
 
 > **CR-049 (2026-11-17):** `ช่างผู้รับผิดชอบ` and `ช่างภายนอก` pickers: search on top (always), 5 names per page, `แสดง a–b จาก n คน|ร้าน` + `‹ page / pages ›` under the list; a search returns to page 1; opening shows the page of the picked name. The CR-046 contact note (`ชื่อผู้ติดต่อคือผู้ประสานงาน…`) is removed.

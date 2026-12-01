@@ -2,11 +2,11 @@
 
 /* eslint-disable @next/next/no-img-element -- Authenticated API paths and mock data URLs require plain images (HANDOFF). */
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Tabs } from "radix-ui";
 import {
   CalendarClock, Camera, Check, ChevronRight, CircleCheck, CircleX, ClipboardList, Clock, Copy, FileDown, FileText, FolderCheck, Hourglass,
-  Image as ImageIcon, List, MapPin, Megaphone, MessageSquarePlus, Plus, RotateCcw, Star, UserRound, Wrench, X, type LucideIcon,
+  Image as ImageIcon, List, MapPin, Megaphone, MessageSquarePlus, PackageSearch, Plus, Receipt, RotateCcw, Star, UserCog, UserRound, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PriorityBadge } from "@/components/shared/priority-indicator";
@@ -22,7 +22,7 @@ import { CategoryTile } from "./category-icon";
 import { PhotoLightbox } from "./photo-gallery";
 import { useTicketActions } from "./ticket-actions";
 import { ticketReturnHref } from "./ticket-navigation";
-import { categoryName, dateTime, dayLabel, placeLine, PRIORITY_LABELS, RATING_LABELS, shortDate, STEP, stepLabel, ticketTitle, timeOf, workByText } from "./ticket-presentation";
+import { categoryName, costText, dateTime, dayLabel, placeLine, PRIORITY_LABELS, RATING_LABELS, shortDate, STEP, stepLabel, ticketTitle, timeOf, workByText } from "./ticket-presentation";
 import { storyViewer, ticketStory, type Stage, type Story, type StoryItem, type StoryViewer } from "./ticket-story";
 import { TicketReport } from "./ticket-report";
 import { TicketRoomPlan } from "./ticket-room-plan";
@@ -217,6 +217,9 @@ function NextAction({ ticket, viewer, story, meId, actions }: { ticket: TicketDe
     // CR-034: an in-house job is owned by its assignee; older tickets fall back to the technician who holds it.
     const owner = ticket.workBy === "in_house" && ticket.assignee ? ticket.assignee : ticket.technician;
     const mine = owner?.id === meId;
+    // CR-064: a CPO job has nobody named yet — ระบุผู้ซ่อม is the next step; otherwise เปลี่ยนผู้ซ่อม sits beside the date.
+    const cpo = ticket.workBy === "cpo";
+    const repairer = () => { if (actions.allowed.has("change_repairer")) buttons.push(cpo ? primary("ระบุผู้ซ่อม", UserCog, actions.changeRepairer) : outline("เปลี่ยนผู้ซ่อม", UserCog, actions.changeRepairer)); };
     switch (ticket.step) {
       case "awaiting_assessment":
         icon = ClipboardList; title = "งานใหม่ รอคุณเริ่มดำเนินการ";
@@ -224,9 +227,13 @@ function NextAction({ ticket, viewer, story, meId, actions }: { ticket: TicketDe
         if (actions.allowed.has("assess")) buttons.push(primary("เริ่มดำเนินการ", Check, actions.assess));
         break;
       case "in_repair":
-        title = `${mine ? "คุณกำลังซ่อมงานนี้" : `${owner?.name ?? "ช่าง"} กำลังซ่อมงานนี้`} · คาดว่าจะเสร็จ ${expected}`;
-        desc = "ซ่อมเสร็จแล้วถ่ายรูปหลังซ่อมและบันทึกผล แล้วงานจะรอผู้แจ้งตรวจรับ";
+        if (cpo) { icon = PackageSearch; title = `รอจัดหาผู้ซ่อมผ่าน CPO · คาดว่าจะเสร็จ ${expected}`; desc = "เมื่อ CPO ได้ผู้ซ่อมแล้ว กด ระบุผู้ซ่อม จึงบันทึกผลซ่อมได้"; }
+        else {
+          title = `${mine ? "คุณกำลังซ่อมงานนี้" : `${owner?.name ?? "ช่าง"} กำลังซ่อมงานนี้`} · คาดว่าจะเสร็จ ${expected}`;
+          desc = "ซ่อมเสร็จแล้วถ่ายรูปหลังซ่อมและบันทึกผล แล้วงานจะรอผู้แจ้งตรวจรับ";
+        }
         if (actions.allowed.has("assess")) buttons.push(outline("เลื่อนวันเสร็จ", CalendarClock, actions.assess));
+        repairer();
         if (actions.allowed.has("resolve")) buttons.push(primary("บันทึกผลซ่อม", Camera, actions.resolve));
         break;
       case "reworking":
@@ -237,6 +244,7 @@ function NextAction({ ticket, viewer, story, meId, actions }: { ticket: TicketDe
           if (actions.allowed.has("assess")) buttons.push(primary("กำหนดวันใหม่", CalendarClock, actions.assess));
         } else {
           if (actions.allowed.has("assess")) buttons.push(outline("เลื่อนวันเสร็จ", CalendarClock, actions.assess));
+          repairer();
           if (actions.allowed.has("resolve")) buttons.push(primary("บันทึกผลอีกครั้ง", Camera, actions.resolve));
         }
         break;
@@ -253,7 +261,7 @@ function NextAction({ ticket, viewer, story, meId, actions }: { ticket: TicketDe
       case "awaiting_assessment":
         title = "รับเรื่องแล้ว รอช่างกำหนดวันเสร็จ"; desc = "ตอนนี้คุณยังไม่ต้องทำอะไร เมื่อช่างกำหนดวันที่คาดว่าจะเสร็จ วันที่จะแสดงที่หน้านี้"; break;
       case "in_repair":
-        title = "ช่างกำลังดำเนินการ"; promise = expected; desc = 'เมื่อซ่อมเสร็จ งานจะขึ้นใน "ติดตามงาน" ให้คุณประเมินตรวจงาน'; note = moved; break;
+        title = ticket.workBy === "cpo" ? "กำลังจัดหาผู้ซ่อมผ่าน CPO" : "ช่างกำลังดำเนินการ"; promise = expected; desc = 'เมื่อซ่อมเสร็จ งานจะขึ้นใน "ติดตามงาน" ให้คุณประเมินตรวจงาน'; note = moved; break;
       case "reworking":
         title = story.awaitingReaccept ? "ส่งกลับให้แก้แล้ว" : "ช่างกำลังแก้ไขตามที่คุณส่งกลับ";
         desc = story.awaitingReaccept
@@ -277,7 +285,7 @@ function NextAction({ ticket, viewer, story, meId, actions }: { ticket: TicketDe
     // Follower, staff: what is happening; `close_any` closes from here (F08-B, below).
     const line: Record<TicketStep, string> = {
       awaiting_assessment: "รับเรื่องแล้ว รอช่างกำหนดวันเสร็จ",
-      in_repair: `ช่างกำลังดำเนินการ คาดว่าจะเสร็จ ${expected}`,
+      in_repair: `${ticket.workBy === "cpo" ? "กำลังจัดหาผู้ซ่อมผ่าน CPO" : "ช่างกำลังดำเนินการ"} คาดว่าจะเสร็จ ${expected}`,
       reworking: "ผู้แจ้งส่งกลับให้ช่างแก้ไข",
       awaiting_rating: "ซ่อมเสร็จแล้ว รอผู้แจ้งตรวจงาน",
       closed: closedText ? `ปิดงานแล้ว · ผู้แจ้งประเมิน ${closedText}` : `ปิดงานแล้ว · ${closedLine(ticket)}`,
@@ -418,6 +426,7 @@ function InfoTab({ ticket, viewer, story }: { ticket: TicketDetail; viewer: Stor
       {/* CR-034: staff see the responsible in-house technician; the reporter's view is unchanged. */}
       {staff && ticket.workBy === "in_house" ? <Person label="ช่างผู้รับผิดชอบ" name={ticket.assignee?.name ?? "ยังไม่ระบุช่าง"} initialsOf={ticket.assignee?.name}
           sub={["ช่างของบริษัท", ticket.assignee?.roleName].filter(Boolean).join(" · ")} />
+        : ticket.workBy === "cpo" ? <Person label="ผู้ซ่อม" name="ยังไม่ระบุผู้ซ่อม" sub="จัดหาผ่าน CPO" />
         : fixer ? <Person label="ผู้ซ่อม" name={fixer.name} initialsOf={fixer.name} sub={workByText(ticket)} />
         : <Person label="ผู้ซ่อม" name={ticket.status === "in_progress" ? "รอช่างรับงาน" : "—"} sub={ticket.status === "in_progress" ? "จะแสดงเมื่อช่างเริ่มดำเนินการ" : ""} />}
     </Section>
@@ -478,6 +487,9 @@ function ResultTab({ ticket, viewer, story }: { ticket: TicketDetail; viewer: St
           <h3 className="text-[13px] leading-5 font-medium text-muted-foreground">สิ่งที่ช่างดำเนินการ</h3>
           <p className="mt-1 text-[15px] leading-relaxed whitespace-pre-wrap wrap-break-word">{result.note}</p>
           <p className="mt-2 text-xs leading-5 text-muted-foreground">{[result.by?.name ?? "ช่าง", result.at && `${shortDate(result.at, true)} เวลา ${timeOf(result.at)} น.`].filter(Boolean).join(" · ")}</p>
+          {/* CR-062: staff only — the server sends `cost` to technicians / Admin only. */}
+          {result.cost && <p className="mt-2 inline-flex items-start gap-1.5 rounded-md border bg-card px-2.5 py-1.5 text-sm leading-5">
+            <Receipt className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden /><span><span className="text-muted-foreground">ค่าใช้จ่าย </span><b className="font-medium">{costText(result.cost)}</b></span></p>}
         </> : closed ? <>
           <h3 className="text-[13px] leading-5 font-medium text-muted-foreground">งานนี้ปิดโดยไม่มีบันทึกผลซ่อม</h3>
           <p className="mt-1 text-[15px] leading-relaxed">{closedLine(ticket)}</p>
@@ -541,10 +553,18 @@ function Progress({ ticket, story, onUpdate }: { ticket: TicketDetail; story: St
   const stages = story.stages.filter((s) => s.state !== "later");
   // CR-059: the add button sits at the end of the stage the work is in now, where the new update will appear.
   const working = (s: Stage) => s.state === "now" && (s.key === "work" || s.key === "rework");
+  // Owner 2026-12-01: a long timeline scrolls inside a fixed height instead of growing the page; it opens at the bottom,
+  // where the newest events are (the list runs oldest → newest).
+  const list = useRef<HTMLDivElement>(null);
+  const newest = story.history.at(-1)?.id;
+  useLayoutEffect(() => { const el = list.current; if (el) el.scrollTop = el.scrollHeight; }, [newest, stages.length]);
   return <section id="ticket-progress" aria-labelledby="progress-title" className="min-w-0 scroll-mt-20 border-t px-4 py-5 sm:px-7 lg:border-t-0 lg:border-l lg:px-6">
     <h2 id="progress-title" className="text-lg leading-7 font-semibold">ความคืบหน้าของงาน</h2>
     <p className="text-[13px] text-muted-foreground">ตั้งแต่แจ้งเรื่อง จนถึงปิดงาน</p>
-    <ol className="mt-5">{stages.map((s, i) => <StageItem key={s.key} stage={s} next={stages[i + 1]} onUpdate={onUpdate && working(s) ? onUpdate : undefined} />)}</ol>
+    <div ref={list} tabIndex={0} aria-label="รายการความคืบหน้า เลื่อนดูได้"
+      className="mt-4 max-h-104 overflow-y-auto overscroll-contain rounded-md pt-1 pr-2 pb-1 pl-1 outline-none focus-visible:ring-2 focus-visible:ring-ring lg:max-h-128">
+      <ol>{stages.map((s, i) => <StageItem key={s.key} stage={s} next={stages[i + 1]} onUpdate={onUpdate && working(s) ? onUpdate : undefined} />)}</ol>
+    </div>
     <Button type="button" variant="outline" className="mt-4 h-11 w-full" onClick={() => setHistory(true)}><List aria-hidden />ดูประวัติทั้งหมด</Button>
     <Dialog open={history} onOpenChange={setHistory}>
       <DialogContent showCloseButton={false} className="max-h-[88dvh] overflow-y-auto sm:max-w-140">

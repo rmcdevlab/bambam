@@ -31,8 +31,14 @@ export type Priority = (typeof PRIORITIES)[number];
  */
 export type PrioritySource = "symptom" | "category" | "default" | "reporter";
 
-/** Who did the work, recorded when the technician resolves the ticket. */
-export type WorkBy = "in_house" | "contractor";
+/**
+ * Who does the work (S17). CR-064: `cpo` = จัดหาผ่าน CPO — nobody named yet; the technician names the real repairer
+ * (#38) before recording the result.
+ */
+export type WorkBy = "in_house" | "contractor" | "cpo";
+
+/** CR-062: the cost recorded with the result — GA · CAPEX · ไม่มีค่าใช้จ่าย. */
+export type CostType = "ga" | "capex" | "none";
 
 /** How the viewer relates to the ticket. `none` = staff (view_all) viewing. */
 export type ViewerRelation = "reporter" | "subscriber" | "technician" | "none";
@@ -42,9 +48,12 @@ export type ViewerRelation = "reporter" | "subscriber" | "technician" | "none";
  * (#24, Stage 4, BR-F05-2). CR-015: no `change_priority`. CR-059: `update_progress` = post a progress update
  * (#37) while the job is in repair or reworking — technician / Admin (`repair.ticket.update_progress`).
  */
-export type TicketAction = "assess" | "resolve" | "confirm" | "send_back" | "handover" | "close" | "update_progress";
+export type TicketAction = "assess" | "resolve" | "confirm" | "send_back" | "handover" | "close" | "update_progress"
+  /** CR-064: change who does the work (#38) on an assessed open job — technician (`repair.ticket.work`). */
+  | "change_repairer";
 
-export type BlockedReason = "ASSESSMENT_REQUIRED";
+/** CR-064: `REPAIRER_REQUIRED` = a CPO job; name the repairer (#38) first. */
+export type BlockedReason = "ASSESSMENT_REQUIRED" | "REPAIRER_REQUIRED";
 
 export type TimelineEventType =
   | "created"
@@ -61,7 +70,9 @@ export type TimelineEventType =
   /** CR-015: no longer written; kept so old rows stay readable. */
   | "priority_changed"
   /** CR-059: a progress update — `note` = the message, `photos` = its photos; everyone who sees the ticket reads it. */
-  | "progress_updated";
+  | "progress_updated"
+  /** CR-064: who does the work changed — `data.fromRepairer` → `data.toRepairer`, `note` = optional reason. */
+  | "repairer_changed";
 
 // ---- shared objects ----
 
@@ -132,7 +143,15 @@ export type TicketResult = {
   /** Staff only. */
   contractorRating: number | null;
   contractorRatingComment: string | null;
+  /** CR-062: staff only (technician / Admin); null for others and for results recorded before CR-062. */
+  cost: TicketCost | null;
 };
+
+/** CR-062: `budget` in baht for GA / CAPEX (else null), `poNo` (เลขที่ PO) for CAPEX (else null). */
+export type TicketCost = { type: CostType; budget: number | null; poNo: string | null };
+
+/** CR-064: one side of `repairer_changed`. `contractor` is staff-only (`view_all`), like `TicketSummary.contractor`. */
+export type RepairerSnapshot = { workBy: WorkBy; contractor?: Ref; assignee?: Ref };
 
 /** Type-specific fields of a timeline event. */
 export type TimelineEventData = {
@@ -143,6 +162,11 @@ export type TimelineEventData = {
   to?: Priority;
   /** `assessment_changed`: why the date moved, shown to the reporter (CR-008). */
   reason?: string;
+  /** CR-064: `assessment_changed` that also changed the repairer — a `repairer_changed` event follows it. */
+  repairerChanged?: boolean;
+  /** CR-064: `repairer_changed`. */
+  fromRepairer?: RepairerSnapshot;
+  toRepairer?: RepairerSnapshot;
 };
 
 export type TimelineEvent = {
@@ -324,13 +348,24 @@ export type AssessRequest = { expectedDoneOn: string; workBy: WorkBy; contractor
 /** "ที่เคยแจ้ง" on S03: max 3 distinct rooms, newest first, never preselected (CR-014: + room). */
 export type RecentPlace = { building: Ref; floor: Ref; room: Ref; locationDetail: string | null; lastReportedAt: string };
 
-/** `contractorRating` is required for a contractor job that has no rating yet. */
+/**
+ * `contractorRating` is required for a contractor job that has no rating yet. CR-062: `costType` required;
+ * `costBudget` (baht, > 0, 2 decimals) for GA / CAPEX; `costPoNo` (1–30) for CAPEX.
+ */
 export type ResolveRequest = {
   note: string;
   photoIds: string[];
   contractorRating?: number;
   contractorRatingComment?: string;
+  costType: CostType;
+  costBudget?: number;
+  costPoNo?: string;
 };
+
+// ---- #38 POST /repair/tickets/{id}/repairer (CR-064) ----
+
+/** Same repairer fields as #9 (`assigneeId` for in_house, `contractorId` for contractor, none for cpo); `reason` ≤ 200, optional. */
+export type ChangeRepairerRequest = { workBy: WorkBy; contractorId?: string; assigneeId?: string; reason?: string };
 
 export type ConfirmRequest = { rating: number; comment?: string };
 
@@ -595,6 +630,7 @@ export type RepairErrorCode =
   | "TICKET_CLOSED"
   | "INVALID_STATE"
   | "ASSESSMENT_REQUIRED"
+  | "REPAIRER_REQUIRED" // CR-064
   | "CONTRACTOR_NOT_FOUND"
   | "ASSIGNEE_INVALID"
   | "CONTRACTOR_TYPE_NOT_FOUND"
@@ -608,4 +644,4 @@ export type RepairErrorCode =
   | "NETWORK";
 
 /** Field codes in `VALIDATION_FAILED.fields`. */
-export type FieldCode = "REQUIRED" | "TOO_LONG" | "MIN_ITEMS" | "MAX_ITEMS" | "INVALID" | "PAST" | "NOT_ALLOWED";
+export type FieldCode = "REQUIRED" | "TOO_LONG" | "MIN_ITEMS" | "MAX_ITEMS" | "INVALID" | "PAST" | "NOT_ALLOWED" | "UNCHANGED";

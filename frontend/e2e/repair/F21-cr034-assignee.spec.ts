@@ -56,6 +56,7 @@ test.describe("technician", () => {
     await expect(sheet.getByRole("alert").filter({ hasText: "กรุณาใส่รายละเอียดการซ่อม" })).toBeVisible();
     await attachVia(page, sheet.locator("input[type=file]"));
     await sheet.getByLabel("รายละเอียดการซ่อม").fill("เปลี่ยนมอเตอร์พัดลมคอยล์เย็น");
+    await sheet.getByRole("radio", { name: "ไม่มีค่าใช้จ่าย" }).click(); // CR-062
     await sheet.getByRole("button", { name: "ส่งผลการซ่อม" }).click();
     await confirmPopup(page, "ส่งผลการซ่อม"); // CR-044
     await expect(page.getByText("ส่งผลแล้ว รอผู้แจ้งตรวจรับ")).toBeVisible();

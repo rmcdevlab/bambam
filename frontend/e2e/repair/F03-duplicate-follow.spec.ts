@@ -140,7 +140,7 @@ test("API: own ticket awaiting ประเมินตรวจงาน → OW
   const spot = tag(info);
   const old = await report(employee, spot);
   expect((await technician.post(`${API}/tickets/${old.id}/assess`, { data: { expectedDoneOn: bangkokToday(), workBy: "in_house", assigneeId: await myId(technician) } })).ok()).toBeTruthy();
-  const resolved = await technician.post(`${API}/tickets/${old.id}/resolve`, { data: { note: "ล้างแผงคอยล์แล้ว", photoIds: [await uploadPhoto(technician)] } });
+  const resolved = await technician.post(`${API}/tickets/${old.id}/resolve`, { data: { note: "ล้างแผงคอยล์แล้ว", photoIds: [await uploadPhoto(technician)], costType: "none" } });
   expect(resolved.ok(), await resolved.text()).toBeTruthy();
 
   const again = await postTicket(employee, spot);

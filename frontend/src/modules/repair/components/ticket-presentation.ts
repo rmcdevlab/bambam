@@ -1,4 +1,4 @@
-import type { ClosedReason, Priority, TicketStep, TicketSummary, WorkBy } from "../types";
+import type { ClosedReason, CostType, Priority, TicketCost, TicketStep, TicketSummary, WorkBy } from "../types";
 
 /**
  * Per step (CR-005, wording CR-009 / D-060): แจ้งงาน → รับเรื่อง → กำลังดำเนินการ → (ส่งกลับให้แก้) → เสร็จ →
@@ -49,11 +49,12 @@ export const ticketLocation = (ticket: Pick<TicketSummary, "building" | "floor" 
   `${ticket.building.name} ${placeLine(ticket)}`;
 export const ticketHref = (id: string) => `/repair/tickets/${encodeURIComponent(id)}`;
 
-/** "ช่างของบริษัท" / "ช่างภายนอก · แอร์, ไฟฟ้า" (+ contractor name for staff). */
+/** "ช่างของบริษัท" / "ช่างภายนอก · แอร์, ไฟฟ้า" (+ contractor name for staff) / "จัดหาผ่าน CPO" (CR-064). */
 export function workByText(ticket: Pick<TicketSummary, "workBy" | "contractor" | "contractorTypes">) {
   const by: WorkBy | null = ticket.workBy;
   if (!by) return "";
   if (by === "in_house") return "ช่างของบริษัท";
+  if (by === "cpo") return "จัดหาผ่าน CPO";
   const types = ticket.contractorTypes.join(", ");
   return ["ช่างภายนอก", ticket.contractor?.name, types].filter(Boolean).join(" · ");
 }
@@ -95,4 +96,12 @@ export function listDate(value: string, now = new Date()) {
   if (day === dayFormatter.format(new Date(now.getTime() - 86_400_000))) return `เมื่อวาน ${thaiTime.format(date)}`;
   const year = (d: Date) => dayFormatter.formatToParts(d).find((p) => p.type === "year")?.value;
   return year(date) === year(now) ? `${shortDate(value)} ${thaiTime.format(date)}` : shortDate(value, true);
+}
+
+/** CR-062: ประเภทค่าใช้จ่าย labels (S10 radio, S07 result, PDF). */
+export const COST_LABELS: Record<CostType, string> = { ga: "GA", capex: "CAPEX", none: "ไม่มีค่าใช้จ่าย" };
+const baht = new Intl.NumberFormat("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** "GA · 12,500.00 บาท" · "CAPEX · 85,000.00 บาท · PO 4500012345" · "ไม่มีค่าใช้จ่าย". */
+export function costText(cost: TicketCost) {
+  return [COST_LABELS[cost.type], cost.budget != null && `${baht.format(cost.budget)} บาท`, cost.poNo && `PO ${cost.poNo}`].filter(Boolean).join(" · ");
 }

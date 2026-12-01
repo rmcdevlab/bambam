@@ -7,7 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { QrSvg } from "@/components/shared/qr-svg";
 import type { Photo, TicketDetail } from "../types";
-import { categoryName, dateTime, dayLabel, placeLine, PRIORITY_LABELS, RATING_LABELS, stepLabel, ticketHref, ticketTitle, workByText } from "./ticket-presentation";
+import { categoryName, costText, dateTime, dayLabel, placeLine, PRIORITY_LABELS, RATING_LABELS, stepLabel, ticketHref, ticketTitle, workByText } from "./ticket-presentation";
 import type { Stage, Story, StoryViewer } from "./ticket-story";
 
 // S07 PDF report (CR-039, D-144): what the page prints / saves as PDF, laid out like the owner's sample
@@ -123,7 +123,8 @@ export function TicketReport({ ticket, viewer, story }: { ticket: TicketDetail; 
           <Table rows={[["วันที่และเวลา", s.time ?? "", "ผู้บันทึก", r?.by?.name ?? ticket.technician?.name ?? ""],
             ["ประเภทผู้ดำเนินการซ่อม", workByText(ticket)],
             ["สิ่งที่ช่างดำเนินการ", r?.note ?? ""],
-            ...(staff && r?.contractorRating ? [["คะแนนช่างภายนอก", [`${r.contractorRating}/5 · ${RATING_LABELS[r.contractorRating]}`, r.contractorRatingComment].filter(Boolean).join(" · ")] as Row] : [])]} />
+            ...(staff && r?.contractorRating ? [["คะแนนช่างภายนอก", [`${r.contractorRating}/5 · ${RATING_LABELS[r.contractorRating]}`, r.contractorRatingComment].filter(Boolean).join(" · ")] as Row] : []),
+            ...(staff && r?.cost ? [["ค่าใช้จ่าย", costText(r.cost)] as Row] : [])]} />
           <Photos title="หลังซ่อม" photos={r?.photos ?? []} />
         </Section>;
       }

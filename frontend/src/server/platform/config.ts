@@ -35,6 +35,30 @@ const schema = z.object({
   // shorten it to test auto-close (e.g. `5m`); production always uses 72 h.
   REPAIR_AUTO_CLOSE_AFTER: z.string().default("72h"),
   SUPER_ADMIN_EMPLOYEE_CODES: z.string().default(""),
+  // CR-063: automatic e-mail through the company SMTP relay. Without SMTP_HOST every message is still queued in
+  // platform.email_outbox but nothing is sent; queued messages older than EMAIL_EXPIRE_AFTER are never sent.
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.string().regex(/^\d{1,5}$/).default("587"),
+  // "true" = TLS from the first byte (usually port 465); otherwise STARTTLS when the server offers it.
+  SMTP_SECURE: z.enum(["true", "false"]).optional(),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
+  // Sender shown to people, e.g. `BAMBAM <bambam@example.co.th>`; required with SMTP_HOST.
+  MAIL_FROM: z.string().optional(),
+  // The same settings under Laravel-style names (as the shared server .env files use them); SMTP_* win when both are set.
+  MAIL_MAILER: z.string().optional(),
+  MAIL_HOST: z.string().optional(),
+  MAIL_PORT: z.string().regex(/^\d{1,5}$/).optional(),
+  MAIL_USERNAME: z.string().optional(),
+  MAIL_PASSWORD: z.string().optional(),
+  // ssl = TLS from the first byte; tls / starttls / empty = STARTTLS when the server offers it
+  MAIL_ENCRYPTION: z.string().optional(),
+  MAIL_FROM_ADDRESS: z.string().optional(),
+  MAIL_FROM_NAME: z.string().optional(),
+  EMAIL_SEND_INTERVAL: z.string().default("30s"),
+  EMAIL_EXPIRE_AFTER: z.string().default("24h"),
+  // Base URL of links in e-mails, incl. the base path. Owner 2026-12-01: mails always link to the production app.
+  APP_PUBLIC_URL: z.string().url().default("https://rmc.cipcloud.net/bambam"),
 });
 export function parseConfig(source: Record<string, string | undefined>) {
   if (isAok(source)) throw new Error("Database configuration is unavailable in API mode");
@@ -54,7 +78,25 @@ export function parseConfig(source: Record<string, string | undefined>) {
   for (const key of ["SSO_AUTHORIZE_URL", "SSO_TOKEN_URL", "SSO_USERINFO_URL", "SSO_END_SESSION_URL"] as const) {
     if (new URL(c[key]).origin !== c.SSO_ISSUER) throw new Error(`Invalid provider origin: ${key}`);
   }
+  // SMTP_* first, else the MAIL_* aliases (MAIL_MAILER other than smtp switches the aliases off).
+  const aliases = !c.MAIL_MAILER || c.MAIL_MAILER.trim().toLowerCase() === "smtp";
+  const smtpHost = c.SMTP_HOST?.trim() || (aliases ? c.MAIL_HOST?.trim() : undefined);
+  const smtpPort = Number(c.SMTP_HOST?.trim() ? c.SMTP_PORT : c.MAIL_PORT ?? c.SMTP_PORT);
+  const smtpUser = c.SMTP_USER || (aliases ? c.MAIL_USERNAME : undefined);
+  const smtpPassword = c.SMTP_PASSWORD || (aliases ? c.MAIL_PASSWORD : undefined);
+  const encryption = c.MAIL_ENCRYPTION?.trim().toLowerCase();
+  const smtpSecure = c.SMTP_SECURE ? c.SMTP_SECURE === "true" : encryption ? encryption === "ssl" : smtpPort === 465;
+  const fromAddress = c.MAIL_FROM_ADDRESS?.trim(), fromName = c.MAIL_FROM_NAME?.trim().replace(/"/g, "");
+  const mailFrom = c.MAIL_FROM?.trim() || (fromAddress ? (fromName ? `"${fromName}" <${fromAddress}>` : fromAddress) : undefined);
+  if (smtpHost && !mailFrom) throw new Error("MAIL_FROM (or MAIL_FROM_ADDRESS) is required with SMTP_HOST / MAIL_HOST");
+  if (smtpHost && smtpUser && !smtpPassword) throw new Error("SMTP_PASSWORD is required with SMTP_USER");
+  if (!(smtpPort >= 1 && smtpPort <= 65535)) throw new Error("Invalid SMTP_PORT");
+  const emailSendInterval = duration(c.EMAIL_SEND_INTERVAL), emailExpire = duration(c.EMAIL_EXPIRE_AFTER);
+  if (emailSendInterval < 5 || emailSendInterval > 3600 || emailExpire < 60) throw new Error("Invalid EMAIL_SEND_INTERVAL or EMAIL_EXPIRE_AFTER");
   return { ...c, sessionTTL, clockSkew,
+    email: smtpHost ? { host: smtpHost, port: smtpPort, secure: smtpSecure, user: smtpUser || undefined, password: smtpPassword || undefined, from: mailFrom! } : null,
+    emailSendIntervalMs: Math.round(emailSendInterval * 1000), emailExpireMs: Math.round(emailExpire * 1000),
+    publicUrl: c.APP_PUBLIC_URL.replace(/\/+$/, ""),
     roleSwitcher: c.APP_ENV !== "production" && c.ROLE_SWITCHER_ENABLED === "true",
     maintenanceIntervalMs: Math.round(maintenanceInterval * 1000),
     repairAutoCloseMs: c.APP_ENV === "production" ? 72 * 3600_000 : Math.round(autoClose * 1000),

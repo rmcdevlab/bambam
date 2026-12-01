@@ -3,24 +3,26 @@
 /* eslint-disable @next/next/no-img-element -- Authenticated API paths and blob previews require plain images (HANDOFF). */
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Camera, HardHat, Loader2, Send, UserRound } from "lucide-react";
+import { AlertCircle, Camera, HardHat, Loader2, Lock, Send, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/shared/confirm-action";
 import { useUnsavedGuard } from "@/components/shared/use-unsaved-guard";
 import { PageHeader } from "@/components/shared/page-header";
+import { SegmentedControl } from "@/components/shared/segmented-control";
 import { ForbiddenState } from "@/components/shared/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { initials } from "@/lib/platform/roles";
 import { cn } from "@/lib/utils";
 import { getContractor, MAX_PHOTOS, resolveTicket } from "../api";
 import { errorCode, errorMessage, fieldErrors, resolveFieldMessages } from "../errors";
-import type { Contractor, TicketDetail } from "../types";
+import type { Contractor, CostType, TicketDetail } from "../types";
 import { PhotoLightbox } from "./photo-gallery";
 import { forgetUploads, photoBlocker, PhotoListLightbox, PhotoTile, uploadKeptPhotos, usePhotoList, type PhotoItem } from "./photo-picker";
 import { StarInput } from "./star-input";
-import { ticketHref, ticketTitle } from "./ticket-presentation";
+import { COST_LABELS, ticketHref, ticketTitle } from "./ticket-presentation";
 import { TicketFailure, TicketSkeleton } from "./ticket-ui";
 import { useTicket } from "./use-ticket";
 
@@ -28,6 +30,8 @@ import { useTicket } from "./use-ticket";
 // S07 action card; this page stays for direct links. Who does the work was set in S17; for a
 // contractor job the technician rates the contractor here (BR-F21-4, BR-F24-3). CR-034: a card at the top shows who
 // is responsible (the S17 technician, or the contractor shop); the note is `รายละเอียดการซ่อม`.
+// CR-062: under it, `ประเภทค่าใช้จ่าย` (GA · CAPEX · ไม่มีค่าใช้จ่าย, required): GA → Budget, CAPEX → Budget + เลขที่ PO.
+// Staff only; a rework starts from the previous values.
 
 export const RESOLVED_TOAST = "ส่งผลแล้ว รอผู้แจ้งตรวจรับ";
 
@@ -44,7 +48,8 @@ export function ResolveScreen({ id }: { id: string }) {
         <p className="mb-1 text-xs text-muted-foreground">{ticket.ticketNo}</p><h2 className="mb-3 text-lg font-semibold">{ticketTitle(ticket)}</h2>
         <ResolveFields ticket={ticket} onDirtyChange={setDirty} onDone={() => { toast.success(RESOLVED_TOAST); guard.finish(ticketHref(ticket.id)); }} cancel={<Button asChild variant="outline" className="h-12"><Link href={ticketHref(ticket.id)}>ยกเลิก</Link></Button>} />
       </div></div>
-      : <ForbiddenState title="บันทึกผลงานนี้ไม่ได้ตอนนี้" reason={ticket.blockedActions.resolve ? "กดเริ่มดำเนินการ (กำหนดวันที่คาดว่าจะเสร็จ และผู้ดำเนินการซ่อม) ก่อนบันทึกผล" : "งานนี้ไม่ได้อยู่ระหว่างซ่อม หรือคุณไม่ใช่ช่าง"} />)}
+      : <ForbiddenState title="บันทึกผลงานนี้ไม่ได้ตอนนี้" reason={ticket.blockedActions.resolve === "REPAIRER_REQUIRED" ? "งานนี้ยังจัดหาผ่าน CPO อยู่ กด ระบุผู้ซ่อม ในหน้างานก่อนบันทึกผล"
+        : ticket.blockedActions.resolve ? "กดเริ่มดำเนินการ (กำหนดวันที่คาดว่าจะเสร็จ และผู้ดำเนินการซ่อม) ก่อนบันทึกผล" : "งานนี้ไม่ได้อยู่ระหว่างซ่อม หรือคุณไม่ใช่ช่าง"} />)}
   </>;
 }
 
@@ -57,6 +62,11 @@ export function ResolveFields({ ticket, onDone, cancel, onStale, onDirtyChange }
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
+  // CR-062: start from the previous result's cost during a rework.
+  const previous = ticket.result?.cost;
+  const [costType, setCostType] = useState<CostType | "">(previous?.type ?? "");
+  const [budget, setBudget] = useState(previous?.budget != null ? String(previous.budget) : "");
+  const [poNo, setPoNo] = useState(previous?.poNo ?? "");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -67,7 +77,10 @@ export function ResolveFields({ ticket, onDone, cancel, onStale, onDirtyChange }
   const [opened, setOpened] = useState<string | null>(null);
   const uploads = usePhotoList(photos, (next) => { setPhotos(next); setErrors((e) => { const x = { ...e }; delete x.photoIds; return x; }); }, busy);
   const before = ticket.photos[0];
-  const dirty = !!note.trim() || photos.length > 0 || rating > 0 || !!comment.trim();
+  const costChanged = costType !== (previous?.type ?? "") || budget !== (previous?.budget != null ? String(previous.budget) : "") || poNo !== (previous?.poNo ?? "");
+  const dirty = !!note.trim() || photos.length > 0 || rating > 0 || !!comment.trim() || costChanged;
+  const needsBudget = costType === "ga" || costType === "capex";
+  const clearField = (name: string) => setErrors((e) => { const x = { ...e }; delete x[name]; return x; });
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
 
   function validate() {
@@ -76,6 +89,10 @@ export function ResolveFields({ ticket, onDone, cancel, onStale, onDirtyChange }
     if (wait) e.photoIds = wait;
     else if (!photos.length) e.photoIds = "ถ่ายหรือแนบรูปหลังซ่อมอย่างน้อย 1 รูป";
     if (!note.trim()) e.note = "กรุณาใส่รายละเอียดการซ่อม";
+    if (!costType) e.costType = "เลือกประเภทค่าใช้จ่าย";
+    if (needsBudget && !budget.trim()) e.costBudget = "กรอก Budget";
+    else if (needsBudget && !(budgetValue(budget) > 0)) e.costBudget = "กรอกจำนวนเงินมากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง";
+    if (costType === "capex" && !poNo.trim()) e.costPoNo = "กรอกเลขที่ PO";
     if (contractorJob && !alreadyRated && !rating) e.contractorRating = "ให้คะแนนช่างภายนอก";
     return e;
   }
@@ -100,6 +117,9 @@ export function ResolveFields({ ticket, onDone, cancel, onStale, onDirtyChange }
       onDone(await resolveTicket(ticket.id, {
         note: note.trim(), photoIds,
         ...(contractorJob && rating ? { contractorRating: rating, contractorRatingComment: comment.trim() || undefined } : {}),
+        costType: costType as CostType,
+        ...(needsBudget ? { costBudget: budgetValue(budget) } : {}),
+        ...(costType === "capex" ? { costPoNo: poNo.trim() } : {}),
       }));
     } catch (err) {
       const fields = fieldErrors(err, resolveFieldMessages);
@@ -135,6 +155,26 @@ export function ResolveFields({ ticket, onDone, cancel, onStale, onDirtyChange }
       <div data-resolve-field="note"><label htmlFor="resolve-note" className="mb-1.5 block text-[15px] font-semibold">รายละเอียดการซ่อม <span className="text-destructive">*</span></label>
         <Textarea id="resolve-note" value={note} onChange={(e) => { setNote(e.target.value); setErrors((x) => { const n = { ...x }; delete n.note; return n; }); }} maxLength={500} rows={3} placeholder="เช่น ล้างแผงคอยล์เย็น เปลี่ยนท่อน้ำทิ้งที่แตก" aria-invalid={!!errors.note} aria-describedby="note-error" className="rounded-sm bg-card px-3.5 py-2.5 text-base" />
         {err("note")}</div>
+      {/* CR-062: the cost of this repair — staff only. */}
+      <section aria-labelledby="cost-title" data-resolve-field="costType" className="space-y-3">
+        <div>
+          <h3 id="cost-title" className="text-[15px] font-semibold">ประเภทค่าใช้จ่าย <span className="text-destructive">*</span></h3>
+          <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground"><Lock className="size-3.5" aria-hidden />เห็นเฉพาะช่างและ Admin</p>
+        </div>
+        <SegmentedControl label="ประเภทค่าใช้จ่าย" value={costType} options={(["ga", "capex", "none"] as const).map((v) => ({ value: v, label: COST_LABELS[v] }))}
+          className={cn(errors.costType && "border-destructive")} onValueChange={(v) => { setCostType(v as CostType); clearField("costType"); clearField("costBudget"); clearField("costPoNo"); }} />
+        {err("costType")}
+        {needsBudget && <div className="grid gap-3 sm:grid-cols-2">
+          <div data-resolve-field="costBudget"><label htmlFor="cost-budget" className="mb-1.5 block text-sm font-medium">Budget (บาท) <span className="text-destructive">*</span></label>
+            <Input id="cost-budget" inputMode="decimal" autoComplete="off" value={budget} onChange={(e) => { setBudget(e.target.value); clearField("costBudget"); }}
+              placeholder="เช่น 12,500" aria-invalid={!!errors.costBudget} aria-describedby="costBudget-error" className="h-12 rounded-sm bg-card text-base tabular-nums" />
+            {err("costBudget")}</div>
+          {costType === "capex" && <div data-resolve-field="costPoNo"><label htmlFor="cost-po" className="mb-1.5 block text-sm font-medium">เลขที่ PO <span className="text-destructive">*</span></label>
+            <Input id="cost-po" autoComplete="off" value={poNo} maxLength={30} onChange={(e) => { setPoNo(e.target.value); clearField("costPoNo"); }}
+              placeholder="เช่น 4500012345" aria-invalid={!!errors.costPoNo} aria-describedby="costPoNo-error" className="h-12 rounded-sm bg-card text-base" />
+            {err("costPoNo")}</div>}
+        </div>}
+      </section>
       {/* CR-046: who did the work and (contractor jobs) its rating in one group at the end of the form. */}
       <section aria-labelledby="provider-title" className="space-y-3 rounded-xl border p-3.5 sm:p-4">
         <h3 id="provider-title" className="text-[15px] font-semibold">{contractorJob ? "ผู้ดำเนินการซ่อมและการประเมิน" : "ผู้ดำเนินการซ่อม"}</h3>
@@ -156,6 +196,12 @@ export function ResolveFields({ ticket, onDone, cancel, onStale, onDirtyChange }
     <PhotoListLightbox items={photos} opened={opened} onOpened={setOpened} />
     {confirmDialog}
   </form>;
+}
+
+/** CR-062: "12,500.50" → 12500.5; anything that is not a positive amount with ≤ 2 decimals → NaN. */
+function budgetValue(text: string) {
+  const plain = text.replace(/[,\s]/g, "");
+  return /^\d+(\.\d{1,2})?$/.test(plain) ? Number(plain) : NaN;
 }
 
 /**

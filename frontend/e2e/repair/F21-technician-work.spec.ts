@@ -69,6 +69,7 @@ test.describe("technician", () => {
     await expect(sheet.getByText("คะแนนช่างภายนอก")).toHaveCount(0);
     await attachVia(page, sheet.locator("input[type=file]"));
     await sheet.getByLabel("รายละเอียดการซ่อม").fill("ล้างแผงคอยล์เย็น เติมน้ำยา ทดสอบ 30 นาที");
+    await sheet.getByRole("radio", { name: "ไม่มีค่าใช้จ่าย" }).click(); // CR-062
     await sheet.getByRole("button", { name: "ส่งผลการซ่อม" }).click();
     await confirmPopup(page, "ส่งผลการซ่อม"); // CR-044
     await expect(page.getByText("ส่งผลแล้ว รอผู้แจ้งตรวจรับ")).toBeVisible();
@@ -128,6 +129,7 @@ test.describe("technician", () => {
     const sheet = page.getByRole("dialog", { name: "บันทึกผลซ่อม" });
     await attachVia(page, sheet.locator("input[type=file]"));
     await sheet.getByLabel("รายละเอียดการซ่อม").fill("ช่างภายนอกเปลี่ยนคอมเพรสเซอร์");
+    await sheet.getByRole("radio", { name: "ไม่มีค่าใช้จ่าย" }).click(); // CR-062
     await sheet.getByRole("button", { name: "ส่งผลการซ่อม" }).click();
     await expect(sheet.getByRole("alert").filter({ hasText: "ให้คะแนนช่างภายนอก" })).toBeVisible();
     await sheet.getByRole("radiogroup", { name: "คะแนน 1 ถึง 5 ดาว" }).getByRole("radio", { name: /^4 ดาว/ }).click();
@@ -175,8 +177,12 @@ test.describe("technician", () => {
 
     const d = (await (await employee.get(`${API}/tickets/${ticket.id}`)).json()).data;
     expect(d).toMatchObject({ workBy: "in_house", contractorTypes: [], expectedDoneOn: bangkokDay(1) });
-    expect(d.timeline[0]).toMatchObject({ type: "assessment_changed", data: { workBy: "in_house", reason: "ช่างนอกไม่มา ช่างบริษัททำเอง" } });
-    expect(d.timeline[1]).toMatchObject({ type: "assessed", data: { workBy: "contractor" } });
+    // CR-064: the new repairer is its own event right after the date change (the shop's name is not sent to the reporter)
+    expect(d.timeline[0]).toMatchObject({ type: "repairer_changed", data: { fromRepairer: { workBy: "contractor" }, toRepairer: { workBy: "in_house" } } });
+    expect(d.timeline[0].data.fromRepairer.contractor).toBeUndefined();
+    expect(d.timeline[1]).toMatchObject({ type: "assessment_changed", data: { workBy: "in_house", reason: "ช่างนอกไม่มา ช่างบริษัททำเอง", repairerChanged: true } });
+    expect(d.timeline[2]).toMatchObject({ type: "assessed", data: { workBy: "contractor" } });
+    await expect(page.getByRole("region", { name: "ความคืบหน้าของงาน" })).toContainText(`จาก ช่างภายนอก (${contractor.name}) เป็น ช่างของบริษัท`);
     await resolve(technician, ticket.id);
     await confirm(employee, ticket.id);
   });

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AlertCircle, ArrowRight, Eye, HardHat, Info, Loader2, Phone, Plus, Send, Star, Tags, UserRound, Wrench } from "lucide-react";
+import { AlertCircle, ArrowRight, Eye, HardHat, Info, Loader2, PackageSearch, Phone, Plus, Send, Star, Tags, UserRound, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/shared/confirm-action";
 import { useCurrentUser } from "@/components/shared/me-provider";
@@ -14,8 +14,8 @@ import { FormDialog } from "@/components/shared/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { assessTicket, closeTicket, confirmTicket, getAllContractors, getTechnicians, getTicket, handoverTicket, sendBackTicket, updateProgress } from "../api";
-import { assessFieldMessages, errorCode, errorMessage, fieldErrors, handoverFieldMessages, progressFieldMessages, reviewFieldMessages } from "../errors";
+import { assessTicket, changeRepairer, closeTicket, confirmTicket, getAllContractors, getTechnicians, getTicket, handoverTicket, sendBackTicket, updateProgress } from "../api";
+import { assessFieldMessages, errorCode, errorMessage, fieldErrors, handoverFieldMessages, progressFieldMessages, repairerFieldMessages, reviewFieldMessages } from "../errors";
 import type { Contractor, StaffRef, TicketDetail, WorkBy } from "../types";
 import { ContractorFormDialog } from "./contractors";
 import { forgetUploads, photoBlocker, PhotoPicker, uploadKeptPhotos, type PhotoItem } from "./photo-picker";
@@ -27,8 +27,9 @@ import { addDays, dayLabel, RATING_LABELS, shortDate, ticketLocation, ticketTitl
 //                               reporter   → ประเมินตรวจงาน (S08, empty stars or the star tapped) / ส่งกลับให้แก้
 //                               admin      → ปิดงาน (F08-B, Stage 3; also on S11)
 // CR-059: technician / Admin → อัปเดตความคืบหน้า (message + photos) while the job is in repair or reworking.
+// CR-064: technician → เปลี่ยนผู้ซ่อม / ระบุผู้ซ่อม (from จัดหาผ่าน CPO) on an assessed open job.
 
-type Open = { kind: "assess" } | { kind: "confirm"; score: number } | { kind: "send_back" } | { kind: "resolve" } | { kind: "close" } | { kind: "handover" } | { kind: "progress" } | null;
+type Open = { kind: "assess" } | { kind: "confirm"; score: number } | { kind: "send_back" } | { kind: "resolve" } | { kind: "close" } | { kind: "handover" } | { kind: "progress" } | { kind: "repairer" } | null;
 
 export function useTicketActions(ticket: TicketDetail, onChanged: (t: TicketDetail) => void, opts: { awaitingReaccept: boolean }) {
   const [open, setOpen] = useState<Open>(null);
@@ -58,6 +59,9 @@ export function useTicketActions(ticket: TicketDetail, onChanged: (t: TicketDeta
     {allowed.has("close") && <CloseTicketDialog ticket={ticket} open={open?.kind === "close"} onOpenChange={close} onDone={(t) => done(t, CLOSED_TOAST)} />}
     {allowed.has("handover") && open?.kind === "handover" && <HandoverDialog ticket={ticket} open onOpenChange={close}
       onDone={t => done(t, "ส่งต่อให้ช่างแล้ว")} onStale={() => { setOpen(null); getTicket(ticket.id).then(onChanged, err => toast.error(errorMessage(err))); }} />}
+    {allowed.has("change_repairer") && open?.kind === "repairer" && <RepairerDialog ticket={ticket} open onOpenChange={close}
+      onDone={(t) => done(t, ticket.workBy === "cpo" ? "ระบุผู้ซ่อมแล้ว บันทึกผลซ่อมได้เมื่อซ่อมเสร็จ" : "เปลี่ยนผู้ซ่อมแล้ว ผู้แจ้งเห็นในหน้างานแล้ว")}
+      onStale={() => { setOpen(null); getTicket(ticket.id).then(onChanged, err => toast.error(errorMessage(err))); }} />}
     {allowed.has("update_progress") && <ProgressDialog ticket={ticket} open={open?.kind === "progress"} onOpenChange={close}
       onDone={(t) => done(t, "ส่งอัปเดตแล้ว ผู้แจ้งเห็นในหน้างานแล้ว")} onStale={() => { setOpen(null); getTicket(ticket.id).then(onChanged, err => toast.error(errorMessage(err))); }} />}
   </>;
@@ -70,6 +74,7 @@ export function useTicketActions(ticket: TicketDetail, onChanged: (t: TicketDeta
     close: () => setOpen({ kind: "close" }),
     handover: () => setOpen({ kind: "handover" }),
     updateProgress: () => setOpen({ kind: "progress" }),
+    changeRepairer: () => setOpen({ kind: "repairer" }),
     dialogs,
   };
 }
@@ -99,31 +104,17 @@ function handleError(err: unknown, onStale: () => void): Record<string, string> 
 
 /** CR-049: both technician pickers list 5 names per page under the search field. */
 const PICKER_PAGE = 5;
-const WORK_BY = [{ value: "in_house", label: "ช่างของบริษัท" }, { value: "contractor", label: "ช่างภายนอก" }];
+const WORK_BY = [{ value: "in_house", label: "ช่างของบริษัท" }, { value: "contractor", label: "ช่างภายนอก" }, { value: "cpo", label: "จัดหาผ่าน CPO" }];
 
-function AssessDialog({ ticket, open, onOpenChange, onDone, reaccept }: DialogProps & { reaccept: boolean }) {
+/** CR-064: the repairer being picked (S17 and เปลี่ยนผู้ซ่อม); loads the shops and the technicians while `open`. */
+function useRepairer(ticket: TicketDetail, open: boolean, initial: WorkBy) {
   const me = useCurrentUser();
-  const today = todayBangkok();
-  const first = !ticket.expectedDoneOn || !ticket.workBy;
-  // Same rule as #9: a reason is required when the date moves, except while reworking after a send back.
-  const reasonRequired = !first && !reaccept && ticket.sendBackCount === 0;
-  const chips = [
-    { key: "today", label: "วันนี้", day: today },
-    { key: "tomorrow", label: "พรุ่งนี้", day: addDays(today, 1) },
-    { key: "plus3", label: "อีก 3 วัน", day: addDays(today, 3) },
-  ];
-  const [chip, setChip] = useState("");
-  const [picked, setPicked] = useState("");
-  const [workBy, setWorkBy] = useState<WorkBy>(ticket.workBy ?? "in_house");
+  const [workBy, setWorkBy] = useState<WorkBy>(initial);
   const [contractorId, setContractorId] = useState(ticket.contractor?.id ?? "");
   const [assigneeId, setAssigneeId] = useState("");
-  const [reason, setReason] = useState("");
   const [contractors, setContractors] = useState<Contractor[]>();
   const [technicians, setTechnicians] = useState<StaffRef[]>();
   const [adding, setAdding] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const [confirm, confirmDialog] = useConfirm();
   useEffect(() => {
     if (!open) return;
     getAllContractors().then(setContractors, () => setContractors([]));
@@ -133,39 +124,33 @@ function AssessDialog({ ticket, open, onOpenChange, onDone, reaccept }: DialogPr
       setAssigneeId((cur) => cur || [ticket.assignee?.id, me.id].find((id) => id && list.some((t) => t.id === id)) || "");
     }, () => setTechnicians([]));
   }, [open, ticket.assignee?.id, me.id]);
-  const day = chip === "pick" ? picked : chips.find((c) => c.key === chip)?.day ?? "";
-  const clear = (name: string) => setErrors((e) => { const n = { ...e }; delete n[name]; return n; });
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    const local: Record<string, string> = {};
-    if (!day) local.expectedDoneOn = "เลือกวันที่คาดว่าจะเสร็จ";
-    else if (day < today) local.expectedDoneOn = "เลือกวันนี้หรือหลังจากนี้";
-    if (workBy === "contractor" && !contractorId) local.contractorId = "เลือกช่างภายนอก";
-    if (workBy === "in_house" && !assigneeId) local.assigneeId = "เลือกช่างผู้รับผิดชอบ";
-    if (reasonRequired && day && day !== ticket.expectedDoneOn && !reason.trim()) local.reason = "กรุณาใส่เหตุผลที่เลื่อน";
-    if (Object.keys(local).length) { setErrors(local); return; }
-    // CR-044: confirm before sending.
-    const who = workBy === "contractor" ? contractors?.find((c) => c.id === contractorId)?.name : technicians?.find((t) => t.id === assigneeId)?.name;
-    const when = `วันที่คาดว่าจะเสร็จ ${dayLabel(day, true)}${who ? ` · ${workBy === "contractor" ? "ช่างภายนอก" : "ช่าง"} ${who}` : ""}`;
-    if (!(await confirm(first ? { title: "เริ่มดำเนินการงานนี้?", description: when, action: "เริ่มดำเนินการ" }
-      : { title: "บันทึกวันใหม่?", description: when, action: "บันทึกวันใหม่" }))) return;
-    setBusy(true); setErrors({});
-    try {
-      onDone(await assessTicket(ticket.id, {
-        expectedDoneOn: day, workBy, ...(workBy === "contractor" ? { contractorId } : { assigneeId }),
-        ...(!first && reason.trim() ? { reason: reason.trim() } : {}),
-      }));
-    } catch (err) {
-      if (errorCode(err) === "ASSIGNEE_INVALID") {
-        setAssigneeId(""); setErrors({ assigneeId: errorMessage(err) });
-        getTechnicians().then(setTechnicians, () => undefined);
-        return;
-      }
-      setErrors(handleError(err, () => onOpenChange(false))); if (errorCode(err) === "CONTRACTOR_NOT_FOUND") setContractorId("");
-    }
-    finally { setBusy(false); }
-  }
+  return {
+    me, workBy, setWorkBy, contractorId, setContractorId, assigneeId, setAssigneeId, contractors, setContractors, technicians, adding, setAdding,
+    reset(to: WorkBy) { setWorkBy(to); setContractorId(ticket.contractor?.id ?? ""); setAssigneeId(""); setTechnicians(undefined); },
+    /** #9 / #38 answered ASSIGNEE_INVALID: the list changed, pick again. */
+    reloadTechnicians() { setAssigneeId(""); getTechnicians().then(setTechnicians, () => undefined); },
+    /** Missing pick → field error (S17 copy). */
+    check(): Record<string, string> {
+      if (workBy === "contractor" && !contractorId) return { contractorId: "เลือกช่างภายนอก" };
+      if (workBy === "in_house" && !assigneeId) return { assigneeId: "เลือกช่างผู้รับผิดชอบ" };
+      return {};
+    },
+    /** For the confirm popups: "ช่าง {name}" · "ช่างภายนอก {shop}" · "จัดหาผ่าน CPO". */
+    who() {
+      if (workBy === "cpo") return "จัดหาผ่าน CPO";
+      const name = workBy === "contractor" ? contractors?.find((c) => c.id === contractorId)?.name : technicians?.find((t) => t.id === assigneeId)?.name;
+      return name ? `${workBy === "contractor" ? "ช่างภายนอก" : "ช่าง"} ${name}` : "";
+    },
+    request(): { workBy: WorkBy; contractorId?: string; assigneeId?: string } {
+      return { workBy, ...(workBy === "contractor" ? { contractorId } : workBy === "in_house" ? { assigneeId } : {}) };
+    },
+  };
+}
+type RepairerPick = ReturnType<typeof useRepairer>;
+
+/** ประเภทผู้ดำเนินการซ่อม + its picker (CR-034, CR-046 shop facts, CR-052 icons); CR-064: + จัดหาผ่าน CPO. */
+function RepairerFields({ r, errors, clear, heading }: { r: RepairerPick; errors: Record<string, string>; clear: (name: string) => void; heading: string }) {
+  const { me, workBy, contractors, technicians, contractorId, assigneeId } = r;
   // CR-046: each shop shows its work types and the contact person (+ phone); search matches all of them.
   // CR-052: each fact has its icon — ประเภทงาน (tags), ผู้ติดต่อ (person), เบอร์โทร (phone).
   const options = (contractors ?? []).filter((c) => c.isActive).map((c) => {
@@ -184,10 +169,89 @@ function AssessDialog({ ticket, open, onOpenChange, onDone, reaccept }: DialogPr
   });
   const pickedContractor = contractors?.find((c) => c.id === contractorId);
   const techOptions = (technicians ?? []).map((t) => ({ value: t.id, label: t.id === me.id ? `${t.name} (ฉัน)` : t.name, description: t.roleName }));
+  return <div className="space-y-2"><p className="text-[15px] font-semibold">{heading} <span className="text-destructive">*</span></p>
+    <SegmentedControl label="ประเภทผู้ดำเนินการซ่อม" value={workBy} options={WORK_BY} itemClassName="px-1.5 sm:px-3"
+      onValueChange={(v) => { r.setWorkBy(v as WorkBy); clear("workBy"); clear("contractorId"); clear("assigneeId"); }} />
+    <FieldError id="workBy-error" message={errors.workBy} />
+    {workBy === "in_house" && <div className="space-y-2 pt-1"><label id="assigneeId-label" className="text-sm font-medium">ช่างผู้รับผิดชอบ <span className="text-destructive">*</span></label>
+      <Picker id="assigneeId" title="ช่างผู้รับผิดชอบ" placeholder={technicians ? "เลือกช่างผู้รับผิดชอบ" : "กำลังโหลด…"} icon={UserRound} value={assigneeId}
+        onValueChange={(v) => { r.setAssigneeId(v); clear("assigneeId"); clear("workBy"); }} options={techOptions} invalid={!!errors.assigneeId} disabled={!technicians} searchable pageSize={PICKER_PAGE} unit="คน"
+        searchPlaceholder="ค้นหาชื่อช่าง" emptyText="ไม่มีผู้ใช้ที่รับงานซ่อมได้" aria-labelledby="assigneeId-label" aria-describedby="assigneeId-error" />
+      <FieldError id="assigneeId-error" message={errors.assigneeId} /></div>}
+    {workBy === "contractor" && <div className="space-y-2 pt-1"><label id="contractorId-label" className="text-sm font-medium">ช่างภายนอก <span className="text-destructive">*</span></label>
+      <p id="contractorId-hint" className="text-[13px] leading-5 text-muted-foreground">เลือกร้านหรือบริษัทที่เข้าซ่อม ดูประเภทงานและชื่อผู้ติดต่อเพื่อประสานงานให้ถูกคน</p>
+      <Picker id="contractorId" title="ช่างภายนอก" context="ประเภทงาน · ผู้ติดต่อของร้าน" placeholder={contractors ? "เลือกร้าน / บริษัท" : "กำลังโหลด…"} icon={HardHat} value={contractorId}
+        onValueChange={(v) => { r.setContractorId(v); clear("contractorId"); clear("workBy"); }} options={options} invalid={!!errors.contractorId} disabled={!contractors} searchable pageSize={PICKER_PAGE} unit="ร้าน"
+        renderValue={(o) => <span className="block leading-5"><span className="block truncate font-medium">{o.label}</span>
+          <span className="flex min-w-0 items-center gap-x-2 text-xs text-muted-foreground">
+            <span className="flex min-w-0 items-center gap-1"><UserRound className="size-3.5 shrink-0" aria-hidden /><span className="truncate">{pickedContractor?.contactName ? `ผู้ติดต่อ: ${pickedContractor.contactName}` : "ยังไม่มีชื่อผู้ติดต่อ"}</span></span>
+            {pickedContractor?.phone && <span className="flex shrink-0 items-center gap-1 tabular-nums"><Phone className="size-3.5 shrink-0" aria-hidden /><span className="sr-only">เบอร์โทร:</span>{pickedContractor.phone}</span>}
+          </span></span>}
+        searchPlaceholder="ค้นหาร้าน ประเภทงาน หรือผู้ติดต่อ" emptyText="ไม่พบช่างภายนอก กด เพิ่มช่างภายนอกใหม่" aria-labelledby="contractorId-label" aria-describedby="contractorId-hint contractorId-error" />
+      <Button type="button" variant="link" className="h-10 px-0" onClick={() => r.setAdding(true)}><Plus aria-hidden />เพิ่มช่างภายนอกใหม่</Button>
+      <FieldError id="contractorId-error" message={errors.contractorId} /></div>}
+    {workBy === "cpo" && <p id="cpo-hint" className="flex items-start gap-2 rounded-lg bg-secondary/60 px-3 py-2.5 text-[13px] leading-5 text-secondary-foreground">
+      <PackageSearch className="mt-0.5 size-4 shrink-0" aria-hidden />ยังไม่ระบุผู้ซ่อม รอจัดหาผ่าน CPO · เมื่อได้ผู้ซ่อมแล้ว กด &ldquo;ระบุผู้ซ่อม&rdquo; ในหน้างาน จึงบันทึกผลซ่อมได้</p>}
+  </div>;
+}
+
+/** The contractor form is a sibling of the dialog (not inside its <form>): submit events bubble through portals. */
+function NewContractor({ r, clear }: { r: RepairerPick; clear: (name: string) => void }) {
+  return <ContractorFormDialog open={r.adding} onOpenChange={r.setAdding} onSaved={(c) => {
+    r.setAdding(false); r.setContractors((old) => [c, ...(old ?? [])]); r.setContractorId(c.id); clear("contractorId"); toast.success("เพิ่มช่างภายนอกแล้ว");
+  }} onPickExisting={(c) => {
+    r.setAdding(false); r.setContractors((old) => old?.some((x) => x.id === c.id) ? old : [c, ...(old ?? [])]); r.setContractorId(c.id); clear("contractorId"); toast.success(`เลือก ${c.name} แล้ว`);
+  }} />;
+}
+
+function AssessDialog({ ticket, open, onOpenChange, onDone, reaccept }: DialogProps & { reaccept: boolean }) {
+  const today = todayBangkok();
+  const first = !ticket.expectedDoneOn || !ticket.workBy;
+  // Same rule as #9: a reason is required when the date moves, except while reworking after a send back.
+  const reasonRequired = !first && !reaccept && ticket.sendBackCount === 0;
+  const chips = [
+    { key: "today", label: "วันนี้", day: today },
+    { key: "tomorrow", label: "พรุ่งนี้", day: addDays(today, 1) },
+    { key: "plus3", label: "อีก 3 วัน", day: addDays(today, 3) },
+  ];
+  const [chip, setChip] = useState("");
+  const [picked, setPicked] = useState("");
+  const r = useRepairer(ticket, open, ticket.workBy ?? "in_house");
+  const [reason, setReason] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
+  const day = chip === "pick" ? picked : chips.find((c) => c.key === chip)?.day ?? "";
+  const clear = (name: string) => setErrors((e) => { const n = { ...e }; delete n[name]; return n; });
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    const local: Record<string, string> = {};
+    if (!day) local.expectedDoneOn = "เลือกวันที่คาดว่าจะเสร็จ";
+    else if (day < today) local.expectedDoneOn = "เลือกวันนี้หรือหลังจากนี้";
+    Object.assign(local, r.check());
+    if (reasonRequired && day && day !== ticket.expectedDoneOn && !reason.trim()) local.reason = "กรุณาใส่เหตุผลที่เลื่อน";
+    if (Object.keys(local).length) { setErrors(local); return; }
+    // CR-044: confirm before sending.
+    const who = r.who();
+    const when = `วันที่คาดว่าจะเสร็จ ${dayLabel(day, true)}${who ? ` · ${who}` : ""}`;
+    if (!(await confirm(first ? { title: "เริ่มดำเนินการงานนี้?", description: when, action: "เริ่มดำเนินการ" }
+      : { title: "บันทึกวันใหม่?", description: when, action: "บันทึกวันใหม่" }))) return;
+    setBusy(true); setErrors({});
+    try {
+      onDone(await assessTicket(ticket.id, {
+        expectedDoneOn: day, ...r.request(),
+        ...(!first && reason.trim() ? { reason: reason.trim() } : {}),
+      }));
+    } catch (err) {
+      if (errorCode(err) === "ASSIGNEE_INVALID") { r.reloadTechnicians(); setErrors({ assigneeId: errorMessage(err) }); return; }
+      setErrors(handleError(err, () => onOpenChange(false))); if (errorCode(err) === "CONTRACTOR_NOT_FOUND") r.setContractorId("");
+    }
+    finally { setBusy(false); }
+  }
   const title = first ? "เริ่มดำเนินการ" : reaccept ? "รับแก้ไขและกำหนดวันเสร็จใหม่" : "เลื่อนวันที่คาดว่าจะเสร็จ";
-  // The contractor form is a sibling of this dialog (not inside its <form>): submit events bubble through portals.
   return <>
-    <FormDialog open={open} onOpenChange={(o) => { if (o) { setChip(""); setPicked(""); setReason(""); setWorkBy(ticket.workBy ?? "in_house"); setContractorId(ticket.contractor?.id ?? ""); setAssigneeId(""); setTechnicians(undefined); setErrors({}); } onOpenChange(o); }}>
+    <FormDialog open={open} onOpenChange={(o) => { if (o) { setChip(""); setPicked(""); setReason(""); r.reset(ticket.workBy ?? "in_house"); setErrors({}); } onOpenChange(o); }}>
       <DialogContent className={sheetLike}>
         <form onSubmit={submit} noValidate className="space-y-5">
           <DialogHeader><DialogTitle className="text-lg">{title}</DialogTitle>
@@ -206,27 +270,7 @@ function AssessDialog({ ticket, open, onOpenChange, onDone, reaccept }: DialogPr
             {chip === "pick" && <Input id="expectedDoneOn" type="date" min={today} value={picked} onChange={(e) => { setPicked(e.target.value); clear("expectedDoneOn"); }} aria-label="เลือกวันที่คาดว่าจะเสร็จ" aria-invalid={!!errors.expectedDoneOn} className="h-12 rounded-sm bg-card text-base" />}
             <FieldError id="expectedDoneOn-error" message={errors.expectedDoneOn} />
           </div>
-          <div className="space-y-2"><p className="text-[15px] font-semibold">ประเภทผู้ดำเนินการซ่อม <span className="text-destructive">*</span></p>
-            <SegmentedControl label="ประเภทผู้ดำเนินการซ่อม" value={workBy} options={WORK_BY} onValueChange={(v) => { setWorkBy(v as WorkBy); clear("workBy"); clear("contractorId"); clear("assigneeId"); }} />
-            <FieldError id="workBy-error" message={errors.workBy} />
-            {workBy === "in_house" && <div className="space-y-2 pt-1"><label id="assigneeId-label" className="text-sm font-medium">ช่างผู้รับผิดชอบ <span className="text-destructive">*</span></label>
-              <Picker id="assigneeId" title="ช่างผู้รับผิดชอบ" placeholder={technicians ? "เลือกช่างผู้รับผิดชอบ" : "กำลังโหลด…"} icon={UserRound} value={assigneeId}
-                onValueChange={(v) => { setAssigneeId(v); clear("assigneeId"); }} options={techOptions} invalid={!!errors.assigneeId} disabled={!technicians} searchable pageSize={PICKER_PAGE} unit="คน"
-                searchPlaceholder="ค้นหาชื่อช่าง" emptyText="ไม่มีผู้ใช้ที่รับงานซ่อมได้" aria-labelledby="assigneeId-label" aria-describedby="assigneeId-error" />
-              <FieldError id="assigneeId-error" message={errors.assigneeId} /></div>}
-            {workBy === "contractor" && <div className="space-y-2 pt-1"><label id="contractorId-label" className="text-sm font-medium">ช่างภายนอก <span className="text-destructive">*</span></label>
-              <p id="contractorId-hint" className="text-[13px] leading-5 text-muted-foreground">เลือกร้านหรือบริษัทที่เข้าซ่อม ดูประเภทงานและชื่อผู้ติดต่อเพื่อประสานงานให้ถูกคน</p>
-              <Picker id="contractorId" title="ช่างภายนอก" context="ประเภทงาน · ผู้ติดต่อของร้าน" placeholder={contractors ? "เลือกร้าน / บริษัท" : "กำลังโหลด…"} icon={HardHat} value={contractorId}
-                onValueChange={(v) => { setContractorId(v); clear("contractorId"); }} options={options} invalid={!!errors.contractorId} disabled={!contractors} searchable pageSize={PICKER_PAGE} unit="ร้าน"
-                renderValue={(o) => <span className="block leading-5"><span className="block truncate font-medium">{o.label}</span>
-                  <span className="flex min-w-0 items-center gap-x-2 text-xs text-muted-foreground">
-                    <span className="flex min-w-0 items-center gap-1"><UserRound className="size-3.5 shrink-0" aria-hidden /><span className="truncate">{pickedContractor?.contactName ? `ผู้ติดต่อ: ${pickedContractor.contactName}` : "ยังไม่มีชื่อผู้ติดต่อ"}</span></span>
-                    {pickedContractor?.phone && <span className="flex shrink-0 items-center gap-1 tabular-nums"><Phone className="size-3.5 shrink-0" aria-hidden /><span className="sr-only">เบอร์โทร:</span>{pickedContractor.phone}</span>}
-                  </span></span>}
-                searchPlaceholder="ค้นหาร้าน ประเภทงาน หรือผู้ติดต่อ" emptyText="ไม่พบช่างภายนอก กด เพิ่มช่างภายนอกใหม่" aria-labelledby="contractorId-label" aria-describedby="contractorId-hint contractorId-error" />
-              <Button type="button" variant="link" className="h-10 px-0" onClick={() => setAdding(true)}><Plus aria-hidden />เพิ่มช่างภายนอกใหม่</Button>
-              <FieldError id="contractorId-error" message={errors.contractorId} /></div>}
-          </div>
+          <RepairerFields r={r} errors={errors} clear={clear} heading="ประเภทผู้ดำเนินการซ่อม" />
           {!first && <div className="space-y-2"><label htmlFor="assess-reason" className="text-[15px] font-semibold">เหตุผลที่เลื่อน{" "}
             {reasonRequired ? <><span className="text-destructive">*</span> <span className="text-xs font-normal text-muted-foreground">ผู้แจ้งเห็นข้อความนี้</span></>
               : <span className="text-xs font-normal text-muted-foreground">ไม่บังคับ · ผู้แจ้งเห็นข้อความนี้</span>}</label>
@@ -238,11 +282,71 @@ function AssessDialog({ ticket, open, onOpenChange, onDone, reaccept }: DialogPr
         {confirmDialog}
       </DialogContent>
     </FormDialog>
-    <ContractorFormDialog open={adding} onOpenChange={setAdding} onSaved={(c) => {
-      setAdding(false); setContractors((old) => [c, ...(old ?? [])]); setContractorId(c.id); clear("contractorId"); toast.success("เพิ่มช่างภายนอกแล้ว");
-    }} onPickExisting={(c) => {
-      setAdding(false); setContractors((old) => old?.some((x) => x.id === c.id) ? old : [c, ...(old ?? [])]); setContractorId(c.id); clear("contractorId"); toast.success(`เลือก ${c.name} แล้ว`);
-    }} />
+    <NewContractor r={r} clear={clear} />
+  </>;
+}
+
+// ---- เปลี่ยนผู้ซ่อม / ระบุผู้ซ่อม (CR-064, #38): who does the work changes, the date stays; a timeline event for everyone ----
+
+/** "ช่างของบริษัท · {name}" · "ช่างภายนอก · {shop}" · "จัดหาผ่าน CPO" — the repairer now (staff view). */
+export function repairerLine(ticket: Pick<TicketDetail, "workBy" | "contractor" | "assignee">) {
+  if (ticket.workBy === "cpo") return "จัดหาผ่าน CPO (ยังไม่ระบุผู้ซ่อม)";
+  if (ticket.workBy === "contractor") return ["ช่างภายนอก", ticket.contractor?.name].filter(Boolean).join(" · ");
+  if (ticket.workBy === "in_house") return ["ช่างของบริษัท", ticket.assignee?.name ?? "ยังไม่ระบุช่าง"].join(" · ");
+  return "—";
+}
+
+function RepairerDialog({ ticket, open, onOpenChange, onDone, onStale }: DialogProps & { onStale: () => void }) {
+  const cpo = ticket.workBy === "cpo";
+  // From CPO the next step is naming who CPO found — usually a shop — so the picker starts on ช่างภายนอก.
+  const r = useRepairer(ticket, open, cpo ? "contractor" : ticket.workBy ?? "in_house");
+  const [reason, setReason] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
+  const clear = (name: string) => setErrors((e) => { const n = { ...e }; delete n[name]; return n; });
+  const now = repairerLine(ticket);
+  const action = cpo ? "ระบุผู้ซ่อม" : "เปลี่ยนผู้ซ่อม";
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    const local = r.check();
+    if (Object.keys(local).length) { setErrors(local); return; }
+    // CR-044: confirm before sending.
+    if (!(await confirm({ title: `${action}?`, description: `จาก ${now} เป็น ${r.who()} · ผู้แจ้งและผู้ติดตามจะเห็นในความคืบหน้าของงาน`, action }))) return;
+    setBusy(true); setErrors({});
+    try { onDone(await changeRepairer(ticket.id, { ...r.request(), ...(reason.trim() ? { reason: reason.trim() } : {}) })); }
+    catch (err) {
+      const code = errorCode(err) ?? "";
+      if (code === "ASSIGNEE_INVALID") { r.reloadTechnicians(); setErrors({ assigneeId: errorMessage(err) }); return; }
+      const fields = fieldErrors(err, repairerFieldMessages);
+      if (Object.keys(fields).length) { setErrors(fields); return; }
+      toast.error(errorMessage(err));
+      if (code === "CONTRACTOR_NOT_FOUND") r.setContractorId("");
+      // The job moved on (result recorded, closed) or the right was taken away: refresh S07 so the button goes.
+      if (["TICKET_CLOSED", "INVALID_STATE", "FORBIDDEN", "NOT_TECHNICIAN"].includes(code)) onStale();
+    } finally { setBusy(false); }
+  }
+  return <>
+    <FormDialog open={open} onOpenChange={(o) => { if (!busy) onOpenChange(o); }}>
+      <DialogContent className={sheetLike}>
+        <form onSubmit={submit} noValidate className="space-y-5">
+          <DialogHeader><DialogTitle className="text-lg">{action}</DialogTitle>
+            <DialogDescription>{cpo ? "CPO ได้ผู้ซ่อมแล้ว เลือกช่างภายนอกหรือช่างของบริษัทที่จะเข้าซ่อม แล้วจึงบันทึกผลซ่อมได้" : "เปลี่ยนคนหรือร้านที่ซ่อมงานนี้"} · วันที่คาดว่าจะเสร็จไม่เปลี่ยน</DialogDescription></DialogHeader>
+          <p className="flex items-start gap-2 rounded-lg bg-muted/60 px-3 py-2.5 text-[13px] leading-5"><UserRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span><span className="text-muted-foreground">ตอนนี้ </span><b className="font-semibold">{now}</b>{ticket.expectedDoneOn && <span className="text-muted-foreground"> · คาดว่าจะเสร็จ {dayLabel(ticket.expectedDoneOn, true)}</span>}</span></p>
+          <RepairerFields r={r} errors={errors} clear={clear} heading="ผู้ดำเนินการซ่อม" />
+          <div className="space-y-2"><label htmlFor="repairer-reason" className="text-[15px] font-semibold">เหตุผล <span className="text-xs font-normal text-muted-foreground">ไม่บังคับ · ผู้แจ้งเห็นข้อความนี้</span></label>
+            <Input id="repairer-reason" value={reason} onChange={(e) => { setReason(e.target.value); clear("reason"); }} maxLength={200}
+              placeholder={cpo ? "เช่น CPO ได้ร้านแล้ว นัดเข้าซ่อมวันพฤหัส" : "เช่น ช่างเดิมลา ให้ช่างอีกคนรับงานต่อ"} aria-invalid={!!errors.reason} aria-describedby="repairer-reason-error" className="h-12 rounded-sm bg-card text-base" />
+            <FieldError id="repairer-reason-error" message={errors.reason} /></div>
+          <DialogFooter className="gap-2"><DialogClose asChild><Button type="button" variant="outline" disabled={busy}>ยกเลิก</Button></DialogClose>
+            <Button type="submit" disabled={busy}>{busy && <Loader2 className="animate-spin" aria-hidden />}{action}</Button></DialogFooter>
+        </form>
+        {confirmDialog}
+      </DialogContent>
+    </FormDialog>
+    <NewContractor r={r} clear={clear} />
   </>;
 }
 
