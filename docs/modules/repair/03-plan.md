@@ -35,6 +35,7 @@ Repair Stage 1 needs: SSO login (S01 `/login`, `/signed-out`), `proxy.ts` gate, 
 | 5 | สแกน QR ที่อุปกรณ์แล้วได้ฟอร์มที่กรอกไว้ให้ (CR-016: ตาราง assets มาจาก 3D แล้ว เหลือ lookup + สแกน) · QR = `/q/{code}`, ปุ่มสแกนเฉพาะมือถือ (CR-036) | F13-B | S16, S03 (QR banner), S06 / Home scan button (CR-036) | done — accepted 2026-11-02, tag `repair-stage-5` |
 | 5B | **CR-036:** สร้างและพิมพ์ป้าย QR ในแอป — ทีละชิ้น ทั้งห้อง หรือหลายชิ้น (A4 3 × 4) · ป้ายเตือนเมื่อย้าย / เปลี่ยนชื่อหลังพิมพ์ · ล็อกรหัสหลังพิมพ์ | F13-A | settings S30 (new), S20 | done — 2026-11-02 |
 | 5C | **CR-044 rework (UI only):** S03 สลับแปลน / รายชื่อ อยู่แถวหัวข้อห้อง · อาการจัดกลุ่มตามความเร่งด่วน (หัวข้อ pill ตามระดับ แบบเรียบ; ฉุกเฉิน 4 แถบแดง / สูง 3 แถบส้ม ทุกหน้า) · popup ยืนยันก่อนส่งงานสำคัญ (S03 ส่ง / บันทึกงานทีม, S17, S10, S08 ประเมิน / ส่งกลับ, settings S25 เปลี่ยน Role) (CR-044) | F02, F12, F21, F07, settings F15 | S03, S17, S10, S08, settings S25 | accepted 2026-11-16 |
+| CR-065 | **CR-065:** (+ S07 no latest-update card, owner 2026-12-01) โยกงานให้ Admin คนอื่น ผู้รับกดรับงาน (ยืนยัน) หรือไม่รับ · Admin ผู้ดูแลหมวดงานในหน้าตั้งค่า + อีเมลแจ้ง Admin ที่ถูกเพิ่ม / นำออก · อีเมลส่วน Admin ส่งถึงผู้ดูแลงาน → ผู้ดูแลหมวด → ทุกคน | F32, F22, F08-B, BR-F06-5, settings F27, F30 | S07, S11, settings S22, S24, e-mail | built 2026-12-01 (owner: build now, prepare + wire) — waiting for owner acceptance |
 | 6 | หน้าแรกตาม role (CR-016: admin ทำแล้วใน 3D) ~~และแจ้งเตือนเฉพาะตัวพร้อมกระดิ่ง~~ (CR-024) | F01 (Home) ~~, F19-B~~ | S02 ~~, S13, bell~~ | pending |
 | 7 | ~~ภาพรวมองค์กร S27~~ — **replaced by Stage 3D (CR-016)**; left: models for the other buildings when their data arrives | F23 | — | replaced |
 | 8 | ตรวจสิทธิ์ทุก role, edge cases, a11y และความพร้อม UAT | all phase-1 flows | all | pending |
@@ -857,6 +858,22 @@ Rework after accepted stages (repair + platform mail). Specs: `changes/CR-064.md
 - [x] E-mail: outbox queued in the action's transaction, one mail per person per action, recipients per CR-063, SMTP sender (`nodemailer`) after commit + interval, retry / expire; auto-close e-mail
 - [x] e2e `F21-cr064-cpo-repairer`, `F21-cr062-resolve-cost`, `F21-cr063-email`; existing resolve flows send a cost
 - [ ] Owner: SMTP host / port / account / sender address for production; confirm `Budget` = amount in baht
+- [ ] Owner acceptance
+
+## Stage CR-065 — โยกงาน + Admin ผู้ดูแลหมวด (CR-065)
+
+Rework after accepted stages (repair Stage 3, stage CR-062–064, settings Stage 5). Spec: `changes/CR-065.md` (supersedes CR-063 part 3), flows F32 / BR-F06-5 / BR-F08B-2, settings BR-F27-3 / BR-F27-4 / BR-F30-4; screens S07, S11, settings S22, S24; contract repair #39–#43 (+ #6 / #7 / #8), settings #58 / #59. Owner 2026-12-01: build it now (prepare + wire, no Codex round), together with removing the S07 latest-update card.
+
+- [x] Migration `…_repair_cr065_transfer.sql`: `repair.category_admins`, `repair.tickets.owner_admin_id`, `repair.ticket_transfers` (+ one-pending index), event types `transfer_*`, permission `repair.ticket.transfer` (admin; matrix version bump); Down → Up checked in a rolled-back transaction
+- [x] Queries + `npm run db:generate` (LF-normalised); `ListTicketEmailRecipients` Admin branch = owner → category Admins → every Admin
+- [x] Repair service + routes (allowlist): #39–#43, `transfer=to_me` on #6, `transferToMe` on #7, `pendingTransfer` / `ownerAdmin` / `allowedActions` on #8, staff-only transfer events; closing in any way cancels a pending transfer (incl. auto-close)
+- [x] Transfer e-mails (request → receiver, accept / decline → sender, cancel → receiver) + category-change e-mail (added / removed, not the actor) in the CR-063 layout
+- [x] Settings #58 / #59 through repair's `SettingsAdmin` interface; audit `category_admins_change`; `Category` gains `adminCount` / `admins`
+- [x] S07: remove the CR-059 latest-update card from the band (owner 2026-12-01)
+- [x] FE types / mocks / api; UI: S07 band strip + dialogs + info fact + timeline + PDF (staff), S11 `รอคุณรับ` tab + row actions, S22 section + dialog, S24 row
+- [x] e2e: new `F32-cr065-transfer` (send / accept with confirm / decline / cancel / close cancels / 403 / e-mail rows / S11 tab); update `F21-cr063-email`, `F22-admin-tickets`, settings `F27-categories` (+ e-mail rows), `F30-audit`, permission matrix specs
+- [x] typecheck / lint / production build; migration Down → Up (rolled back); full e2e on the Docker test DB (2026-12-01)
+- [ ] `/atlas sync repair` + settings
 - [ ] Owner acceptance
 
 ## Decisions recorded with this plan (DECISIONS.md)

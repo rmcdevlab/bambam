@@ -47,6 +47,7 @@ const TYPES = [
 export const ACTION_LABEL: Record<AuditEntry["action"], string> = {
   create: "เพิ่ม", update: "แก้ไข", deactivate: "ปิดใช้งาน", activate: "เปิดใช้งาน", delete: "ลบ", role_change: "เปลี่ยน Role",
   permissions_change: "เปลี่ยนสิทธิ์", floor_plan_upload: "อัปโหลดผังชั้น", floor_plan_delete: "ลบผังชั้น", reorder: "เรียงลำดับ",
+  category_admins_change: "เปลี่ยน Admin ผู้ดูแล",
 };
 
 const ENTITY: Record<AuditEntityType, { label: string; icon: LucideIcon }> = {
@@ -102,6 +103,7 @@ function details(e: AuditEntry): string[] {
     case "role_change":
       return e.changes.filter((c) => c.field === "role").map((c) => `${c.before ?? "—"} → ${c.after ?? "—"}`);
     case "permissions_change":
+    case "category_admins_change": // repair CR-065
       return e.changes.map((c) => [c.added?.length ? `เพิ่ม: ${c.added.join(", ")}` : "", c.removed?.length ? `ถอด: ${c.removed.join(", ")}` : ""].filter(Boolean).join(" · "));
     case "floor_plan_upload":
     case "floor_plan_delete":

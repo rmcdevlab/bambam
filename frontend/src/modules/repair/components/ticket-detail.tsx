@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Tabs } from "radix-ui";
 import {
-  CalendarClock, Camera, Check, ChevronRight, CircleCheck, CircleX, ClipboardList, Clock, Copy, FileDown, FileText, FolderCheck, Hourglass,
+  ArrowLeftRight, CalendarClock, Camera, Check, ChevronRight, CircleCheck, CircleX, ClipboardList, Clock, Copy, FileDown, FileText, FolderCheck, Hourglass,
   Image as ImageIcon, List, MapPin, Megaphone, MessageSquarePlus, PackageSearch, Plus, Receipt, RotateCcw, Star, UserCog, UserRound, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -21,6 +21,8 @@ import type { Photo, TicketDetail, TicketStep } from "../types";
 import { CategoryTile } from "./category-icon";
 import { PhotoLightbox } from "./photo-gallery";
 import { useTicketActions } from "./ticket-actions";
+import { TransferStrip, useTransferActions } from "./ticket-transfer";
+import { getTicket } from "../api";
 import { ticketReturnHref } from "./ticket-navigation";
 import { categoryName, costText, dateTime, dayLabel, placeLine, PRIORITY_LABELS, RATING_LABELS, shortDate, STEP, stepLabel, ticketTitle, timeOf, workByText } from "./ticket-presentation";
 import { storyViewer, ticketStory, type Stage, type Story, type StoryItem, type StoryViewer } from "./ticket-story";
@@ -36,7 +38,9 @@ import { useTicket } from "./use-ticket";
 // the technician did, before / after photos, the report) and the blue vertical timeline on the right. Priority,
 // contractor and other staff-side facts show for technician / staff only; ticket-story drops staff-only events.
 // CR-059: technician / Admin post progress updates (band button + dashed button at the current stage); every viewer
-// reads them as cards in the timeline, and the newest one of the current work in the band.
+// reads them as cards in the timeline (CR-065: no longer repeated in the band).
+// CR-065 (F32, Admin only): `โยกงาน` beside `ปิดงาน`; a waiting move shows as a strip above the band (receiver:
+// รับงาน / ไม่รับ, sender: ยกเลิกการโยก); staff see `Admin ผู้ดูแล` in the info tab and the moves in the timeline.
 
 const STEP_ICON: Record<TicketStep, LucideIcon> = {
   awaiting_assessment: Clock, in_repair: Wrench, reworking: RotateCcw, awaiting_rating: Star, closed: FolderCheck,
@@ -44,8 +48,9 @@ const STEP_ICON: Record<TicketStep, LucideIcon> = {
 
 export function TicketDetailScreen({ id }: { id: string }) {
   const me = useCurrentUser();
-  const technician = can(me, PERM.ticketWork);
   const staff = seesRepairQueue(me);
+  // owner 2026-12-02: Admin / Superadmin go back to งานทั้งหมด even when they can also work tickets
+  const technician = can(me, PERM.ticketWork) && !staff;
   const [backHref] = useState(() => (technician ? "/repair/work" : ticketReturnHref(id, staff ? "/repair/admin/queue" : "/repair/my")));
   const { ticket, loading, error, reload, replace } = useTicket(id);
   const listLabel = technician ? "งานซ่อม" : backHref.startsWith("/repair/admin/queue") ? "งานทั้งหมด" : "ติดตามงานซ่อม";
@@ -63,6 +68,7 @@ function TicketBody({ ticket, onChanged, back }: { ticket: TicketDetail; onChang
   const viewer = storyViewer(ticket, me);
   const story = ticketStory(ticket, viewer, me.id);
   const actions = useTicketActions(ticket, onChanged, { awaitingReaccept: story.awaitingReaccept });
+  const transfer = useTransferActions(ticket, onChanged, () => { getTicket(ticket.id).then(onChanged, () => undefined); });
   // The reporter rates from the band (CR-012); everyone else reads what happens now.
   const review = viewer === "reporter" && ticket.step === "awaiting_rating" && actions.allowed.has("confirm");
   // Once there is a result to check, the result tab opens first (CR-019).
@@ -71,8 +77,9 @@ function TicketBody({ ticket, onChanged, back }: { ticket: TicketDetail; onChang
     <article aria-labelledby="ticket-title" className="overflow-hidden rounded-xl border bg-card shadow-card print:hidden">
       <Heading ticket={ticket} back={back} />
       <div className="border-t">
+        <TransferStrip ticket={ticket} actions={transfer} />
         {review ? <ReviewBand ticket={ticket} actions={actions} />
-          : <NextAction ticket={ticket} viewer={viewer} story={story} meId={me.id} actions={actions} />}
+          : <NextAction ticket={ticket} viewer={viewer} story={story} meId={me.id} actions={actions} onTransfer={() => transfer.send()} />}
       </div>
       <div className="grid border-t lg:grid-cols-[minmax(0,1fr)_22rem]">
         <Tabs.Root value={tab} onValueChange={(v) => setTab(v as Tab)} className="min-w-0">
@@ -96,6 +103,7 @@ function TicketBody({ ticket, onChanged, back }: { ticket: TicketDetail; onChang
     {/* CR-039: print / Save as PDF = the report template, not the screen. */}
     <TicketReport ticket={ticket} viewer={viewer} story={story} />
     {actions.dialogs}
+    {transfer.dialogs}
   </>;
 }
 
@@ -198,7 +206,7 @@ function ReviewBand({ ticket, actions }: { ticket: TicketDetail; actions: Action
 
 // ---- next action (per viewer, actions from allowedActions) ----
 
-function NextAction({ ticket, viewer, story, meId, actions }: { ticket: TicketDetail; viewer: StoryViewer; story: Story; meId: string; actions: Actions }) {
+function NextAction({ ticket, viewer, story, meId, actions, onTransfer }: { ticket: TicketDetail; viewer: StoryViewer; story: Story; meId: string; actions: Actions; onTransfer: () => void }) {
   const expected = ticket.expectedDoneOn ? dayLabel(ticket.expectedDoneOn, true) : "";
   const autoClose = ticket.autoCloseAt ? `${shortDate(ticket.autoCloseAt, true)} เวลา ${timeOf(ticket.autoCloseAt)} น.` : "";
   const primary = (label: string, Icon: LucideIcon, onClick: () => void) => <Button key={label} type="button" onClick={onClick} className="h-11 max-sm:w-full"><Icon aria-hidden />{label}</Button>;
@@ -298,10 +306,11 @@ function NextAction({ ticket, viewer, story, meId, actions }: { ticket: TicketDe
 
   // CR-059: post a progress update (technician / Admin, in repair or reworking) — before the step's own buttons.
   if (actions.allowed.has("update_progress")) buttons.unshift(outline("อัปเดตความคืบหน้า", MessageSquarePlus, actions.updateProgress));
-  const latest = story.latestUpdate;
 
   // F08-B: admin can close any open ticket, whatever their relation to it (BR-F08B-1).
   if (actions.allowed.has("handover")) buttons.push(<Button key="handover" type="button" variant="outline" className="min-h-11 max-sm:w-full" onClick={actions.handover}>ส่งต่อให้ช่าง</Button>);
+  // CR-065: move the job to another Admin (nothing waiting).
+  if (actions.allowed.has("transfer")) buttons.push(outline("โยกงาน", ArrowLeftRight, onTransfer));
   if (actions.allowed.has("close")) buttons.push(<Button key="close" type="button" variant="outline" onClick={actions.close}
     className="h-11 border-destructive/40 text-destructive hover:bg-destructive/5 hover:text-destructive max-sm:w-full"><CircleX aria-hidden />ปิดงาน</Button>);
 
@@ -317,7 +326,6 @@ function NextAction({ ticket, viewer, story, meId, actions }: { ticket: TicketDe
           <CalendarClock className="size-4 shrink-0" aria-hidden />คาดว่าจะเสร็จ <b className="font-semibold">{promise}</b></p>}
         <p className="mt-1.5 max-w-160 text-[13px] leading-5 text-pretty text-primary-foreground/88">{desc}</p>
         {note && <p className="mt-1.5 text-[13px] leading-5 font-medium">{note}</p>}
-        {latest && <LatestUpdate item={latest} hero />}
         {buttons.length > 0 && <div className="mt-3.5 flex flex-wrap items-center gap-2">{buttons}</div>}
       </div>
     </div>
@@ -333,28 +341,9 @@ function NextAction({ ticket, viewer, story, meId, actions }: { ticket: TicketDe
       <h2 className="text-base leading-6 font-semibold">{title}</h2>
       <p className="mt-0.5 max-w-160 text-sm leading-5.5 text-muted-foreground">{desc}</p>
       {note && <p className={cn("mt-1.5 text-[13px] leading-5", note === moved ? "font-medium text-status-rework" : "text-muted-foreground")}>{note}</p>}
-      {latest && <LatestUpdate item={latest} />}
       {buttons.length > 0 && <div className="mt-3.5 flex flex-wrap items-center gap-2">{buttons}</div>}
     </div>
   </div>;
-}
-
-/** CR-059: the newest progress update of the current work, in the band; jumps to the timeline where all of them are. */
-function LatestUpdate({ item, hero }: { item: StoryItem; hero?: boolean }) {
-  const photos = item.photos?.length ?? 0;
-  return <a href="#ticket-progress" className={cn("group mt-3 flex max-w-160 items-start gap-2.5 rounded-lg px-3 py-2.5 outline-none transition-colors focus-visible:ring-2 motion-reduce:transition-none",
-    hero ? "bg-primary-foreground/14 hover:bg-primary-foreground/20 focus-visible:ring-primary-foreground" : "border bg-card hover:border-primary/40 focus-visible:ring-ring")}>
-    <Megaphone className={cn("mt-0.5 size-4 shrink-0", !hero && "text-primary")} aria-hidden />
-    <span className="min-w-0 flex-1">
-      <span className={cn("block text-xs leading-5", hero ? "text-primary-foreground/88" : "text-muted-foreground")}>
-        <b className={cn("font-semibold", hero ? "text-primary-foreground" : "text-foreground")}>อัปเดตล่าสุด</b> · {dateTime(item.at)} · {item.by}</span>
-      <span className="mt-0.5 line-clamp-2 text-sm leading-5.5 wrap-break-word">{item.detail}</span>
-      {photos > 0 && <span className={cn("mt-0.5 flex items-center gap-1 text-xs leading-5", hero ? "text-primary-foreground/88" : "text-muted-foreground")}>
-        <ImageIcon className="size-3.5" aria-hidden />แนบรูป {photos} รูป</span>}
-    </span>
-    {/* Phones keep only the chevron so the date and the name stay on one line. */}
-    <span className={cn("mt-0.5 flex shrink-0 items-center text-xs font-medium", hero ? "text-primary-foreground/88" : "text-primary")}><span className="max-sm:sr-only">ดูทั้งหมด</span><ChevronRight className="size-4 sm:size-3.5" aria-hidden /></span>
-  </a>;
 }
 
 function closedLine(ticket: TicketDetail) {
@@ -416,6 +405,10 @@ function InfoTab({ ticket, viewer, story }: { ticket: TicketDetail; viewer: Stor
         {staff ? <Fact label="ความเร่งด่วน"><PriorityBadge priority={ticket.priority} className="align-middle" /><Sub inline>{reason}</Sub></Fact>
           : ticket.asset ? <Fact label="อุปกรณ์">{ticket.asset.code}<Sub inline>{ticket.asset.name}</Sub></Fact> : null}
         {staff && ticket.asset && <Fact label="อุปกรณ์">{ticket.asset.code}<Sub inline>{ticket.asset.name}</Sub></Fact>}
+        {/* CR-065: who looks after the job on the Admin side */}
+        {staff && ticket.ownerAdmin && <Fact label="Admin ผู้ดูแล">{ticket.ownerAdmin.kind === "all" ? "Admin ทุกคน"
+          : ticket.ownerAdmin.admins.map((a) => a.name).join(", ")}{ticket.ownerAdmin.kind === "category" && <Sub inline>ตามหมวดงาน</Sub>}
+          {ticket.ownerAdmin.kind === "all" && <Sub inline>หมวดนี้ยังไม่มี Admin ผู้ดูแล</Sub>}</Fact>}
         {staff && ticket.result?.contractorRating && <Fact label="คะแนนช่างภายนอก">{ticket.result.contractorRating}/5 · {RATING_LABELS[ticket.result.contractorRating]}{ticket.result.contractorRatingComment && <Sub inline>{ticket.result.contractorRatingComment}</Sub>}</Fact>}
         <Fact label="รายละเอียดที่แจ้ง" wide><span className="block font-normal whitespace-pre-wrap">{ticket.details || muted("ไม่มีรายละเอียดเพิ่มเติม")}</span></Fact>
       </dl>

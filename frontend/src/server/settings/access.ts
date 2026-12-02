@@ -77,7 +77,7 @@ export async function history(u:User,url:URL,actors=false) {
  permit(u.permissions,"settings.audit.view");const types=["role","user","building","floor","room","asset","asset_type","category","symptom","contractor_type","building_type"],entity=url.searchParams.get("entityType"),type=url.searchParams.get("type");
  if(type&&!["master","permissions","users"].includes(type))invalid({type:"INVALID"});
  const filtered=type==="permissions"?["role"]:type==="users"?["user"]:type==="master"?types.filter(t=>!["role","user"].includes(t)):types;
- const args={...page(url),types:entity?[entity]:filtered,actions:["create","update","delete","activate","deactivate","reorder","permissions_change","role_change"],actor_id:url.searchParams.get("actorId"),from_time:url.searchParams.get("from"),to_time:url.searchParams.get("to"),q:url.searchParams.get("q")?escapeLike(url.searchParams.get("q")!):null};
+ const args={...page(url),types:entity?[entity]:filtered,actions:["create","update","delete","activate","deactivate","reorder","permissions_change","role_change","category_admins_change"],actor_id:url.searchParams.get("actorId"),from_time:url.searchParams.get("from"),to_time:url.searchParams.get("to"),q:url.searchParams.get("q")?escapeLike(url.searchParams.get("q")!):null};
  if(actors)return (await rows("platform.ListAuditActors",args)).map(r=>({id:r.id,name:displayName(r as User),department:r.department}));
  return list((await rows("platform.ListAudit",args)).map(r=>({id:r.id,createdAt:r.created_at,actor:actor(r,"actor"),action:r.action,entityType:r.target_type,entityId:r.target_id,entityName:r.data?.entityName??"",parentName:r.data?.parentName??null,exists:r.entity_exists,changes:r.data?.changes??[]})),args,Number((await one("platform.CountAudit",args)).count));
 }

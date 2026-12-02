@@ -4,7 +4,7 @@
 // Usage (frontend/): npm run email:preview
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { renderTicketEmail, type TicketEmailView } from "../src/server/repair/email-template";
+import { renderCategoryAdminEmail, renderTicketEmail, type RenderedEmail, type TicketEmailView } from "../src/server/repair/email-template";
 
 const out = path.join(process.cwd(), ".email-preview");
 rmSync(out, { recursive: true, force: true });
@@ -52,12 +52,22 @@ const samples: Record<string, TicketEmailView> = {
     events: [
       { type: "created", title: "แจ้งงาน", detail: "", by: "มาลี ทองดี", at },
       { type: "team_handled", title: "ทีมดำเนินการเอง", detail: "เช็ดน้ำที่พื้นและวางป้ายระวังลื่นแล้ว", by: "มาลี ทองดี", at }] },
+  // CR-065: โยกงาน — the Admin on the other side only
+  "11-transfer-requested": { role: "transfer", staff: true, recipientName: "ชไมพร รัตนพันธ์", types: ["transfer_requested"], link, ticket: staffTicket,
+    events: [{ type: "transfer_requested", title: "โยกงาน", detail: "จาก ปวีณา ศรีสุข ให้ ชไมพร รัตนพันธ์ · เหตุผล: งานแอร์อยู่ในหมวดที่คุณดูแล", by: "ปวีณา ศรีสุข", at }] },
+  "12-transfer-declined": { role: "transfer", staff: true, recipientName: "ปวีณา ศรีสุข", types: ["transfer_declined"], link, ticket: staffTicket,
+    events: [{ type: "transfer_declined", title: "ไม่รับงาน", detail: "เหตุผล: หมวดนี้ไม่ได้อยู่ในความดูแลของฉัน", by: "ชไมพร รัตนพันธ์", at }] },
+};
+// CR-065 (settings BR-F27-4): Admin ผู้ดูแลหมวด added / removed
+const categoryLink = "https://rmc.cipcloud.net/bambam/repair/admin/queue?category=6f1c2a90-4d1e-4b7a-9c55-0e2b7f3a1d01";
+const extra: Record<string, RenderedEmail> = {
+  "13-category-admin-added": renderCategoryAdminEmail({ change: "added", category: "ระบบปรับอากาศ", by: "ปวีณา ศรีสุข", at, admins: ["ชไมพร รัตนพันธ์", "ปวีณา ศรีสุข"], link: categoryLink }),
+  "14-category-admin-removed": renderCategoryAdminEmail({ change: "removed", category: "ระบบปรับอากาศ", by: "ปวีณา ศรีสุข", at, admins: [], link: categoryLink }),
 };
 
 const preview = (html: string) => html.replace(/cid:([a-z0-9._-]+)@bambam/gi, (_, file) => `../public/email/${file}`);
 const items: string[] = [];
-for (const [name, view] of Object.entries(samples)) {
-  const mail = renderTicketEmail(view);
+for (const [name, mail] of [...Object.entries(samples).map(([n, v]) => [n, renderTicketEmail(v)] as const), ...Object.entries(extra)]) {
   writeFileSync(path.join(out, `${name}.html`), preview(mail.html));
   writeFileSync(path.join(out, `${name}.txt`), `Subject: ${mail.subject}\n\n${mail.text}\n`);
   items.push(`<li><a href="${name}.html">${name}</a> — ${mail.subject.replace(/</g, "&lt;")} · <a href="${name}.txt">text</a></li>`);

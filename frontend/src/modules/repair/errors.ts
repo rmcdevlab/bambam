@@ -20,6 +20,12 @@ const messages: Partial<Record<RepairErrorCode, string>> = {
   NOT_TECHNICIAN: "เฉพาะช่างเท่านั้นที่ทำรายการนี้ได้",
   NOT_REPORTER: "เฉพาะผู้แจ้งเท่านั้นที่ประเมินตรวจงานได้",
   TICKET_CLOSED: "งานนี้ปิดไปแล้ว",
+  // CR-065 (#40–#43)
+  TRANSFER_PENDING: "งานนี้มีการโยกที่รอรับอยู่แล้ว",
+  TRANSFER_NOT_PENDING: "การโยกงานนี้ไม่ได้รอรับแล้ว",
+  TRANSFER_TARGET_INVALID: "ผู้รับไม่ใช่ Admin แล้ว เลือกคนอื่น",
+  NOT_TRANSFER_TARGET: "เฉพาะ Admin ที่ได้รับการโยกงานเท่านั้นที่ทำรายการนี้ได้",
+  NOT_TRANSFER_SENDER: "เฉพาะผู้โยกงานเท่านั้นที่ยกเลิกได้",
   INVALID_STATE: "งานนี้มีการเปลี่ยนแปลง โหลดข้อมูลล่าสุดให้แล้ว",
   ASSESSMENT_REQUIRED: "กดเริ่มดำเนินการ (กำหนดวันที่คาดว่าจะเสร็จ และผู้ดำเนินการซ่อม) ก่อนบันทึกผล", // CR-034 copy
   ASSIGNEE_INVALID: "ช่างคนนี้รับงานซ่อมไม่ได้แล้ว เลือกคนอื่น", // CR-034 (#9)

@@ -1,15 +1,16 @@
 import { can, PERM } from "@/lib/platform/permissions";
 import type { Me } from "@/lib/platform/types";
-import type { Photo, RepairerSnapshot, TicketDetail, TimelineEvent, WorkBy } from "../types";
+import type { PersonRef, Photo, Priority, RepairerSnapshot, TicketDetail, TimelineEvent, WorkBy } from "../types";
 import { CLOSED_LABELS, dateTime, dayLabel, PRIORITY_LABELS, RATING_LABELS } from "./ticket-presentation";
 
 // S07 (CR-009 / D-060) reads the ticket as stages — แจ้งงาน · รับเรื่อง · กำลังดำเนินการ · (ส่งกลับให้แก้) · เสร็จ ·
 // ประเมินตรวจงาน — with the smaller events (follower added, date moved with its reason, send backs, an earlier
 // resolve) nested under the stage they belong to. `history` lists every event (dialog + print report).
 // CR-059: progress updates (technician / Admin, message + photos) nest under the work stage they were posted in —
-// กำลังดำเนินการ, or ส่งกลับให้แก้ during a rework — as `kind: "progress"` items; `latestUpdate` feeds the S07 band.
+// กำลังดำเนินการ, or ส่งกลับให้แก้ during a rework — as `kind: "progress"` items (CR-065: no longer repeated in the band).
 // CR-064: `repairer_changed` (เปลี่ยนผู้ซ่อม, incl. naming the repairer of a จัดหาผ่าน CPO job) nests the same way; names
 // show to staff only. A date change saved together with a new repairer shows as the date change alone, or not at all.
+// CR-065: โยกงาน events (staff only — the API leaves them out for everyone else) nest under the stage they happened in.
 
 /** Who is looking: drives the wording ("คุณ" vs "ผู้แจ้ง") and the next-action card. */
 export type StoryViewer = "reporter" | "follower" | "technician" | "staff";
@@ -38,8 +39,6 @@ export type Story = {
   sendBackReason: string | null;
   /** The last date change while the work is still going on. */
   dateChange: { from: string; to: string; reason?: string } | null;
-  /** CR-059: the newest progress update of the current work (after the last send back), while the job is open. */
-  latestUpdate: StoryItem | null;
 };
 
 const workByLabel = (w?: WorkBy | null) => (w === "contractor" ? "ช่างภายนอก" : w === "in_house" ? "ช่างของบริษัท" : w === "cpo" ? "จัดหาผ่าน CPO" : "");
@@ -50,6 +49,9 @@ function repairerLabel(r: RepairerSnapshot | undefined, names: boolean) {
   const name = names ? r.contractor?.name ?? r.assignee?.name : undefined;
   return name ? `${workByLabel(r.workBy)} (${name})` : workByLabel(r.workBy) || "—";
 }
+
+const TRANSFERS: TimelineEvent["type"][] = ["transfer_requested", "transfer_accepted", "transfer_declined", "transfer_cancelled"];
+const admin = (p: unknown) => (p && typeof p === "object" && "name" in p ? (p as PersonRef).name : undefined);
 
 export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: string): Story {
   // Priority is staff-side (CR-011): its events never reach the reporter or a follower, on screen or in print.
@@ -127,7 +129,7 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
         title = "Admin ปิดงาน"; detail = e.note ?? ""; break;
       case "priority_changed":
         title = "ปรับความเร่งด่วน";
-        detail = e.data.from && e.data.to ? `จาก ${PRIORITY_LABELS[e.data.from]} เป็น ${PRIORITY_LABELS[e.data.to]}` : "";
+        detail = e.data.from && e.data.to ? `จาก ${PRIORITY_LABELS[e.data.from as Priority]} เป็น ${PRIORITY_LABELS[e.data.to as Priority]}` : "";
         break;
       case "repairer_changed": {
         const from = e.data.fromRepairer, to = e.data.toRepairer;
@@ -137,13 +139,21 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
           : [to?.workBy === "contractor" ? "เปลี่ยนร้านช่างภายนอก" : "เปลี่ยนช่างผู้รับผิดชอบ", actor, e.note].filter(Boolean).join(" · ");
         break;
       }
+      // CR-065 (F32)
+      case "transfer_requested":
+        title = "โยกงาน"; detail = [`จาก ${admin(e.data.from) ?? actor} ให้ ${admin(e.data.to) ?? "—"}`, e.note && `เหตุผล: ${e.note}`].filter(Boolean).join(" · "); break;
+      case "transfer_accepted":
+        title = "รับงาน"; detail = `${admin(e.data.to) ?? actor} เป็น Admin ผู้ดูแลงาน`; break;
+      case "transfer_declined":
+        title = "ไม่รับงาน"; detail = [actor, e.note && `เหตุผล: ${e.note}`].filter(Boolean).join(" · "); break;
+      case "transfer_cancelled":
+        title = "ยกเลิกการโยกงาน"; detail = e.data.auto ? "ยกเลิกเพราะปิดงานแล้ว" : [actor, admin(e.data.to) && `ที่โยกให้ ${admin(e.data.to)}`].filter(Boolean).join(" · "); break;
       case "progress_updated":
         items.set(e.id, { id: e.id, at: e.at, title: "อัปเดตความคืบหน้า", detail: e.note ?? "", photos: e.photos, kind: "progress", by: e.actor?.id === meId ? "คุณ" : actor || "ช่าง" });
         continue;
     }
     items.set(e.id, { id: e.id, at: e.at, title, detail, warn, photos: e.photos });
   }
-  const item = (e: TimelineEvent) => items.get(e.id)!;
   /** Events that have an item (CR-064: a date save folded into a repairer change has none). */
   const list = (es: TimelineEvent[]) => es.flatMap((e) => items.get(e.id) ?? []);
   const of = (...types: TimelineEvent["type"][]) => events.filter((e) => types.includes(e.type));
@@ -165,10 +175,10 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
 
   // รับเรื่อง happens on send (D-060); the technician then sets the date (เริ่มดำเนินการ).
   stages.push(ticket.step === "awaiting_assessment"
-    ? { key: "received", state: "now", title: "รับเรื่อง", time: dateTime(ticket.createdAt), desc: viewer === "technician" ? "รอคุณกำหนดวันเสร็จและกดเริ่มดำเนินการ" : "รอช่างกำหนดวันที่คาดว่าจะเสร็จ", sub: list(of("team_handled", "handed_over")) }
+    ? { key: "received", state: "now", title: "รับเรื่อง", time: dateTime(ticket.createdAt), desc: viewer === "technician" ? "รอคุณกำหนดวันเสร็จและกดเริ่มดำเนินการ" : "รอช่างกำหนดวันที่คาดว่าจะเสร็จ", sub: list(of("team_handled", "handed_over", ...TRANSFERS)) }
     : { key: "received", state: "done", title: "รับเรื่อง", time: dateTime(ticket.createdAt), desc: "งานถึงช่างแล้ว", sub: [] });
 
-  const workSub = list(of("assessment_changed", "priority_changed", "handed_over", "progress_updated", "repairer_changed").filter((e) => !reaccepts.has(e.id) && (!sentBacks.length || e.at < sentBacks[0].at)));
+  const workSub = list(of("assessment_changed", "priority_changed", "handed_over", "progress_updated", "repairer_changed", ...TRANSFERS).filter((e) => !reaccepts.has(e.id) && (!sentBacks.length || e.at < sentBacks[0].at)));
   if (ticket.step === "awaiting_assessment") {
     stages.push({ key: "work", state: "later", title: "กำลังดำเนินการ", desc: "ช่างกำหนดวันเสร็จและผู้ดำเนินการซ่อม แล้วเริ่มซ่อม", sub: [] });
   } else if (ticket.step === "in_repair") {
@@ -180,12 +190,12 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
       sub: workSub,
     });
   } else if (closedNoRepair) {
-    stages.push({ key: "work", state: "done", title: ticket.closedReason ? CLOSED_LABELS[ticket.closedReason] : "ปิดงานแล้ว", time: teamOrAdmin ? dateTime(teamOrAdmin.at) : undefined, desc: teamOrAdmin?.note ?? "", sub: [], photos: teamOrAdmin?.photos });
+    stages.push({ key: "work", state: "done", title: ticket.closedReason ? CLOSED_LABELS[ticket.closedReason] : "ปิดงานแล้ว", time: teamOrAdmin ? dateTime(teamOrAdmin.at) : undefined, desc: teamOrAdmin?.note ?? "", sub: list(of(...TRANSFERS)), photos: teamOrAdmin?.photos });
   }
 
   // ส่งกลับให้แก้ appears only after a send back (CR-009).
   if (sentBacks.length) {
-    const sub = list(events.filter((e) => e.at >= sentBacks[0].at && (e.type === "sent_back" || reaccepts.has(e.id) || (e.type === "resolved" && e !== finalResolve) || e.type === "assessment_changed" || e.type === "progress_updated" || e.type === "repairer_changed")));
+    const sub = list(events.filter((e) => e.at >= sentBacks[0].at && (e.type === "sent_back" || reaccepts.has(e.id) || (e.type === "resolved" && e !== finalResolve) || e.type === "assessment_changed" || e.type === "progress_updated" || e.type === "repairer_changed" || TRANSFERS.includes(e.type))));
     stages.push(ticket.step === "reworking"
       ? { key: "rework", state: "now", title: "ส่งกลับให้แก้", time: dateTime(sentBacks.at(-1)!.at), desc: awaitingReaccept ? "รอช่างกำหนดวันเสร็จใหม่" : `ช่างกำลังแก้ไข คาดว่าจะเสร็จ ${expected}`, sub }
       : { key: "rework", state: "done", title: "ส่งกลับให้แก้", time: dateTime(sentBacks.at(-1)!.at), desc: `${you}ส่งกลับ ${sentBacks.length} ครั้ง · ช่างแก้ไขแล้ว`, sub });
@@ -212,14 +222,9 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
     stages.push({ key: "review", state: "later", title: "ประเมินตรวจงาน", desc: `${you}ดูผลแล้วให้ 1–5 ดาว งานจึงปิด`, sub: [] });
   }
 
-  // CR-059: only updates of the current round of work count as "latest" (a rework starts a new round).
-  const roundStart = sentBacks.at(-1)?.at ?? "";
-  const latest = ticket.status === "in_progress" ? of("progress_updated").filter((e) => e.at >= roundStart).at(-1) : undefined;
-
   return {
     stages,
     history: list(events),
-    latestUpdate: latest ? item(latest) : null,
     awaitingReaccept,
     sendBackReason,
     dateChange: ticket.step === "in_repair" || ticket.step === "reworking" ? dateChange : null,

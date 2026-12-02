@@ -50,7 +50,9 @@ export type ViewerRelation = "reporter" | "subscriber" | "technician" | "none";
  */
 export type TicketAction = "assess" | "resolve" | "confirm" | "send_back" | "handover" | "close" | "update_progress"
   /** CR-064: change who does the work (#38) on an assessed open job — technician (`repair.ticket.work`). */
-  | "change_repairer";
+  | "change_repairer"
+  /** CR-065 (F32): move to another Admin (#40) · accept / decline a move to me (#41 / #42) · cancel my move (#43). */
+  | "transfer" | "accept_transfer" | "decline_transfer" | "cancel_transfer";
 
 /** CR-064: `REPAIRER_REQUIRED` = a CPO job; name the repairer (#38) first. */
 export type BlockedReason = "ASSESSMENT_REQUIRED" | "REPAIRER_REQUIRED";
@@ -72,7 +74,9 @@ export type TimelineEventType =
   /** CR-059: a progress update — `note` = the message, `photos` = its photos; everyone who sees the ticket reads it. */
   | "progress_updated"
   /** CR-064: who does the work changed — `data.fromRepairer` → `data.toRepairer`, `note` = optional reason. */
-  | "repairer_changed";
+  | "repairer_changed"
+  /** CR-065 (staff only): โยกงาน — requested (`note` = reason) · accepted · declined (`note` = reason) · cancelled (`data.auto` = closed). */
+  | "transfer_requested" | "transfer_accepted" | "transfer_declined" | "transfer_cancelled";
 
 // ---- shared objects ----
 
@@ -133,7 +137,15 @@ export type TicketSummary = {
   resolvedAt: string | null;
   closedAt: string | null;
   updatedAt: string;
+  /** CR-065: staff only (`view_all`); null when nothing waits (absent in older mocks). */
+  pendingTransfer?: TicketTransfer | null;
 };
+
+/** CR-065: a move waiting for the receiver. */
+export type TicketTransfer = { id: string; from: PersonRef; to: PersonRef; reason: string; at: string };
+
+/** CR-065: S07 `Admin ผู้ดูแล` — the owner Admin · the category's Admins · every Admin (nobody set). */
+export type OwnerAdmin = { kind: "owner" | "category" | "all"; admins: PersonRef[] };
 
 export type TicketResult = {
   note: string;
@@ -158,8 +170,9 @@ export type TimelineEventData = {
   rating?: number;
   expectedDoneOn?: string;
   workBy?: WorkBy;
-  from?: Priority;
-  to?: Priority;
+  /** `priority_changed` (old rows): Priority; CR-065 transfer events: the Admins (PersonRef). */
+  from?: Priority | PersonRef;
+  to?: Priority | PersonRef;
   /** `assessment_changed`: why the date moved, shown to the reporter (CR-008). */
   reason?: string;
   /** CR-064: `assessment_changed` that also changed the repairer — a `repairer_changed` event follows it. */
@@ -167,6 +180,9 @@ export type TimelineEventData = {
   /** CR-064: `repairer_changed`. */
   fromRepairer?: RepairerSnapshot;
   toRepairer?: RepairerSnapshot;
+  /** CR-065: transfer events. `auto` = cancelled because the ticket closed (no actor). */
+  transferId?: string;
+  auto?: boolean;
 };
 
 export type TimelineEvent = {
@@ -193,6 +209,8 @@ export type TicketDetail = TicketSummary & {
   /** The server decides; the UI only renders these. */
   allowedActions: TicketAction[];
   blockedActions: BlockedActions;
+  /** CR-065: staff only (null for others; absent in older mocks). */
+  ownerAdmin?: OwnerAdmin | null;
 };
 
 // ---- #1 GET /repair/categories ----
@@ -272,7 +290,9 @@ export type TeamHandledRequest = { note: string; photoIds: string[] };
 // ---- #6 GET /repair/tickets, #7 GET /repair/tickets/counts ----
 
 /** CR-015: no priority ordering — work lists use `createdAt:asc` (oldest report first). */
-export type TicketSort = "updatedAt:desc" | "createdAt:desc" | "createdAt:asc" | "closedAt:desc";
+export type TicketSort = "updatedAt:desc" | "createdAt:desc" | "createdAt:asc" | "closedAt:desc"
+  /** CR-065: the S11 รอคุณรับ tab — oldest move first. */
+  | "transferAt:asc";
 
 export type TicketListQuery = {
   /** `all`: `repair.ticket.view_all` (technician, admin, super_admin). */
@@ -296,6 +316,8 @@ export type TicketListQuery = {
   pageSize?: number;
   /** Default: closed → closedAt:desc, otherwise latest update first; awaiting my rating first (BR-F06-2). */
   sort?: TicketSort;
+  /** CR-065: `to_me` = open tickets moved to the caller, waiting for them (`repair.ticket.transfer`). */
+  transfer?: "to_me";
 };
 
 export type TicketCountsQuery = Omit<TicketListQuery, "status" | "step" | "page" | "pageSize" | "sort">;
@@ -333,7 +355,16 @@ export type TicketCounts = {
   awaitingAssessment: number;
   inRepair: number;
   awaitingMyConfirmation: number;
+  /** CR-065: S11 รอคุณรับ (0 for callers without `repair.ticket.transfer`; absent in older mocks). */
+  transferToMe?: number;
 };
+
+// ---- #39–#43 โยกงาน (CR-065) ----
+
+/** #39: an Admin a ticket can be moved to, with the categories they look after. */
+export type TransferTarget = PersonRef & { categories: Ref[] };
+export type TransferRequest = { toUserId: string; reason: string };
+export type TransferDeclineRequest = { reason: string };
 
 // ---- #9–#12 ticket actions ----
 
@@ -613,6 +644,8 @@ export type AssetLookup = {
 
 export type RepairErrorCode =
   | "UNAUTHENTICATED"
+  // CR-065 (#39–#43)
+  | "TRANSFER_PENDING" | "TRANSFER_NOT_PENDING" | "TRANSFER_TARGET_INVALID" | "NOT_TRANSFER_TARGET" | "NOT_TRANSFER_SENDER"
   | "VALIDATION_FAILED"
   | "FORBIDDEN"
   | "TICKET_NOT_FOUND"

@@ -5,6 +5,8 @@ import { mockMeByRole } from "@/lib/platform/mocks";
 import { canAny, PERM, type PermissionKey } from "@/lib/platform/permissions";
 import {
   mockCategories,
+  mockCategoryAdmins,
+  mockSaveCategoryAdmins,
   mockContractorTypes,
   mockCreateCategory,
   mockCreateContractorType,
@@ -49,6 +51,7 @@ import {
 } from "./mocks";
 import type {
   CategoryAdmin,
+  CategoryAdmins,
   ContractorTypeAdmin,
   CreateCategoryInput,
   CreateSymptomInput,
@@ -320,6 +323,18 @@ export async function createCategory(input: CreateCategoryInput): Promise<Catego
 export async function updateCategory(id: string, input: UpdateCategoryInput): Promise<CategoryAdmin> {
   if (env.useMocks) return mockWrite(() => mockUpdateCategory(id, input, mockActor()), PERM.settingsCategories);
   return http.patch<CategoryAdmin>(`${BASE}/categories/${id}`, input);
+}
+
+/** #58 (repair CR-065) GET /settings/categories/{id}/admins. Errors: CATEGORY_NOT_FOUND. */
+export async function getCategoryAdmins(id: string): Promise<CategoryAdmins> {
+  if (env.useMocks) return mockRead(() => mockCategoryAdmins(id), PERM.settingsCategories);
+  return http.get<CategoryAdmins>(`${BASE}/categories/${id}/admins`);
+}
+
+/** #59 (repair CR-065) PUT — replace them; the server mails added / removed Admins. Errors: ADMIN_INVALID, CATEGORY_NOT_FOUND. */
+export async function saveCategoryAdmins(id: string, userIds: string[]): Promise<CategoryAdmins> {
+  if (env.useMocks) return mockWrite(() => mockSaveCategoryAdmins(id, userIds), PERM.settingsCategories);
+  return http.put<CategoryAdmins>(`${BASE}/categories/${id}/admins`, { userIds });
 }
 
 /** #35 DELETE /settings/categories/{id}. Errors: IN_USE, CATEGORY_NOT_FOUND. */

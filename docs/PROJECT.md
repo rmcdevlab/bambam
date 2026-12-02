@@ -81,7 +81,10 @@ Platform migration: `docs/modules/repair/changes/CR-056.md`; all migration stage
 | จัดหาผ่าน CPO | `work_by = 'cpo'` (`WorkBy` `cpo`) | ประเภทผู้ดำเนินการซ่อมแบบที่ 3: ยังไม่ระบุคนซ่อม รอจัดหาผ่าน CPO; บันทึกผลซ่อมไม่ได้จนกว่าจะระบุผู้ซ่อม (CR-064) |
 | เปลี่ยนผู้ซ่อม / ระบุผู้ซ่อม | `repairer_changed` (event), `change_repairer` (action), #38 `POST tickets/{id}/repairer` | เปลี่ยนคนหรือร้านที่ซ่อมโดยวันเสร็จไม่เปลี่ยน; ขึ้น timeline ทุกครั้ง (CR-064) |
 | ประเภทค่าใช้จ่าย | `cost_type` (`ga` · `capex` · `none`), `cost_budget` (Budget, บาท), `cost_po_no` (เลขที่ PO) | เลือกตอนบันทึกผลซ่อม เห็นเฉพาะช่างและ Admin (CR-062) |
-| อีเมลอัตโนมัติ | `platform.email_outbox`, `server/platform/mailer.ts`, `server/repair/notify.ts` | อีเมลทุกครั้งที่ timeline ของงานเพิ่ม ถึงผู้แจ้ง ผู้ติดตาม ช่างผู้รับผิดชอบ Admin (CR-063) |
+| อีเมลอัตโนมัติ | `platform.email_outbox`, `server/platform/mailer.ts`, `server/repair/notify.ts` | อีเมลทุกครั้งที่ timeline ของงานเพิ่ม ถึงผู้แจ้ง ผู้ติดตาม ช่างผู้รับผิดชอบ Admin (CR-063) · ส่วน Admin = ผู้ดูแลงาน → ผู้ดูแลหมวด → ทุกคน (CR-065) |
+| โยกงาน | `transfer`, `repair.ticket_transfers`, events `transfer_requested` / `transfer_accepted` / `transfer_declined` / `transfer_cancelled`, permission `repair.ticket.transfer` | Admin ส่งงานให้ Admin อีกคน ผู้รับต้องกดรับงาน (ยืนยัน) หรือไม่รับ (repair F32, CR-065) |
+| Admin ผู้ดูแลงาน | `repair.tickets.owner_admin_id`, `ownerAdmin` | Admin ที่รับงานที่โยกมาแล้ว ได้อีเมลส่วน Admin ของงานนั้นแทนคนอื่น (CR-065) |
+| Admin ผู้ดูแลหมวด | `repair.category_admins` | Admin ที่ดูแลหมวดงาน ตั้งใน settings S22 ได้อีเมลงานหมวดนั้นเมื่องานยังไม่มี Admin ผู้ดูแลงาน (CR-065) |
 | อาคาร (ตึก) / ชั้น | `building` / `floor` | ตำแหน่งปัญหา ("ตึก" = "อาคาร" ระดับเดียวกัน) |
 | ห้องหรือจุด | `room` | ห้อง / พื้นที่ในชั้น (`platform.rooms`, CR-014); ทุกชั้นมี "พื้นที่ส่วนกลางชั้น n" |
 | อุปกรณ์ | `asset` | ของ 1 ชิ้นในห้อง เช่น แอร์ ไมค์ ลำโพง จอทีวี: รหัส (`code`, ไม่ซ้ำ) + ชื่อ, อยู่ในห้องเดียว (CR-016) |

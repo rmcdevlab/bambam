@@ -38,7 +38,8 @@ export function ListCard({ title, count, meta, children, className }: {
 
 // ---- tabs ----
 
-export type ListTab = { value: string; label: string; short?: string; count?: number };
+/** `alert` (CR-065): the count chip uses the primary colour (something waits for the viewer). */
+export type ListTab = { value: string; label: string; short?: string; count?: number; alert?: boolean };
 
 /**
  * Underline tabs. `fill`: equal-width grid on phones with the count above the label (S09 / S11 steps), so every
@@ -53,7 +54,7 @@ export function ListTabs({ label, value, tabs, onChange, fill = false }: { label
           className={cn("flex min-h-12 shrink-0 items-center justify-center gap-1.5 border-b-2 px-1.5 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/30 sm:px-3",
             fill && "flex-col gap-0.5 py-2 text-[13px] leading-5 sm:flex-row sm:gap-1.5 sm:py-0 sm:text-sm",
             on ? "border-primary font-semibold text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
-          {t.count !== undefined && <span className={cn("rounded-[5px] px-1.5 text-xs leading-5 font-semibold tabular-nums", on ? "bg-secondary text-secondary-foreground" : "bg-muted text-muted-foreground", !fill && "order-last")}>{t.count}</span>}
+          {t.count !== undefined && <span className={cn("rounded-[5px] px-1.5 text-xs leading-5 font-semibold tabular-nums", t.alert ? "bg-primary text-primary-foreground" : on ? "bg-secondary text-secondary-foreground" : "bg-muted text-muted-foreground", !fill && "order-last")}>{t.count}</span>}
           <span className={cn(fill && "text-center text-balance")}>{t.short ? <><span className="sm:hidden">{t.short}</span><span className="hidden sm:inline">{t.label}</span></> : t.label}</span>
         </button>;
       })}

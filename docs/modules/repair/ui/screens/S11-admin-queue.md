@@ -1,5 +1,12 @@
 # S11 — คิวงาน (Admin)
 
+> **CR-065 (approved 2026-12-01) — โยกงาน (F32):**
+> - New **first** tab `รอคุณรับ {n}` (route `tab=transfer`): open tickets whose pending transfer targets the caller (#6 `transfer=to_me`, count #7 `transferToMe`); the count chip uses the primary colour when n > 0. The default tab stays `รับเรื่อง` (`assess`). Order: oldest transfer first. Filters / search / sort work as on open tabs.
+> - Row facts under the status: `โยกจาก {A} · {d MMM HH:mm}` + `เหตุผล: {reason}` (1 line, ellipsis). `จัดการงาน`: `รับงาน` (confirm, same copy as S07) · `ไม่รับ` (reason dialog, same as S07) + `ดูงาน ›`. After either: toast as on S07, list + counts refetch.
+> - Empty: `ไม่มีงานที่โยกมาให้คุณ` / `เมื่อ Admin คนอื่นโยกงานมาให้ งานจะขึ้นที่นี่`.
+> - Owner 2026-12-02: in the desktop table `โยกงาน` and `ปิดงาน` are icon buttons (`ArrowLeftRight` / `CircleX` destructive) with a tooltip and the aria-label `{action} {ticketNo}`, so the action column stays inside its width (buttons wrap within the cell below 1280 px); phone cards keep the labelled buttons.
+> - Open tabs: `จัดการงาน` adds `โยกงาน` (same dialog as S07) when `transfer` is allowed; a row with a pending transfer shows no `โยกงาน` and one more line under the status: `⇄ รอ {B} รับงาน` (primary; owner 2026-12-02: the chip in the action column overlapped the priority column). (CR-065)
+
 > **CR-054 (2026-11-18):** `เรียงลำดับ` button beside `ตัวกรอง` — open tabs: งานเก่าสุดก่อน (default) · งานใหม่สุดก่อน; ปิดแล้ว: ปิดล่าสุดก่อน (default) · แจ้งล่าสุดก่อน · แจ้งเก่าสุดก่อน; `&sort=` in the route, reset on tab change; result-bar order note dropped; subtitle `ทุกงานแจ้งซ่อม ค้นหา กรอง และเรียงลำดับได้`.
 
 > **CR-050 (2026-11-17):** empty list → the same table (headers kept) with one `ไม่มีข้อมูล` row + why / way out; an empty card frame on phones (shared `DataTable` `empty`).

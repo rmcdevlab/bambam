@@ -11,6 +11,8 @@ export const PERM = {
   /** CR-059: post progress updates (message + photos) while a job is in progress. */
   ticketUpdateProgress: "repair.ticket.update_progress",
   ticketCloseAny: "repair.ticket.close_any",
+  /** CR-065: move a job to another Admin, accept / decline a job moved to you. */
+  ticketTransfer: "repair.ticket.transfer",
   ticketTeamHandle: "repair.ticket.team_handle",
   ticketHandoverAny: "repair.ticket.handover_any",
   contractorManage: "repair.contractor.manage",
@@ -89,7 +91,8 @@ export function seesRepairQueue(me: HasPermissions): boolean {
 
 /** Start route of the repair service: the work list for whoever works tickets (CR-005), else own tickets. */
 export function repairHome(me: HasPermissions): string {
-  if (can(me, PERM.ticketWork)) return "/repair/work";
+  // owner 2026-12-02: a repair manager (Admin / Superadmin) never lands on the technician work list
+  if (can(me, PERM.ticketWork) && !seesRepairQueue(me)) return "/repair/work";
   // repair CR-034: tracking needs `report`; a view-all role without it starts at งานทั้งหมด
   if (!can(me, PERM.ticketReport) && seesRepairQueue(me)) return "/repair/admin/queue";
   return "/repair/my";

@@ -4,12 +4,15 @@ import { rows,one,query,ids,text,invalid,fail,type Row,type DB } from "../platfo
 import { transaction } from "../platform/db";
 import type { User } from "../platform/service";
 import { mapped,version,audit,diff,actor } from "../platform/audit";
+import { adminsByCategory } from "./category-admins";
 export type MasterKind="category"|"symptom"|"contractor_type";
 const config={category:{table:"repair.categories",lock:"repair.AdminLockCategory",list:"repair.AdminListCategories",insert:"repair.AdminInsertCategory",update:"repair.AdminUpdateCategory",remove:"repair.AdminDeleteCategory",name:"repair.AdminCategoryNameTaken",code:"CATEGORY_NOT_FOUND"},symptom:{table:"repair.symptoms",lock:"repair.AdminLockSymptom",list:"repair.AdminListSymptoms",insert:"repair.AdminInsertSymptom",update:"repair.AdminUpdateSymptom",remove:"repair.AdminDeleteSymptom",name:"repair.AdminSymptomNameTaken",code:"SYMPTOM_NOT_FOUND"},contractor_type:{table:"repair.contractor_types",lock:"repair.AdminLockContractorType",list:"repair.AdminListContractorTypes",insert:"repair.AdminInsertContractorType",update:"repair.AdminUpdateContractorType",remove:"repair.AdminDeleteContractorType",name:"repair.AdminContractorTypeNameTaken",code:"CONTRACTOR_TYPE_NOT_FOUND"}} as const;
 export async function masters(kind:MasterKind,parent?:string,db?:DB):Promise<Row[]> {
  if(kind==="symptom")await one("repair.AdminLockCategory",{id:parent},db,"CATEGORY_NOT_FOUND");
  const rs=await rows(config[kind].list,{category_id:parent},db),links=kind==="category"?await rows("repair.AdminListBuildingTypeCategories",{},db):[];
- return rs.map(r=>({...mapped(r),...(kind==="category"?{buildingTypeIds:links.filter(l=>l.category_id===r.id).map(l=>l.building_type_id)}:{}),...(kind==="contractor_type"?{createdBy:actor(r,"created_by"),createdByTechnician:r.created_by_technician,inUse:Number(r.contractor_count)>0}:{})}));
+ // repair CR-065: Admin ผู้ดูแล per category (S22)
+ const admins=kind==="category"?await adminsByCategory(db):{};
+ return rs.map(r=>({...mapped(r),...(kind==="category"?{buildingTypeIds:links.filter(l=>l.category_id===r.id).map(l=>l.building_type_id),admins:admins[r.id]??[],adminCount:(admins[r.id]??[]).length}:{}),...(kind==="contractor_type"?{createdBy:actor(r,"created_by"),createdByTechnician:r.created_by_technician,inUse:Number(r.contractor_count)>0}:{})}));
 }
 export async function masterSave(kind:MasterKind,u:User,id:string|null,b:Row,parent?:string,remove=false) {
  const c=config[kind],resultId=id??randomUUID();

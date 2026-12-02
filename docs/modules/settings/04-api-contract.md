@@ -34,6 +34,8 @@ Defined in code (BR-F29-1). Each module registers its own list; platform aggrega
 
 **repair CR-059 (2026-11-23):** new key `repair.ticket.update_progress` (catalog group `งานแจ้งซ่อม`, after `repair.ticket.work`; label `อัปเดตความคืบหน้างาน`, description `ส่งข้อความและรูปความคืบหน้าระหว่างซ่อม ผู้แจ้งและผู้ติดตามเห็นในหน้างาน`). Seeded to every role holding `repair.ticket.work` and to `admin`; the matrix version is bumped. Non-settings key, so G3 does not apply.
 
+**repair CR-065 (2026-12-01):** new key `repair.ticket.transfer` (catalog group `งานแจ้งซ่อม`, after `repair.ticket.close_any`; label `โยกงาน`, description `โยกงานให้ Admin คนอื่น และรับหรือไม่รับงานที่ถูกโยกมา`). Seeded to `admin` (Superadmin has every key); the matrix version is bumped. Non-settings key, so G3 does not apply.
+
 **CR-006 (2026-10-29):** new keys `repair.ticket.report` (repair create ticket, follow, QR prefill), `repair.building3d.view` (S29 3D / site-view data; also needs `repair.overview.view`), `car_booking.use`, `room_booking.use` (declared by platform as the system "การเข้าใช้บริการ" until those modules exist), `settings.users.view` (users list / detail read-only). Settings keys are **stored and tickable** — the "fixed" section below and `FIXED_PERMISSION` no longer apply to them. New error `403 PERMISSION_GUARD` (`details.rule`: `OWN_ROLE` · `SUPER_ADMIN` · `ESCALATION`) on matrix save (#7), role create / copy / delete, and user role change. Audit list: S26 sends `pageSize=20`. (CR-006)
 
 **Stage R1 shapes and rules (CR-006, written at `/build-stage settings R1 prepare` 2026-10-30).** Guards apply to every viewer whose role is not `super_admin`; Superadmin keeps the Stage 2–3 rules only. (CR-006)
@@ -117,6 +119,8 @@ Permission column (CR-001): `loc` = `settings.locations.manage` · `asset` = `se
 | 55 | PATCH | `/api/v1/settings/building-types/{id}` | rename / (de)activate a building type (CR-005) | loc | 4P |
 | 56 | GET | `/api/v1/settings/assets/labels?buildingId=&floorId=&roomId=` | active assets to print QR labels for (CR-007, repair CR-036) | asset | repair 5B |
 | 57 | POST | `/api/v1/settings/assets/labels/printed` | record that labels were printed (snapshot) (CR-007) | asset | repair 5B |
+| 58 | GET | `/api/v1/settings/categories/{id}/admins` | the category's Admin ผู้ดูแล + every Admin to pick from (repair CR-065) | cat | repair CR-065 |
+| 59 | PUT | `/api/v1/settings/categories/{id}/admins` | replace the category's Admin ผู้ดูแล; mails added / removed Admins (repair CR-065) | cat | repair CR-065 |
 
 ---
 
@@ -461,6 +465,12 @@ Image bytes with its content type, `Cache-Control: private, max-age=86400` (the 
 (CR-005) `Category` + `"buildingTypeIds": ["…"]` (replaces repair CR-014 `areaTypes`; empty for the `isOther` category = every type). #33 requires `buildingTypeIds` ≥ 1 active type; #34 accepts it optionally (≥ 1 when sent). Errors: 400 `buildingTypeIds: MIN_ITEMS|INVALID`; 400 `buildingTypeIds: NOT_ALLOWED` on the `isOther` category.
 ### 35. DELETE /api/v1/settings/categories/{id} — 204 with its unused symptoms; 409 `IN_USE`.
 ### 36. PUT /api/v1/settings/categories/order — order body.
+
+### 58. GET /api/v1/settings/categories/{id}/admins (repair CR-065)
+`{ "data": { "admins": [ <PersonRef> ], "candidates": [ <PersonRef> + { "categoryCount": 2 } ] } }` — `admins` = this category's Admin ผู้ดูแล (by name); `candidates` = every active user with role `admin` (by name). 404 `CATEGORY_NOT_FOUND`.
+`Category` (#32) gains `"adminCount": 1` and `"admins": [ <PersonRef> ]` for the S22 panel.
+### 59. PUT /api/v1/settings/categories/{id}/admins (repair CR-065)
+Request `{ "userIds": ["e7…"] }` (0…50, distinct) → 200 same body as #58. In one transaction: replace `repair.category_admins` rows · one audit row `category_admins_change` (`{ added: [names], removed: [names] }`; none when nothing changed) · queue one e-mail per added and per removed Admin, never the caller (BR-F27-4). Errors: 400 `VALIDATION_FAILED` (`userIds` INVALID / TOO_MANY) · 404 `CATEGORY_NOT_FOUND` · 422 `ADMIN_INVALID` (a user is not an active `admin`; Thai `มีผู้ใช้ที่ไม่ใช่ Admin แล้ว โหลดรายชื่อใหม่`).
 
 ### 37. GET /api/v1/settings/categories/{id}/symptoms → `{ "data": [ <MasterItem> + { "sortOrder": 1 } ] }`
 ### 38. POST /api/v1/settings/categories/{id}/symptoms — `{ "name": "แอร์ไม่เย็น" }` → 201. 409 `NAME_TAKEN` (same category).

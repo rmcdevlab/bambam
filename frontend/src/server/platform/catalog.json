@@ -44,6 +44,12 @@
             "label": "ปิดงานใดก็ได้",
             "description": "ปิดงานได้โดยไม่ต้องรอผู้แจ้งตรวจรับ",
             "requires": null
+          },
+          {
+            "key": "repair.ticket.transfer",
+            "label": "โยกงาน",
+            "description": "โยกงานให้ Admin คนอื่น และรับหรือไม่รับงานที่ถูกโยกมา",
+            "requires": null
           }
         ]
       },

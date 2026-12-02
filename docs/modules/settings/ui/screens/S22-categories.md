@@ -9,6 +9,11 @@ Status: APPROVED (2026-10-16) — user approved screens + plan; visual style fol
 - **Mockup:** none — same two-pane pattern as `../mockups/S20-buildings.html` (left = categories, right = symptoms)
 - **Data:** `listCategories`, `createCategory`, `updateCategory`, `reorderCategories`, `setCategoryActive`, `deleteCategory`, `listSymptoms`, `createSymptom`, `updateSymptom`, `reorderSymptoms`, `setSymptomActive`, `deleteSymptom`
 
+> **repair CR-065 (approved 2026-12-01) — Admin ผู้ดูแล (BR-F27-3 / BR-F27-4):**
+> - Category panel (desktop main panel / phone symptom page header), below the category header: section `Admin ผู้ดูแล` + sub-line `อีเมลงานแจ้งซ่อมหมวดนี้ส่งถึง Admin เหล่านี้` · names as chips (avatar initials + name) · outline `แก้ไข` (`settings.categories.manage`). Empty: `ยังไม่มี Admin ผู้ดูแล · อีเมลงานหมวดนี้ส่งถึง Admin ทุกคน`. Navigator rows add `· Admin {n}` (nothing at 0).
+> - `แก้ไข` → dialog (sheet on phones) title `Admin ผู้ดูแลหมวด {name}` · checkbox list of every active Admin (#58 `candidates`: name, department, `ดูแล {n} หมวด`) · note `Admin ที่ถูกเพิ่มหรือนำออกจะได้รับอีเมลแจ้ง` · ยกเลิก / `บันทึก` (disabled until something changed; unsaved-changes guard CR-057) → #59 → toast `บันทึก Admin ผู้ดูแลแล้ว`. No Admins at all: `ยังไม่มีผู้ใช้ role Admin` + link `ไปหน้าผู้ใช้` (S25).
+> - States: loading skeleton chips; error `โหลด Admin ผู้ดูแลไม่สำเร็จ` + `ลองอีกครั้ง`; 422 `ADMIN_INVALID` → toast + reload the list. (repair CR-065)
+
 > **CR-008 (repair, approved 2026-10-16):** the category dialog adds `ความเร่งด่วนตั้งต้น *` (ฉุกเฉิน · สูง · ปกติ · ต่ำ, default ปกติ, hint `ใช้เมื่อผู้แจ้งเลือกแค่ อาการอื่นๆ`); the symptom dialog adds `ความเร่งด่วน *` (same options, hint `งานจะได้ระดับสูงสุดของอาการที่เลือก`); symptom rows show the priority badge; categories may show an examples line (`ตัวอย่างที่แสดงในฟอร์ม`, ≤ 60). Contract: category / symptom create + update get `defaultPriority` / `priority`. Built in settings Stage 5.
 
 

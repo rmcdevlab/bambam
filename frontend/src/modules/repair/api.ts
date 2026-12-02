@@ -21,6 +21,7 @@ import {
   mockListMyTickets,
   mockLookupAsset,
   mockTechnicians,
+  mockTransferTargets,
   mockListTickets,
   mockOverview,
   mockRecentPlaces,
@@ -32,6 +33,7 @@ import {
   mockUpdateAsset,
 } from "./mocks";
 import type {
+  TransferDeclineRequest, TransferRequest, TransferTarget,
   AssessRequest,
   Asset,
   AssetLookup,
@@ -249,6 +251,34 @@ export function changeRepairer(id: string, req: ChangeRepairerRequest): Promise<
 /** #37 (CR-059): technician / Admin posts a progress update (message + 0–5 photos) while the job is in repair or reworking. */
 export function updateProgress(id: string, req: ProgressRequest): Promise<TicketDetail> {
   return http.post<TicketDetail>(`${ticketPath(id)}/progress`, req);
+}
+
+// ---- #39–#43 โยกงาน (CR-065, F32) — API only, like the other ticket actions ----
+
+/** #39: Admins this ticket can be moved to (not me, not its owner Admin), with the categories they look after. */
+export async function getTransferTargets(ticketId: string): Promise<TransferTarget[]> {
+  if (env.useMocks) return mock(() => mockTransferTargets, { read: true, needsData: false });
+  return http.get<TransferTarget[]>(`${BASE}/admins?ticketId=${encodeURIComponent(ticketId)}`);
+}
+
+/** #40: move the job to another Admin; it waits until they accept. */
+export function transferTicket(id: string, req: TransferRequest): Promise<TicketDetail> {
+  return http.post<TicketDetail>(`${ticketPath(id)}/transfer`, req);
+}
+
+/** #41: the receiver accepts → becomes the owner Admin. */
+export function acceptTransfer(id: string): Promise<TicketDetail> {
+  return http.post<TicketDetail>(`${ticketPath(id)}/transfer/accept`, {});
+}
+
+/** #42: the receiver declines with a reason. */
+export function declineTransfer(id: string, req: TransferDeclineRequest): Promise<TicketDetail> {
+  return http.post<TicketDetail>(`${ticketPath(id)}/transfer/decline`, req);
+}
+
+/** #43: the sender cancels while it waits. */
+export function cancelTransfer(id: string): Promise<TicketDetail> {
+  return http.post<TicketDetail>(`${ticketPath(id)}/transfer/cancel`, {});
 }
 
 // ---- #21 admin close (Stage 3, F08-B) ----

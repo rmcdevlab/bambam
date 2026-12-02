@@ -159,7 +159,9 @@ export type UserDetail = UserSummary & {
 
 export type AuditAction =
   | "create" | "update" | "deactivate" | "activate" | "delete" | "reorder"
-  | "role_change" | "permissions_change" | "floor_plan_upload" | "floor_plan_delete";
+  | "role_change" | "permissions_change" | "floor_plan_upload" | "floor_plan_delete"
+  /** repair CR-065: Admin ผู้ดูแล of a category (`changes[0]` = { field: "admins", added, removed }). */
+  | "category_admins_change";
 
 export type AuditEntityType =
   | "building" | "floor" | "room" | "category" | "symptom" | "contractor_type" | "role" | "user" | "asset" | "asset_type" | "building_type";
@@ -340,7 +342,13 @@ export type CategoryAdmin = MasterItem & {
   buildingTypeIds: string[];
   symptomCount: number;
   activeSymptomCount: number;
+  /** repair CR-065: Admin ผู้ดูแล (by name); absent in older mocks. */
+  admins?: PersonRef[];
+  adminCount?: number;
 };
+
+/** repair CR-065 #58 / #59: a category's Admin ผู้ดูแล + every Admin to pick from. */
+export type CategoryAdmins = { admins: PersonRef[]; candidates: (PersonRef & { categoryCount: number })[] };
 
 /** #37–#41 item. */
 export type SymptomAdmin = MasterItem & { categoryId: string; sortOrder: number; priority: Priority };

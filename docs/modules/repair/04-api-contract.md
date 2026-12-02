@@ -1,6 +1,6 @@
 # ระบบแจ้งซ่อม — API contract
 
-Status: APPROVED (2026-10-14) · CR-005 applied 2026-10-15 · CR-008 applied 2026-10-16 · CR-014 applied 2026-10-19 · CR-015, CR-016 applied 2026-10-19 · CR-020 applied 2026-10-24 · CR-024 applied 2026-10-26 (no `executive`, no notification endpoints) · CR-025 / CR-026 applied 2026-10-27
+Status: APPROVED (2026-10-14) · CR-005 applied 2026-10-15 · CR-008 applied 2026-10-16 · CR-014 applied 2026-10-19 · CR-015, CR-016 applied 2026-10-19 · CR-020 applied 2026-10-24 · CR-024 applied 2026-10-26 (no `executive`, no notification endpoints) · CR-025 / CR-026 applied 2026-10-27 · CR-065 applied 2026-12-01 (โยกงาน #39–#43, #6 / #7 / #8 extended)
 
 <!-- Written by Claude in /stage-plan (2026-10-14). Single source for backend DTOs and frontend types.ts.
      Conventions (envelope, errors, dates, pagination): docs/shared/architecture.md
@@ -62,6 +62,11 @@ Status: APPROVED (2026-10-14) · CR-005 applied 2026-10-15 · CR-008 applied 202
 | 34 | GET | `/api/v1/repair/assets/suggest-code?assetTypeId=&floorId=` | next free code for the add dialog (CR-016) | admin (+ super_admin) | 3D |
 | 36 | GET | `/api/v1/repair/floors/{id}/room-plan` | S03 room picker + S07 plan of the reported room (CR-045): room outlines + the building's 3D shape, no counts / equipment (CR-038) | `repair.ticket.report`, `repair.ticket.team_handle` or `repair.ticket.view_all` (CR-045) | CR-038 |
 | 28 | GET | `/api/v1/repair/me/recent-places` | the caller's last 3 distinct places (building · floor · room · location detail) for "ที่เคยแจ้ง" (S03, CR-008, CR-014) | all | 2R (CR-014: 2M) |
+| 39 | GET | `/api/v1/repair/admins` | Admins a ticket can be moved to, with the categories each looks after (CR-065) | `repair.ticket.transfer` | CR-065 |
+| 40 | POST | `/api/v1/repair/tickets/{id}/transfer` | move the job to another Admin → waits for them (CR-065) | `repair.ticket.transfer` | CR-065 |
+| 41 | POST | `/api/v1/repair/tickets/{id}/transfer/accept` | the receiving Admin accepts → becomes the owner Admin (CR-065) | the transfer's receiver | CR-065 |
+| 42 | POST | `/api/v1/repair/tickets/{id}/transfer/decline` | the receiving Admin declines with a reason (CR-065) | the transfer's receiver | CR-065 |
+| 43 | POST | `/api/v1/repair/tickets/{id}/transfer/cancel` | the sender cancels while it waits (CR-065) | the transfer's sender | CR-065 |
 
 S12's floor ticket list reuses #6 (`scope=all&floorId=…&status=in_progress,resolved`).
 
@@ -136,6 +141,7 @@ S12's floor ticket list reuses #6 (`scope=all&floorId=…&status=in_progress,res
 - `technician`: who assessed / resolved it (`null` before the assessment).
 - `expectedDoneOn`: `YYYY-MM-DD` (Asia/Bangkok) from the assessment, else `null`.
 - `workBy` (`in_house` · `contractor` · `null` until assessed, CR-006). `contractor` (`Ref`) is sent to technician / admin only (CR-024); others get `null` and see `contractorTypes` (BR-F24-4).
+- (CR-065) `pendingTransfer` — **staff only** (`repair.ticket.view_all`; `null` for others and when nothing waits): `{ "id": "…", "from": PersonRef, "to": PersonRef, "reason": "…", "at": "RFC 3339" }`. S11 shows `โยกจาก {from}` on the `รอคุณรับ` tab and the chip `รอ {to} รับ` elsewhere.
 
 ### `TicketDetail` = `TicketSummary` +
 ```json
@@ -162,7 +168,8 @@ S12's floor ticket list reuses #6 (`scope=all&floorId=…&status=in_progress,res
 
 - `asset`, `result` may be `null`. `result` is the latest resolution; earlier ones stay in the timeline (`resolved` events with their photos). `contractorRating` / `contractorRatingComment` are staff-only (`null` for others).
 - (CR-062) `result.cost` = `{ "type": "ga" | "capex" | "none", "budget": number | null, "poNo": string | null }` — **staff only** (`repair.ticket.view_all` or `repair.ticket.work`; `null` for others and for results recorded before CR-062). `budget` in baht for `ga` / `capex`; `poNo` (เลขที่ PO) for `capex`.
-- `allowedActions` values: `assess` · `resolve` (technician, `in_progress`) · `confirm` · `send_back` (reporter, `resolved`) · later: `handover` · `close` (CR-015: no `change_priority`) · (CR-059) `update_progress` (caller has `repair.ticket.update_progress`, ticket `in_progress` with an expected date = steps `in_repair` / `reworking`) → #37 · (CR-064) `change_repairer` (technician, `in_progress` with an expected date and `workBy`) → #38; `resolve` is left out while `workBy` is `cpo`.
+- `allowedActions` values: `assess` · `resolve` (technician, `in_progress`) · `confirm` · `send_back` (reporter, `resolved`) · later: `handover` · `close` (CR-015: no `change_priority`) · (CR-059) `update_progress` (caller has `repair.ticket.update_progress`, ticket `in_progress` with an expected date = steps `in_repair` / `reworking`) → #37 · (CR-064) `change_repairer` (technician, `in_progress` with an expected date and `workBy`) → #38; `resolve` is left out while `workBy` is `cpo`. · (CR-065, caller has `repair.ticket.transfer`) `transfer` (open ticket, nothing pending) → #40 · `accept_transfer` / `decline_transfer` (caller = the pending transfer's receiver) → #41 / #42 · `cancel_transfer` (caller = its sender) → #43.
+- (CR-065) `TicketDetail` adds, **staff only** (`null` for others): `pendingTransfer` (as `TicketSummary`) and `ownerAdmin` = `{ "kind": "owner" | "category" | "all", "admins": [PersonRef] }` — `owner` = the Admin who accepted a transfer (one entry) · `category` = the category's Admins · `all` = nobody set (`admins: []`). S07 fact `Admin ผู้ดูแล`.
 - `blockedActions`: `{ "resolve": "ASSESSMENT_REQUIRED" }` while the technician has not assessed yet (no expected date or no `workBy`) → disabled "บันทึกผลซ่อม" + helper. (CR-064) `{ "resolve": "REPAIRER_REQUIRED" }` while `workBy` is `cpo` (จัดหาผ่าน CPO) → S07 shows ระบุผู้ซ่อม instead.
 
 ### `TimelineEvent`
@@ -178,7 +185,7 @@ S12's floor ticket list reuses #6 (`scope=all&floorId=…&status=in_progress,res
 }
 ```
 
-`type` → S07 label: `created` · `subscribed` · `assessed` / `assessment_changed` (`data.expectedDoneOn`, `data.workBy`) · `resolved` (`note` = result, photos = result photos) · `sent_back` (`note` = reason, photos) · `confirmed` (`data.rating`, `note` = comment) · `auto_closed` · `team_handled` · `handed_over` · `admin_closed`  (CR-015: no `priority_changed`; existing rows, if any, stay readable) · (CR-059) `progress_updated` (`note` = the message, photos = its photos; every viewer) · (CR-064) `repairer_changed` (`data.fromRepairer` / `data.toRepairer` = `{ workBy, contractor?: Ref, assignee?: Ref }` with names at the time; `note` = optional reason; `contractor` stripped for viewers without `repair.ticket.view_all`). (CR-064) An `assessment_changed` that also changed the repairer has `data.repairerChanged: true` and is followed (1 ms later) by its `repairer_changed`.
+`type` → S07 label: `created` · `subscribed` · `assessed` / `assessment_changed` (`data.expectedDoneOn`, `data.workBy`) · `resolved` (`note` = result, photos = result photos) · `sent_back` (`note` = reason, photos) · `confirmed` (`data.rating`, `note` = comment) · `auto_closed` · `team_handled` · `handed_over` · `admin_closed`  (CR-015: no `priority_changed`; existing rows, if any, stay readable) · (CR-059) `progress_updated` (`note` = the message, photos = its photos; every viewer) · (CR-064) `repairer_changed` (`data.fromRepairer` / `data.toRepairer` = `{ workBy, contractor?: Ref, assignee?: Ref }` with names at the time; `note` = optional reason; `contractor` stripped for viewers without `repair.ticket.view_all`). (CR-064) An `assessment_changed` that also changed the repairer has `data.repairerChanged: true` and is followed (1 ms later) by its `repairer_changed`. (CR-065) Transfer events, **staff only** (Admin + technician; left out for everyone else): `transfer_requested` (`data.transferId`, `data.from` / `data.to` = `PersonRef`, `note` = reason) · `transfer_accepted` (`data.transferId`, `data.to`) · `transfer_declined` (`data.transferId`, `data.from` = sender, `note` = reason) · `transfer_cancelled` (`data.transferId`, `data.to`, `data.auto: true` and no actor when the ticket was closed).
 
 ---
 
@@ -285,6 +292,7 @@ Query: `scope=mine|all` (default `mine`) · `status` (comma list of statuses) ·
 - Paging is server-side (CR-019): `LIMIT pageSize OFFSET (page-1)*pageSize` plus one `count(*)` with the same filters; `pageSize` default 20, max 100; `page` max 10 000; a page past the end returns `data: []` with the real `total`. Clients fetch one page at a time — never the whole list.
 - `category.icon` (CR-019, additive, also on #8 / #27 attention rows): the category's lucide icon, `wrench` when unset, so lists draw the category tile without loading the master (#1).
 - `all` = every ticket (technician, admin — CR-005, CR-024).
+- (CR-065) `transfer=to_me` (scope `all`, needs `repair.ticket.transfer`): only open tickets whose pending transfer targets the caller; default order = oldest transfer first (`transferAt:asc`). Other roles → 403 `FORBIDDEN`.
 
 ```json
 { "data": [ <TicketSummary> ], "meta": { "page": 1, "pageSize": 20, "total": 3 } }
@@ -321,7 +329,7 @@ Query: `scope`, `q` and the same filters as #6 except `status`.
 ```json
 { "data": { "inProgress": 2, "resolved": 1, "closed": 12, "awaitingAssessment": 1, "inRepair": 1, "awaitingMyConfirmation": 1 } }
 ```
-`inProgress` = `awaitingAssessment + inRepair` (`inRepair` includes reworking). S06 "กำลังดำเนินการ" = `inProgress`; S09 tabs use `awaitingAssessment`, `inRepair`, `resolved`.
+`inProgress` = `awaitingAssessment + inRepair` (`inRepair` includes reworking). (CR-065) `transferToMe` = open tickets with a pending transfer to the caller (same filters; `0` for callers without `repair.ticket.transfer`). S06 "กำลังดำเนินการ" = `inProgress`; S09 tabs use `awaitingAssessment`, `inRepair`, `resolved`.
 
 ### 8. GET /api/v1/repair/tickets/{id}
 Response `{ "data": <TicketDetail> }`. Who can see it: reporter, subscribers, the technician (every ticket, CR-005), admin (CR-024).
@@ -467,6 +475,41 @@ Not built. `priority` is set by the system at creation (BR-F02-2) and never chan
 ### 21. POST /api/v1/repair/tickets/{id}/close
 Request `{ "reason": "ส่งเรื่องเปลี่ยนเครื่องใหม่ผ่านฝ่ายจัดซื้อแล้ว" }` (1–500) → 200 `<TicketDetail>` (`closed` / `admin_closed`). Errors: 400 `VALIDATION_FAILED` (`reason` REQUIRED → กรุณาใส่เหตุผล, TOO_LONG), 403 `FORBIDDEN`, 404 `TICKET_NOT_FOUND`, 409 `TICKET_CLOSED`.
 Built in Stage 3: works from any open status (BR-F08B-1); writes event `admin_closed` with `note` = reason; `allowedActions` has `close` for admin on every open ticket (CR-024: no executive role).
+
+## CR-065 — โยกงาน (move a job to another Admin; the receiver accepts)
+
+Rules: `02-flows.md` F32. Every call below returns `<TicketDetail>` (except #39), writes one timeline event and queues the transfer e-mail (BR-F32-6) in the same transaction. A ticket closed in any way while a transfer waits cancels it (`transfer_cancelled`, `data.auto: true`, no e-mail).
+
+### 39. GET /api/v1/repair/admins?ticketId=
+Targets for the `โยกให้` list: active users with role `admin`, by name; with `ticketId` the caller and that ticket's owner Admin are left out. Needs `repair.ticket.transfer`, else 403 `FORBIDDEN`.
+```json
+{ "data": [ { "id": "e7…", "name": "ชไมพร รัตนพันธ์", "department": "ศูนย์จัดการงานอาคาร", "categories": [ { "id": "6f1c…", "name": "ระบบปรับอากาศ" } ] } ] }
+```
+
+### 40. POST /api/v1/repair/tickets/{id}/transfer
+Request `{ "toUserId": "e7…", "reason": "งานแอร์อยู่ในหมวดที่คุณชไมพรดูแล" }` (`reason` 1–500, trimmed) → 200 `<TicketDetail>` with `pendingTransfer`. Event `transfer_requested`; e-mail to the receiver (`มีงานโยกมาให้คุณ`).
+
+### 41. POST /api/v1/repair/tickets/{id}/transfer/accept
+No body. Caller = the pending transfer's receiver, still role `admin`. → `owner_admin_id` = caller, transfer `accepted`, event `transfer_accepted`, e-mail to the sender (`Admin รับงานที่คุณโยกแล้ว`).
+
+### 42. POST /api/v1/repair/tickets/{id}/transfer/decline
+Request `{ "reason": "หมวดนี้ไม่ได้อยู่ในความดูแลของฉัน" }` (1–500). Caller = the receiver. → transfer `declined`, owner unchanged, event `transfer_declined`, e-mail to the sender with the reason (`Admin ไม่รับงานที่คุณโยก`).
+
+### 43. POST /api/v1/repair/tickets/{id}/transfer/cancel
+No body. Caller = the sender. → transfer `cancelled`, event `transfer_cancelled`, e-mail to the receiver (`ยกเลิกการโยกงานให้คุณแล้ว`). Transfer e-mails have `recipient_role = 'transfer'` and the footer `คุณได้รับอีเมลนี้เพราะเกี่ยวข้องกับการโยกงานนี้`.
+
+| Status | code | When | Thai message |
+|---|---|---|---|
+| 400 | `VALIDATION_FAILED` | `toUserId` REQUIRED · `reason` REQUIRED / TOO_LONG | เลือก Admin ที่จะโยกงานให้ · กรุณาใส่เหตุผลที่โยกงาน / กรุณาใส่เหตุผลที่ไม่รับ · ไม่เกิน 500 ตัวอักษร |
+| 403 | `FORBIDDEN` | #39 / #40 without `repair.ticket.transfer` | คุณไม่มีสิทธิ์ทำรายการนี้ |
+| 403 | `NOT_TRANSFER_TARGET` | #41 / #42 by anyone but the receiver | เฉพาะ Admin ที่ได้รับการโยกงานเท่านั้นที่ทำรายการนี้ได้ |
+| 403 | `NOT_TRANSFER_SENDER` | #43 by anyone but the sender | เฉพาะผู้โยกงานเท่านั้นที่ยกเลิกได้ |
+| 409 | `TICKET_CLOSED` | the ticket is closed | งานนี้ปิดไปแล้ว |
+| 409 | `TRANSFER_PENDING` | #40 while another transfer waits | งานนี้มีการโยกที่รอรับอยู่แล้ว |
+| 409 | `TRANSFER_NOT_PENDING` | #41–#43 when nothing waits (accepted / declined / cancelled meanwhile) | การโยกงานนี้ไม่ได้รอรับแล้ว |
+| 422 | `TRANSFER_TARGET_INVALID` | #40 target not an active `admin`, the caller, or the current owner Admin · #41 caller lost the `admin` role | ผู้รับไม่ใช่ Admin แล้ว เลือกคนอื่น |
+
+**E-mail recipients (CR-065 amends CR-063):** the `admin` part of every ticket e-mail goes to the owner Admin → else the category's Admins → else every Admin (`ListTicketEmailRecipients`). Transfer e-mails go only to the Admin named above.
 
 ---
 
@@ -661,4 +704,7 @@ Every #31–#33 writes `platform.audit_log` (`asset.created` / `asset.updated` /
 | `NOT_TEAM_HANDLED` | 422 | hand over a non-team ticket | งานนี้มีการเปลี่ยนแปลง โหลดข้อมูลล่าสุดให้แล้ว |
 | `ASSET_NOT_FOUND` | 404 | | ไม่พบอุปกรณ์นี้ (S03) · ไม่พบอุปกรณ์รหัสนี้ (S16) |
 | `NOTIFICATION_NOT_FOUND` | 404 | | (silently refetch) |
+| `NOT_TRANSFER_TARGET` / `NOT_TRANSFER_SENDER` | 403 | (CR-065) wrong Admin for #41–#43 | see CR-065 section |
+| `TRANSFER_PENDING` / `TRANSFER_NOT_PENDING` | 409 | (CR-065) a transfer already waits / no longer waits | งานนี้มีการโยกที่รอรับอยู่แล้ว · การโยกงานนี้ไม่ได้รอรับแล้ว |
+| `TRANSFER_TARGET_INVALID` | 422 | (CR-065) receiver is not an active Admin | ผู้รับไม่ใช่ Admin แล้ว เลือกคนอื่น |
 | any other / network | 5xx | | ทำรายการไม่สำเร็จ ลองอีกครั้ง |

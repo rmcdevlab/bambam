@@ -5,6 +5,7 @@ import { config } from "./config";
 import { expireStaleEmails,kickEmails,startMailer } from "./mailer";
 import { deleteFile } from "../repair/photos";
 import { notifyTicket } from "../repair/notify";
+import { cancelOnClose } from "../repair/transfers";
 const globalJobs=globalThis as typeof globalThis & {bambamJobs?:ReturnType<typeof setInterval>};
 export async function maintenance() {
  const db=await pool().connect();let locked=false;
@@ -18,6 +19,8 @@ export async function maintenance() {
    const events=await rows("repair.InsertAutoClosedEvents",{ticket_ids:closed.map(t=>t.id),now:new Date()},db);
    // CR-063: everyone on the ticket hears that it closed itself (no actor → nobody is left out).
    for(const e of events)await notifyTicket(db,e.ticket_id,null,[e.id]);
+   // CR-065 (BR-F08B-2): a pending move ends with the job, without e-mail.
+   await cancelOnClose(db,closed.map(t=>t.id));
    await db.query("COMMIT");
   }
   catch(error){await db.query("ROLLBACK");throw error;}

@@ -3,6 +3,7 @@ import { MOCK_CUSTOM_ROLE } from "@/lib/platform/mocks";
 import type { Me } from "@/lib/platform/types";
 import type {
   CategoryAdmin,
+  CategoryAdmins,
   ContractorTypeAdmin,
   CreateCategoryInput,
   CreateSymptomInput,
@@ -110,6 +111,7 @@ const P = {
   work: "repair.ticket.work",
   updateProgress: "repair.ticket.update_progress", // CR-059
   closeAny: "repair.ticket.close_any",
+  transfer: "repair.ticket.transfer", // CR-065
   teamHandle: "repair.ticket.team_handle",
   handoverAny: "repair.ticket.handover_any",
   contractor: "repair.contractor.manage",
@@ -149,6 +151,7 @@ export const mockPermissionSystems: PermissionSystem[] = [
           { key: P.work, label: "ดำเนินการและบันทึกผลซ่อม", description: "งานซ่อมทุกงานส่งถึง role นี้ ประเมินวันคาดว่าเสร็จ และบันทึกผลซ่อม", requires: null },
           { key: P.updateProgress, label: "อัปเดตความคืบหน้างาน", description: "ส่งข้อความและรูปความคืบหน้าระหว่างซ่อม ผู้แจ้งและผู้ติดตามเห็นในหน้างาน", requires: null },
           { key: P.closeAny, label: "ปิดงานใดก็ได้", description: "ปิดงานได้โดยไม่ต้องรอผู้แจ้งตรวจรับ", requires: null },
+          { key: P.transfer, label: "โยกงาน", description: "โยกงานให้ Admin คนอื่น และรับหรือไม่รับงานที่ถูกโยกมา", requires: null },
         ],
       },
       {
@@ -216,7 +219,7 @@ const SEEDED_STORED: Record<string, string[]> = {
   housekeeper_lead: [...SERVICES, P.teamHandle],
   security_lead: [...SERVICES, P.teamHandle],
   technician: [P.viewAll, P.work, P.updateProgress, P.contractor],
-  admin: [...SERVICES, P.viewAll, P.updateProgress, P.closeAny, P.handoverAny, P.overview, P.building3d, ...SETTINGS],
+  admin: [...SERVICES, P.viewAll, P.updateProgress, P.closeAny, P.transfer, P.handoverAny, P.overview, P.building3d, ...SETTINGS],
   [MOCK_CUSTOM_ROLE]: [...SERVICES, P.viewAll, P.work, P.updateProgress, P.closeAny],
 };
 
@@ -1159,4 +1162,25 @@ export function mockDeleteContractorType(id: string, actor: PersonRef): void {
   if (t.inUse) throw mockErrors.code(409, "IN_USE");
   masterStore.types = masterStore.types.filter((x) => x.id !== id);
   mockAuditAppend({ action: "delete", entityType: "contractor_type", entityId: id, entityName: t.name, changes: [] }, actor);
+}
+
+// ---- repair CR-065: Admin ผู้ดูแล per category (#58 / #59) ----
+
+const mockAdminCandidates: PersonRef[] = [
+  mockPeople.paweena,
+  { id: "b1c2d3e4-0000-4000-8000-000000000122", name: "ชไมพร รัตนพันธ์", department: "ศูนย์จัดการงานอาคาร" },
+];
+const mockCategoryAdminIds = new Map<string, string[]>();
+
+export function mockCategoryAdmins(categoryId: string): CategoryAdmins {
+  const ids = mockCategoryAdminIds.get(categoryId) ?? [];
+  const count = (id: string) => [...mockCategoryAdminIds.values()].filter((list) => list.includes(id)).length;
+  return { admins: mockAdminCandidates.filter((p) => ids.includes(p.id)), candidates: mockAdminCandidates.map((p) => ({ ...p, categoryCount: count(p.id) })) };
+}
+
+export function mockSaveCategoryAdmins(categoryId: string, userIds: string[]): CategoryAdmins {
+  mockCategoryAdminIds.set(categoryId, userIds);
+  const c = masterStore.categories.find((x) => x.id === categoryId);
+  if (c) { c.admins = mockAdminCandidates.filter((p) => userIds.includes(p.id)); c.adminCount = c.admins.length; }
+  return mockCategoryAdmins(categoryId);
 }

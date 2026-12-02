@@ -106,12 +106,17 @@ WHERE (@scope_all::boolean OR (
   AND (cardinality(@building_ids::uuid[]) = 0 OR t.building_id = ANY(@building_ids::uuid[]))
   AND (sqlc.narg('floor_id')::uuid IS NULL OR t.floor_id = sqlc.narg('floor_id')::uuid)
   AND (sqlc.narg('priority')::text IS NULL OR t.priority = sqlc.narg('priority')::text)
+  -- CR-065 (S11 รอคุณรับ): only tickets whose pending move targets this Admin
+  AND (sqlc.narg('transfer_to')::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = sqlc.narg('transfer_to')::uuid))
 ORDER BY
     -- BR-F06-2: resolved tickets awaiting the viewer's rating first
     (@awaiting_first::boolean AND t.status = 'resolved' AND t.reporter_id = @viewer_id) DESC,
     CASE WHEN @sort::text = 'closedAt:desc' THEN t.closed_at END DESC NULLS LAST,
     CASE WHEN @sort::text = 'createdAt:desc' THEN t.created_at END DESC,
     CASE WHEN @sort::text = 'createdAt:asc' THEN t.created_at END ASC,
+    -- CR-065: the รอคุณรับ tab, oldest move first
+    CASE WHEN @sort::text = 'transferAt:asc' THEN (SELECT min(tr.created_at) FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending') END ASC,
     t.updated_at DESC, t.id
 LIMIT @page_limit OFFSET @page_offset;
 
@@ -188,7 +193,10 @@ WHERE (@scope_all::boolean OR (
   -- CR-048: one or more buildings (empty = every building)
   AND (cardinality(@building_ids::uuid[]) = 0 OR t.building_id = ANY(@building_ids::uuid[]))
   AND (sqlc.narg('floor_id')::uuid IS NULL OR t.floor_id = sqlc.narg('floor_id')::uuid)
-  AND (sqlc.narg('priority')::text IS NULL OR t.priority = sqlc.narg('priority')::text);
+  AND (sqlc.narg('priority')::text IS NULL OR t.priority = sqlc.narg('priority')::text)
+  -- CR-065 (S11 รอคุณรับ): only tickets whose pending move targets this Admin
+  AND (sqlc.narg('transfer_to')::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = sqlc.narg('transfer_to')::uuid));
 
 -- name: CountTicketsByStatus :one
 SELECT
@@ -197,7 +205,10 @@ SELECT
     count(*) FILTER (WHERE t.status = 'closed') AS closed_count,
     count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NULL) AS awaiting_assessment_count,
     count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NOT NULL) AS in_repair_count,
-    count(*) FILTER (WHERE t.status = 'resolved' AND t.reporter_id = @viewer_id) AS awaiting_my_confirmation_count
+    count(*) FILTER (WHERE t.status = 'resolved' AND t.reporter_id = @viewer_id) AS awaiting_my_confirmation_count,
+    -- CR-065: S11 รอคุณรับ
+    count(*) FILTER (WHERE t.status <> 'closed' AND EXISTS (
+        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = @viewer_id)) AS transfer_to_me_count
 FROM repair.tickets t
 LEFT JOIN platform.rooms rm ON rm.id = t.room_id
 WHERE (@scope_all::boolean OR (
@@ -214,7 +225,10 @@ WHERE (@scope_all::boolean OR (
   -- CR-048: one or more buildings (empty = every building)
   AND (cardinality(@building_ids::uuid[]) = 0 OR t.building_id = ANY(@building_ids::uuid[]))
   AND (sqlc.narg('floor_id')::uuid IS NULL OR t.floor_id = sqlc.narg('floor_id')::uuid)
-  AND (sqlc.narg('priority')::text IS NULL OR t.priority = sqlc.narg('priority')::text);
+  AND (sqlc.narg('priority')::text IS NULL OR t.priority = sqlc.narg('priority')::text)
+  -- CR-065 (S11 รอคุณรับ): only tickets whose pending move targets this Admin
+  AND (sqlc.narg('transfer_to')::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = sqlc.narg('transfer_to')::uuid));
 
 -- name: ListSymptomsForTickets :many
 SELECT ts.ticket_id, s.id, s.name FROM repair.ticket_symptoms ts

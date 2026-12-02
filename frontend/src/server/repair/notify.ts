@@ -6,8 +6,9 @@ import { step as stepOf } from "./repository";
 import { renderTicketEmail, type EmailEvent, type EmailRole, type TicketEmailView, type TicketStep } from "./email-template";
 
 // CR-063: one e-mail per person for every action that adds to a ticket's timeline (incl. the report itself).
-// Recipients: reporter, followers, the responsible technician(s) and every Admin (until item 4: Admins by category /
-// the Admin a job was moved to — only `ListTicketEmailRecipients` changes then). The person who acted gets nothing,
+// Recipients: reporter, followers, the responsible technician(s) and the Admins (CR-065: the owner Admin → the
+// category's Admins → every Admin, in `ListTicketEmailRecipients`). Transfer actions (CR-065, BR-F32-6) mail only the
+// Admin on the other side: request / cancel → the receiver, accept / decline → the sender. The person who acted gets nothing,
 // except the reporter, who gets a receipt of their own report. Staff (technician / Admin) see the same staff-only facts
 // as on S07 (priority, contractor and technician names); reporters and followers do not. No cost, no photos.
 // The look and the copy live in `email-template.ts` (pure, previewable with `npm run email:preview`).
@@ -60,13 +61,18 @@ function describe(e: Row, history: Row[], t: Row, staff: boolean): Line {
     case "team_handled": return { ...base, title: "ทีมดำเนินการเอง", detail: e.note ?? "" };
     case "handed_over": return { ...base, title: "ส่งต่อให้ช่าง", detail: e.note ?? "" };
     case "admin_closed": return { ...base, title: "Admin ปิดงาน", detail: e.note ?? "" };
+    // CR-065 (F32)
+    case "transfer_requested": return { ...base, title: "โยกงาน", detail: join(`จาก ${d.from?.name ?? actor} ให้ ${d.to?.name ?? ""}`, e.note && `เหตุผล: ${e.note}`) };
+    case "transfer_accepted": return { ...base, title: "รับงาน", detail: `${d.to?.name ?? actor} เป็น Admin ผู้ดูแลงาน` };
+    case "transfer_declined": return { ...base, title: "ไม่รับงาน", detail: e.note ? `เหตุผล: ${e.note}` : "" };
+    case "transfer_cancelled": return { ...base, title: "ยกเลิกการโยกงาน", detail: d.to?.name ? `ที่โยกให้ ${d.to.name}` : "" };
     default: return { ...base, title: "อัปเดตงาน", detail: e.note ?? "" };
   }
 }
 
 /** What the template gets: only the facts this person may see (staff-only values null otherwise). */
 function view(r: Recipient, t: Row, symptoms: string[], lines: Line[], types: string[], link: string): TicketEmailView {
-  const staff = r.role === "technician" || r.role === "admin";
+  const staff = r.role === "technician" || r.role === "admin" || r.role === "transfer";
   const step = stepOf(t) as TicketStep;
   return {
     role: r.role, staff, recipientName: r.name, types, link,
@@ -82,6 +88,15 @@ function view(r: Recipient, t: Row, symptoms: string[], lines: Line[], types: st
       priority: staff ? PRIORITY[t.priority] ?? t.priority : null,
     },
   };
+}
+
+async function transferRecipients(db: DB, events: Row[]): Promise<Row[]> {
+  const ids = events.map((e) => {
+    const d = e.data ?? {};
+    return e.type === "transfer_accepted" || e.type === "transfer_declined" ? d.from?.id : d.auto ? null : d.to?.id;
+  }).filter(Boolean) as string[];
+  if (!ids.length) return [];
+  return (await rows("repair.PeopleEmails", { ids }, db)).filter((p) => p.email && String(p.email).trim()).map((p): Row => ({ ...p, role: "transfer" }));
 }
 
 /**
@@ -103,15 +118,17 @@ export async function notifyTicket(db: DB, ticketId: string, actorId: string | n
 
 async function build(db: DB, ticketId: string, actorId: string | null, eventIds: string[]) {
   const t = await one("repair.GetTicket", { id: ticketId, viewer_id: actorId ?? "00000000-0000-0000-0000-000000000000" }, db);
-  const [symptomRows, history, people] = await Promise.all([
+  const [symptomRows, history] = await Promise.all([
     rows("repair.ListSymptomsForTickets", { ticket_ids: [ticketId] }, db),
     rows("repair.ListTicketEvents", { ticket_id: ticketId }, db),
-    rows("repair.ListTicketEmailRecipients", { ticket_id: ticketId }, db),
   ]);
   const chronological = [...history].reverse();
   const mine = chronological.filter((e) => eventIds.includes(e.id));
   if (!mine.length) return;
   const types = mine.map((e) => e.type as string);
+  // CR-065: a transfer action goes to the one Admin on the other side only.
+  const transfer = types.every((x) => x.startsWith("transfer_"));
+  const people = transfer ? await transferRecipients(db, mine) : await rows("repair.ListTicketEmailRecipients", { ticket_id: ticketId }, db);
   const symptoms = [...symptomRows.map((s) => s.name as string), ...(t.symptom_other ? [t.symptom_other as string] : [])];
 
   // First role per person wins (reporter → subscriber → technician → admin); one mail per address.
@@ -129,7 +146,7 @@ async function build(db: DB, ticketId: string, actorId: string | null, eventIds:
   // Owner 2026-12-01: always the production app (APP_PUBLIC_URL, default https://rmc.cipcloud.net/bambam), never localhost.
   const link = `${config().publicUrl}/repair/tickets/${ticketId}`;
   const messages: OutgoingEmail[] = recipients.map((r) => {
-    const staff = r.role === "technician" || r.role === "admin";
+    const staff = r.role === "technician" || r.role === "admin" || r.role === "transfer";
     const lines = mine.map((e) => describe(e, chronological, t, staff));
     const m = renderTicketEmail(view(r, t, symptoms, lines, types, link));
     return { toUserId: r.id, toEmail: r.email, recipientRole: r.role, subject: m.subject, html: m.html, text: m.text };

@@ -22,10 +22,11 @@ const QUEUE: Item = { label: "งานทั้งหมด", href: "/repair/ad
 /**
  * D-050: งานซ่อม = `work`; ช่างภายนอก = `contractor.manage` or the manager queue.
  * CR-034: ติดตามงานซ่อม = `report`. CR-053: ภาพรวมอาคาร removed (the building overview lives on the admin home, S29).
+ * Owner 2026-12-02: no งานซ่อม for a repair manager (Admin / Superadmin) even when the role can also work tickets.
  */
 function itemsFor(me: Me): Item[] {
   const items = can(me, PERM.ticketReport) ? [TRACK] : [];
-  if (can(me, PERM.ticketWork)) items.push(WORK);
+  if (can(me, PERM.ticketWork) && !seesRepairQueue(me)) items.push(WORK);
   if (seesRepairQueue(me)) items.push(QUEUE);
   if (can(me, PERM.contractorManage) || seesRepairQueue(me)) items.push(CONTRACTORS);
   return items.length > 1 ? items : [];

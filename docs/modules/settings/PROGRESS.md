@@ -1,6 +1,6 @@
 # Settings — Progress
 
-**Phase:** P5 Build · **Product stage:** R1 accepted, R2 pending · **Updated:** 2026-11-20
+**Phase:** P5 Build · **Product stage:** R1 accepted, R2 pending · **Updated:** 2026-12-01
 
 ## Now
 
@@ -20,6 +20,7 @@
 
 ## Next
 
+- repair CR-065 (approved 2026-12-01): S22 `Admin ผู้ดูแล` per category (#58 / #59) + e-mail to added / removed Admins (BR-F27-3 / BR-F27-4), audit `category_admins_change` (BR-F30-4), S24 row `repair.ticket.transfer`. Built 2026-12-01 in repair stage CR-065 (e2e `e2e/repair/F32-cr065-transfer.spec.ts` AC5); waiting for owner acceptance.
 - Owner to verify a complete SSO login with a real account; provider registration and browser handoff are verified, credential entry/token exchange were not exercised.
 - Owner will upload replacement photos later; the 41 existing database photo records were retained without their missing files.
 - Product R2 remains pending.

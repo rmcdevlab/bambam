@@ -10,6 +10,7 @@ import type { User } from "../platform/service";
 import * as repo from "./repository";
 import { notifyTicket } from "./notify";
 import { kickEmails } from "../platform/mailer";
+import { cancelOnClose } from "./transfers";
 export const can=(u:User,p:string)=>u.permissions.includes(p);
 const report=(u:User)=>permit(u.permissions,"repair.ticket.report");
 export const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -32,11 +33,14 @@ function filter(url:URL,u:User,mine=false,withStatus=true) {
  const statuses=withStatus?(p.get("status")??"").split(",").filter(Boolean):[],steps=withStatus?(p.get("step")??"").split(",").filter(Boolean):[];
  for(const s of statuses)if(!["in_progress","resolved","closed"].includes(s))invalid({status:"INVALID"});
  for(const s of steps)if(!["awaiting_assessment","in_repair","reworking","awaiting_rating","closed"].includes(s))invalid({step:"INVALID"});
- let sort=p.get("sort")??(statuses.length===1&&statuses[0]==="closed"?"closedAt:desc":"updatedAt:desc");if(!["createdAt:asc","createdAt:desc","closedAt:desc","updatedAt:desc"].includes(sort))invalid({sort:"INVALID"});
+ // CR-065: `transfer=to_me` = the S11 รอคุณรับ tab (open tickets moved to the caller, oldest move first).
+ if(p.has("transfer")&&p.get("transfer")!=="to_me")invalid({transfer:"INVALID"});
+ const toMe=p.get("transfer")==="to_me";if(toMe)permit(u.permissions,"repair.ticket.transfer");
+ let sort=p.get("sort")??(toMe?"transferAt:asc":statuses.length===1&&statuses[0]==="closed"?"closedAt:desc":"updatedAt:desc");if(!["createdAt:asc","createdAt:desc","closedAt:desc","updatedAt:desc","transferAt:asc"].includes(sort))invalid({sort:"INVALID"});
  if(mine&&sort==="updatedAt:desc")sort="updatedAt:desc";
  return {...page(url),viewer_id:u.id,scope_all:scope,relation:p.get("relation")??"all",statuses,steps,closed_reason:p.get("closedReason"),q:p.get("q")?escapeLike(p.get("q")!):null,
  category_id:p.get("categoryId")?uuid(p.get("categoryId"),"categoryId"):null,building_ids:(p.get("buildingId")??"").split(",").filter(Boolean).map(id=>uuid(id,"buildingId")),floor_id:p.get("floorId")?uuid(p.get("floorId"),"floorId"):null,
- priority:p.get("priority"),created_from:p.get("createdFrom"),created_to:p.get("createdTo"),awaiting_first:!scope,sort};
+ priority:p.get("priority"),created_from:p.get("createdFrom"),created_to:p.get("createdTo"),awaiting_first:!scope,sort,transfer_to:toMe?u.id:null};
 }
 export async function tickets(url:URL,u:User,mine=false) {
  const f=filter(url,u,mine),rs=await rows(mine?"repair.ListMyTickets":"repair.ListTickets",f),count=await one("repair.CountTickets",f);
@@ -61,7 +65,7 @@ export async function event(db:DB,id:string,u:User,type:string,note:string|null=
  added.set(db,[...(added.get(db)??[]),eventId]);
 }
 /** Queues this transaction's e-mails (CR-063); call last inside the transaction. */
-async function mail(db:DB,id:string,u:User) {const ids=added.get(db)??[];added.delete(db);await notifyTicket(db,id,u.id,ids);}
+export async function mail(db:DB,id:string,u:User) {const ids=added.get(db)??[];added.delete(db);await notifyTicket(db,id,u.id,ids);}
 
 // CR-064: who does the work - ช่างของบริษัท (+ ช่างผู้รับผิดชอบ), ช่างภายนอก (+ the shop) or จัดหาผ่าน CPO (nobody named yet).
 const WORK_BY=["in_house","contractor","cpo"];
@@ -174,7 +178,7 @@ export async function action(id:string,action:string,u:User,b:Row) {
    if(t.reporter_id!==u.id)fail("NOT_REPORTER","forbidden");state("resolved");
    if(action==="confirm"){
     if(b.rating==null)invalid({rating:"REQUIRED"});if(!Number.isInteger(b.rating)||b.rating<1||b.rating>5)invalid({rating:"INVALID"});const comment=text(b.comment,"comment",500);
-    await query("repair.ConfirmTicket",{id,rating:b.rating,rating_comment:nullable(comment),now},db);await event(db,id,u,"confirmed",nullable(comment),{rating:b.rating});
+    await query("repair.ConfirmTicket",{id,rating:b.rating,rating_comment:nullable(comment),now},db);await event(db,id,u,"confirmed",nullable(comment),{rating:b.rating},[],null,now);await cancelOnClose(db,[id],now);
    }else{const reason=text(b.reason,"reason",500,true);await query("repair.SendBackTicket",{id,now},db);await event(db,id,u,"sent_back",reason,{},ids(b.photoIds,"photoIds",0,5),"send_back");}
   }else if(action==="progress"){
    // CR-059: a progress update (message 1–500 + 0–5 photos) while the job is in repair or reworking — after เริ่มดำเนินการ, before the result.
@@ -182,7 +186,7 @@ export async function action(id:string,action:string,u:User,b:Row) {
    const note=text(b.note,"note",500,true),photos=ids(b.photoIds,"photoIds",0,5);
    await query("repair.TouchTicket",{id,now},db);await event(db,id,u,"progress_updated",note,{},photos,"progress");
   }else if(action==="close"){
-   permit(u.permissions,"repair.ticket.close_any");const reason=text(b.reason,"reason",500,true);await query("repair.AdminCloseTicket",{id,now},db);await event(db,id,u,"admin_closed",reason);
+   permit(u.permissions,"repair.ticket.close_any");const reason=text(b.reason,"reason",500,true);await query("repair.AdminCloseTicket",{id,now},db);await event(db,id,u,"admin_closed",reason,{},[],null,now);await cancelOnClose(db,[id],now);
   }else if(action==="follow"){
    report(u);if(t.reporter_id===u.id)fail("ALREADY_FOLLOWING","conflict");const inserted=await query("repair.InsertSubscriber",{ticket_id:id,user_id:u.id,now},db);if(!inserted.rowCount)fail("ALREADY_FOLLOWING","conflict");await event(db,id,u,"subscribed",nullable(text(b.note,"note",500)),{},ids(b.photoIds,"photoIds",0,5),"follow");
   }else fail("NOT_FOUND","not_found");

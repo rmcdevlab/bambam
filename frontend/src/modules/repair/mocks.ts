@@ -5,6 +5,7 @@ import { roomAt } from "./plan-geometry";
 import { ticketPriority } from "./priority";
 import type { Role } from "@/lib/platform/types";
 import type {
+  TransferTarget,
   AssetLookup,
   AreaType,
   Asset,
@@ -866,6 +867,12 @@ export const mockTechnicians: StaffRef[] = [
   { ...pick(mockPeople.suriya), roleName: "ช่างเทคนิค" },
   { ...pick(mockPeople.anucha), roleName: "ช่างเทคนิค" },
 ].sort((a, b) => a.name.localeCompare(b.name, "th"));
+
+/** #39 (CR-065): Admins a ticket can be moved to. */
+export const mockTransferTargets: TransferTarget[] = [
+  { id: "b736a006-0000-4000-8000-000000000122", name: "ชไมพร รัตนพันธ์", department: "ศูนย์จัดการงานอาคาร", categories: [{ id: "6f1c2a90-4d1e-4b7a-9c55-0e2b7f3a1d01", name: "ระบบปรับอากาศ" }] },
+  { id: "b736a006-0000-4000-8000-000000000130", name: "ประวิทย์ ใจดี", department: "ศูนย์จัดการงานอาคาร", categories: [] },
+];
 
 function pick(p: PersonRef) {
   return { id: p.id, name: p.name };

@@ -74,7 +74,7 @@ test.describe("technician", () => {
 test.describe("reporter", () => {
   test.use({ storageState: auth("employee") });
 
-  test("AC2: reads the latest update in the band, every update in the timeline; no update buttons", async ({ page, baseURL }, info) => {
+  test("AC2: reads every update in the timeline (CR-065: no latest-update card in the band); no update buttons", async ({ page, baseURL }, info) => {
     test.slow();
     const employee = await as("employee", baseURL);
     const technician = await as("technician", baseURL);
@@ -86,7 +86,9 @@ test.describe("reporter", () => {
     expect((await admin.post(`${API}/tickets/${ticket.id}/progress`, { data: { note: "อนุมัติสั่งอะไหล่แล้ว", photoIds: [] } })).status()).toBe(200);
 
     await page.goto(`/repair/tickets/${ticket.id}`);
-    await expect(page.getByRole("link", { name: /อัปเดตล่าสุด/ })).toContainText("อนุมัติสั่งอะไหล่แล้ว");
+    await expect(progress(page).getByText("อนุมัติสั่งอะไหล่แล้ว")).toBeVisible();
+    // CR-065 (owner 2026-12-01): the band no longer repeats the latest update
+    await expect(page.getByRole("link", { name: /อัปเดตล่าสุด/ })).toHaveCount(0);
     await expect(progress(page).getByText("ถอดแผงตรวจแล้ว")).toBeVisible();
     await expect(progress(page).getByText("อนุมัติสั่งอะไหล่แล้ว")).toBeVisible();
     await expect(progress(page).getByRole("button", { name: /ขยายรูปกิจกรรม/ })).toHaveCount(1);

@@ -6,8 +6,9 @@ import * as svc from "./service";
 import * as dash from "./dashboard";
 import * as photos from "./photos";
 import * as contractors from "./contractors";
+import * as transfers from "./transfers";
 export async function repair(request:NextRequest,u:User,path:string[],body:Row) {
- const [resource,id,op]=path,url=request.nextUrl,method=request.method;
+ const [resource,id,op,last]=path,url=request.nextUrl,method=request.method;
  if(resource==="photos"){
   if(method==="POST"&&!id)return NextResponse.json({data:await photos.upload(request,u)},{status:201});
   if(method==="GET"&&id)return photos.open(uuid(id),url.searchParams.get("size")==="thumb",u);
@@ -16,6 +17,7 @@ export async function repair(request:NextRequest,u:User,path:string[],body:Row) 
   if(resource==="categories"&&!id)return svc.categories();if(resource==="buildings"&&!id)return svc.buildings();
   if(resource==="me"&&id==="recent-places")return svc.recentPlaces(u);
   if(resource==="technicians")return svc.technicians(u);
+  if(resource==="admins"&&!id)return transfers.admins(u,url);
   if(resource==="tickets"){
    if(!id)return svc.tickets(url,u);if(id==="mine")return svc.tickets(url,u,true);if(id==="counts")return svc.counts(url,u);
    if(id==="duplicates")return svc.duplicateSummaries(u,Object.fromEntries(url.searchParams));
@@ -30,7 +32,7 @@ export async function repair(request:NextRequest,u:User,path:string[],body:Row) 
   if(resource==="assets"&&id)return dash.lookup(id,u);
  }
  if(method==="POST"){
-  if(resource==="tickets"){if(!id)return NextResponse.json({data:await svc.create(u,body)},{status:201});if(op)return svc.action(uuid(id),op,u,body);}
+  if(resource==="tickets"){if(!id)return NextResponse.json({data:await svc.create(u,body)},{status:201});if(op==="transfer")return transfers.act(uuid(id),last??"request",u,body);if(op)return svc.action(uuid(id),op,u,body);}
   if(resource==="contractor-types"&&!id)return contractors.createType(u,body);
   if(resource==="contractors"&&!id)return NextResponse.json({data:await contractors.saveContractor(u,null,body)},{status:201});
   if(resource==="assets"&&!id)return NextResponse.json({data:await dash.saveAsset(u,null,body)},{status:201});

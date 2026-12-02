@@ -1,6 +1,6 @@
 # ตั้งค่าระบบ (Superadmin) — User flows
 
-Status: APPROVED (2026-10-16) — user: "ทำเลย" with Claude's proposals for the open questions; matrix layout follows `attachments/matrix-permission-reference.png` · repair CR-014 applied 2026-10-19 (BR-F26-2, BR-F27-1) · CR-001–CR-004 applied 2026-10-26 (Admin manages master data, plan-owned locations, asset types, administration sidebar) · CR-005 applied 2026-10-27 (building types, BR-F26-6, BR-F27-1)
+Status: APPROVED (2026-10-16) — user: "ทำเลย" with Claude's proposals for the open questions; matrix layout follows `attachments/matrix-permission-reference.png` · repair CR-014 applied 2026-10-19 (BR-F26-2, BR-F27-1) · CR-001–CR-004 applied 2026-10-26 (Admin manages master data, plan-owned locations, asset types, administration sidebar) · CR-005 applied 2026-10-27 (building types, BR-F26-6, BR-F27-1) · repair CR-065 applied 2026-12-01 (F27 Admin ผู้ดูแลหมวด + e-mail, F30 audit)
 
 <!-- Written by Claude in discovery (2026-10-15) from 00-brief.md + 3 interview rounds.
      Flow and screen IDs are unique across the project: F15 keeps the source ID (repair/attachments/BAMBAM-User-Flow02.html
@@ -229,6 +229,8 @@ flowchart TD
   - (repair CR-014) เพิ่มหมวดต้องกำหนด **ความเร่งด่วนตั้งต้นของหมวด** และ **ความเร่งด่วนของทุกอาการ** (บังคับ); แก้ความเร่งด่วนได้ทุกหมวด รวมหมวดที่มากับระบบ · หมวดระบุ **ประเภทพื้นที่ที่มักเกิด** (ไม่บังคับ, หลายค่า) ให้ฟอร์มเรียงห้องที่ตรงก่อน · หมวด "อื่น ๆ" (`isOther`) มีได้หมวดเดียว ลบ/ปิดใช้งาน/เปลี่ยนเป็นหมวดปกติไม่ได้ แก้ชื่อ อาการ และความเร่งด่วนได้ · ข้อมูลเริ่มต้นมาจาก repair `attachments/REPAIR-CATEGORY-SYMPTOM-MASTER.md`
   - (CR-005, repair CR-025) หมวดต้องระบุ **ใช้กับประเภทอาคาร ≥ 1** (บังคับ ทั้งตอนเพิ่มและแก้) — แทน "ประเภทพื้นที่ของหมวด" จาก CR-014 · หมวด "อื่น ๆ" ใช้ได้ทุกประเภทอาคาร แก้ไม่ได้ · ฟอร์มแจ้งซ่อมแสดงเฉพาะหมวดของประเภทอาคารที่เลือก
 - BR-F27-2: หมวดที่ไม่มีอาการที่เปิดใช้งานเลย จะไม่แสดงในฟอร์มแจ้งซ่อม
+- BR-F27-3 (repair CR-065): แต่ละหมวดมี **Admin ผู้ดูแล** 0…n คน (ผู้ใช้ที่ใช้งานอยู่และมี role `admin`) ตั้งที่ S22 · ใช้กำหนดว่าอีเมลงานแจ้งซ่อมส่วน Admin ส่งถึงใคร (repair BR-F06-5 / F32): หมวดที่ไม่มี Admin ผู้ดูแล = Admin ทุกคน · ไม่ให้สิทธิ์เพิ่ม Admin ทุกคนยังจัดการได้ทุกงาน
+- BR-F27-4 (repair CR-065, owner 2026-12-01): บันทึก Admin ผู้ดูแลแล้ว ส่งอีเมลถึง Admin ที่ **ถูกเพิ่ม** (`คุณได้รับมอบหมายให้ดูแลหมวดนี้`) และ **ถูกนำออก** (`คุณไม่ได้ดูแลหมวดนี้แล้ว`) คนละ 1 ฉบับต่อการบันทึก · ไม่ส่งถึงคนที่บันทึกเอง คนที่ไม่ได้เปลี่ยน หรือคนที่ไม่มีอีเมล · เนื้อหาและหน้าตาใน `../repair/changes/CR-065.md` §1b
 
 **Added by Claude**
 - ย้ายอาการไปหมวดอื่นไม่ได้ (เพิ่มใหม่ในหมวดที่ถูกแล้วปิดตัวเดิม) เพื่อไม่ให้งานเก่าเปลี่ยนหมวด
@@ -408,6 +410,7 @@ flowchart TD
 - BR-F30-1: บันทึกทุกการเปลี่ยนแปลงใน F26–F29 และ F15: เวลา, ผู้ทำ, การกระทำ (เพิ่ม / แก้ / ปิดใช้งาน / เปิดใช้งาน / ลบ / เปลี่ยน role / เปลี่ยนสิทธิ์), รายการ, ค่าเดิม → ค่าใหม่
 - BR-F30-2: อ่านอย่างเดียว แก้หรือลบไม่ได้
 - BR-F30-3: เก็บเฉพาะค่าที่เปลี่ยน ไม่เก็บข้อมูลส่วนบุคคลทั้งก้อน (PDPA, `docs/PROJECT.md` NFR)
+- BR-F30-4 (repair CR-065): การเปลี่ยน Admin ผู้ดูแลหมวด บันทึกเป็นการกระทำ `category_admins_change` · รายการ = ชื่อหมวด · ค่าเดิม → ค่าใหม่ = รายชื่อ Admin (เพิ่ม / นำออก)
 
 **Added by Claude**
 - ช่างที่สร้างประเภทผู้รับเหมาใหม่ตอนประเมิน (D-041) ก็ถูกบันทึกในประวัตินี้ด้วย
