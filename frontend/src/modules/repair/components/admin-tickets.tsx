@@ -201,12 +201,14 @@ function Board({ tabs, tab, q, values, sort, page, allow, filtered, change, rese
   </>;
   const goTo = (p: number) => { change({ page: p > 1 ? String(p) : null }); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
+  const toMe = tab === "transfer";
   const columns: Column<Row>[] = [
-    { ...ticketColumns.title<Row>(), className: "w-[26%]" }, { ...ticketColumns.place<Row>(), className: "w-[15%]" }, ticketColumns.status<Row>((t) => withTransfer(tab, t.src)),
-    open ? ticketColumns.elapsed<Row>()
+    // owner 2026-12-02: on รอคุณรับ (no priority column) ไม่รับ · รับงาน · ดูงาน sit on one line — the action column takes the room
+    { ...ticketColumns.title<Row>(), className: toMe ? "w-[23%]" : "w-[26%]" }, { ...ticketColumns.place<Row>(), className: toMe ? "w-[13%]" : "w-[15%]" }, ticketColumns.status<Row>((t) => withTransfer(tab, t.src)),
+    open ? { ...ticketColumns.elapsed<Row>(), ...(toMe ? { className: "w-[14%]" } : {}) }
       : { key: "closedAt", header: "ปิดเมื่อ", className: "w-[14%]", cell: (t) => <span className="text-sm">{t.src.closedAt ? listDate(t.src.closedAt) : "–"}</span> },
     ...(tab === "assess" || tab === "repair" ? [ticketColumns.priority<Row>()] : []),
-    ticketColumns.action<Row>((t) => <div className="flex flex-wrap items-center justify-end gap-1">{actions(t.src, true)}<OpenTicketLink ticket={t} dense /></div>, "จัดการงาน", "w-[20%] text-right"),
+    ticketColumns.action<Row>((t) => <div className={cn("flex items-center justify-end gap-1", toMe ? "flex-nowrap" : "flex-wrap")}>{actions(t.src, true)}<OpenTicketLink ticket={t} dense /></div>, "จัดการงาน", toMe ? "w-[31%] text-right" : "w-[20%] text-right"),
   ];
 
   return <>

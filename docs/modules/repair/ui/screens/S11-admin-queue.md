@@ -3,6 +3,7 @@
 > **CR-065 (approved 2026-12-01) — โยกงาน (F32):**
 > - New **first** tab `รอคุณรับ {n}` (route `tab=transfer`): open tickets whose pending transfer targets the caller (#6 `transfer=to_me`, count #7 `transferToMe`); the count chip uses the primary colour when n > 0. The default tab stays `รับเรื่อง` (`assess`). Order: oldest transfer first. Filters / search / sort work as on open tabs.
 > - Row facts under the status: `โยกจาก {A} · {d MMM HH:mm}` + `เหตุผล: {reason}` (1 line, ellipsis). `จัดการงาน`: `รับงาน` (confirm, same copy as S07) · `ไม่รับ` (reason dialog, same as S07) + `ดูงาน ›`. After either: toast as on S07, list + counts refetch.
+> - Owner 2026-12-02: on this tab `ไม่รับ` · `รับงาน` · `ดูงาน ›` sit on one line — no priority column here, so the action column is wider (31%) and does not wrap.
 > - Empty: `ไม่มีงานที่โยกมาให้คุณ` / `เมื่อ Admin คนอื่นโยกงานมาให้ งานจะขึ้นที่นี่`.
 > - Owner 2026-12-02: in the desktop table `โยกงาน` and `ปิดงาน` are icon buttons (`ArrowLeftRight` / `CircleX` destructive) with a tooltip and the aria-label `{action} {ticketNo}`, so the action column stays inside its width (buttons wrap within the cell below 1280 px); phone cards keep the labelled buttons.
 > - Open tabs: `จัดการงาน` adds `โยกงาน` (same dialog as S07) when `transfer` is allowed; a row with a pending transfer shows no `โยกงาน` and one more line under the status: `⇄ รอ {B} รับงาน` (primary; owner 2026-12-02: the chip in the action column overlapped the priority column). (CR-065)
