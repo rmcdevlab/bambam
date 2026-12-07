@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Anuphan } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 // Font from docs/shared/design-system.md (Typography): Anuphan only (CR-008).
@@ -25,11 +24,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // suppressHydrationWarning: THEME_INIT_SCRIPT may add data-theme before React hydrates.
-    <html lang="th" className={`${anuphan.variable} h-full antialiased`} suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-      </head>
+    <html lang="th" className={`${anuphan.variable} h-full antialiased`}>
       <body className="min-h-full">
         <TooltipProvider>{children}</TooltipProvider>
         <Toaster theme="light" position="top-center" />

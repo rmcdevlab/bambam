@@ -114,7 +114,7 @@ export function AdminTicketsScreen() {
   const reset = () => { setDraft({ query: q, value: "" }); change({ q: null, category: null, building: null, priority: null, age: null, reason: null }); };
 
   return <>
-    <PageHeader title="งานทั้งหมด" variant="service" service="repair" subtitle="ทุกงานแจ้งซ่อม ค้นหา กรอง และเรียงลำดับได้" />
+    <PageHeader title="งานทั้งหมด" variant="service" service="repair" hideTitle />
     <div className="px-4 py-4 lg:px-0 lg:py-0">
       <Board tabs={tabs} tab={tab} q={q} values={values} sort={sort} page={page} allow={allow} filtered={filtered} change={change} reset={reset}
         toolbar={<ListToolbar search={{ label: "ค้นหาเลขงาน หรือสถานที่", value: text, onChange: (v) => setDraft({ query: q, value: v }) }}

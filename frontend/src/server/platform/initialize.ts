@@ -12,6 +12,6 @@ export async function initialize() {
         JOIN platform.roles r ON r.id=ur.role_id WHERE r.key='super_admin' LIMIT 1`);
       if (!rows.length) console.warn(JSON.stringify({ event: "no_superadmin_configured" }));
     }
-    if (c.roleSwitcher) for (const role of ["employee", "housekeeper_lead", "security_lead", "technician", "admin", "super_admin"]) await demoUser(role, db);
+    if (c.roleSwitcher) for (const role of ["employee", "housekeeper_lead", "security_lead", "admin", "super_admin"] /* CR-066: no technician */) await demoUser(role, db);
   });
 }

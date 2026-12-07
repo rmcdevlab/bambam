@@ -6,7 +6,7 @@ export const permissionKeys = [
   "repair.ticket.team_handle", "repair.ticket.handover_any", "repair.contractor.manage",
   "repair.overview.view", "repair.building3d.view", "car_booking.use", "room_booking.use",
   "settings.locations.manage", "settings.assets.manage", "settings.categories.manage",
-  "settings.contractor_types.manage", "settings.users.view", "settings.users.manage",
+  "settings.contractor_types.manage", "settings.repair_options.manage", "settings.users.view", "settings.users.manage",
   "settings.roles.manage", "settings.audit.view",
 ] as const;
 export function effectivePermissions(role: string, stored: string[]): string[] {

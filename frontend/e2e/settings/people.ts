@@ -13,7 +13,7 @@ export const PEOPLE: Person[] = [
   { code: "EMP0105", first: "ณัฐพล", last: "อินทรวงศ์", firstEn: "Nattapon", lastEn: "Intarawong", department: "ฝ่ายเทคโนโลยีสารสนเทศ", role: null },
   { code: "EMP0118", first: "ปวีณา", last: "ศรีสุข", firstEn: "Paweena", lastEn: "Srisuk", department: "ศูนย์จัดการงานอาคาร", role: "admin" },
   { code: "EMP0122", first: "ชไมพร", last: "รัตนพันธ์", firstEn: "Chamaiporn", lastEn: "Rattanapan", department: "ศูนย์จัดการงานอาคาร", role: "admin" },
-  { code: "EMP0231", first: "ธนากร", last: "พึ่งบุญ", firstEn: "Thanakorn", lastEn: "Phuengboon", department: "ฝ่ายอาคารสถานที่", role: "technician" },
+  { code: "EMP0231", first: "ธนากร", last: "พึ่งบุญ", firstEn: "Thanakorn", lastEn: "Phuengboon", department: "ฝ่ายอาคารสถานที่", role: null }, // CR-066: was technician; kept a plain user so S25 still counts 2 Admins
   { code: "EMP0310", first: "มาลี", last: "ทองดี", firstEn: "Malee", lastEn: "Thongdee", department: "ฝ่ายอาคารสถานที่", role: "housekeeper_lead" },
   { code: "EMP0311", first: "สมศักดิ์", last: "แก้วกล้า", firstEn: "Somsak", lastEn: "Kaewkla", department: "ฝ่ายอาคารสถานที่", role: "security_lead" },
   { code: "EMP0412", first: "วรรณา", last: "สุขประเสริฐ", firstEn: "Wanna", lastEn: "Sukprasert", department: "ฝ่ายบัญชี", role: null },

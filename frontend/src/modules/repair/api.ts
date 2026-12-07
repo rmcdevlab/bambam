@@ -255,6 +255,12 @@ export function updateProgress(id: string, req: ProgressRequest): Promise<Ticket
 
 // ---- #39–#43 โยกงาน (CR-065, F32) — API only, like the other ticket actions ----
 
+/** CR-066: window event after a transfer action, so the navbar bell refreshes its count at once. */
+export const TRANSFERS_CHANGED = "bambam:transfers-changed";
+function transfersChanged<T>(p: Promise<T>): Promise<T> {
+  return p.then((v) => { if (typeof window !== "undefined") window.dispatchEvent(new Event(TRANSFERS_CHANGED)); return v; });
+}
+
 /** #39: Admins this ticket can be moved to (not me, not its owner Admin), with the categories they look after. */
 export async function getTransferTargets(ticketId: string): Promise<TransferTarget[]> {
   if (env.useMocks) return mock(() => mockTransferTargets, { read: true, needsData: false });
@@ -263,22 +269,22 @@ export async function getTransferTargets(ticketId: string): Promise<TransferTarg
 
 /** #40: move the job to another Admin; it waits until they accept. */
 export function transferTicket(id: string, req: TransferRequest): Promise<TicketDetail> {
-  return http.post<TicketDetail>(`${ticketPath(id)}/transfer`, req);
+  return transfersChanged(http.post<TicketDetail>(`${ticketPath(id)}/transfer`, req));
 }
 
 /** #41: the receiver accepts → becomes the owner Admin. */
 export function acceptTransfer(id: string): Promise<TicketDetail> {
-  return http.post<TicketDetail>(`${ticketPath(id)}/transfer/accept`, {});
+  return transfersChanged(http.post<TicketDetail>(`${ticketPath(id)}/transfer/accept`, {}));
 }
 
 /** #42: the receiver declines with a reason. */
 export function declineTransfer(id: string, req: TransferDeclineRequest): Promise<TicketDetail> {
-  return http.post<TicketDetail>(`${ticketPath(id)}/transfer/decline`, req);
+  return transfersChanged(http.post<TicketDetail>(`${ticketPath(id)}/transfer/decline`, req));
 }
 
 /** #43: the sender cancels while it waits. */
 export function cancelTransfer(id: string): Promise<TicketDetail> {
-  return http.post<TicketDetail>(`${ticketPath(id)}/transfer/cancel`, {});
+  return transfersChanged(http.post<TicketDetail>(`${ticketPath(id)}/transfer/cancel`, {}));
 }
 
 // ---- #21 admin close (Stage 3, F08-B) ----

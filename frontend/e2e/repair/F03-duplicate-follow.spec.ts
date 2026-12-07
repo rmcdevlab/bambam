@@ -95,7 +95,7 @@ test.describe("employee", () => {
     await expect(page.locator('[data-step="send"]')).toBeHidden();
     // CR-057: the leave warning is the browser dialog; agree to discard.
     page.once("dialog", (d) => { expect(d.message()).toBe(LEAVE_PAGE_MESSAGE); void d.accept(); });
-    await page.getByRole("navigation", { name: /^(เส้นทางหน้า|บริการหลัก)$/ }).getByRole("link", { name: "แจ้งซ่อม", exact: true }).filter({ visible: true }).first().click(); // … leaving asks first
+    await page.getByRole("navigation", { name: "บริการหลัก" }).getByRole("link", { name: "แจ้งซ่อม", exact: true }).filter({ visible: true }).first().click(); // … leaving asks first
     await expect(page).not.toHaveURL(/\/repair\/new/);
   });
 
@@ -136,7 +136,7 @@ test("API: no spot is a duplicate of every open case in the room; 409 lists bloc
 
 test("API: own ticket awaiting ประเมินตรวจงาน → OWN_TICKET_AWAITING_RATING (BR-F03-4)", async ({ baseURL }, info) => {
   const employee = await as("employee", baseURL);
-  const technician = await as("technician", baseURL);
+  const technician = await as("admin", baseURL);
   const spot = tag(info);
   const old = await report(employee, spot);
   expect((await technician.post(`${API}/tickets/${old.id}/assess`, { data: { expectedDoneOn: bangkokToday(), workBy: "in_house", assigneeId: await myId(technician) } })).ok()).toBeTruthy();

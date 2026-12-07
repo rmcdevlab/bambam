@@ -300,7 +300,7 @@ test.describe("admin", () => {
 });
 
 
-for (const role of ["employee", "technician"]) {
+for (const role of ["employee"]) { // CR-066: no technician role
   test.describe(role, () => {
     test.use({ storageState: auth(role) });
 

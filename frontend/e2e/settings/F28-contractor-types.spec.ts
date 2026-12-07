@@ -44,7 +44,7 @@ test.describe("super_admin", () => {
       await expect(page.getByText(`ปิดใช้งาน "${name}" แล้ว`)).toBeVisible();
       await expect(row).toHaveCount(0);
 
-      const tech = await browser.newContext({ storageState: auth("technician"), baseURL });
+      const tech = await browser.newContext({ storageState: auth("admin"), baseURL });
       const picker = async () => ((await (await tech.request.get("/api/v1/repair/contractor-types")).json()).data as { name: string }[]).map((t) => t.name);
       expect(await picker()).not.toContain(name);
       // the technician types the name in the assess sheet → the same type comes back active

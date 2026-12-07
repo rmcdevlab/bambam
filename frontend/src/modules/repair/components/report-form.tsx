@@ -1,7 +1,7 @@
 "use client";
 
+import { BackButton } from "@/components/shared/back-button";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -554,15 +554,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
   // CR-019 heading (prototype v4): breadcrumb, guide mascot, title, ล้างแบบฟอร์ม (CR-035: on the primary mascot panel). Leaving stays guarded
   // (useDiscardGuard catches link clicks); the footer's ยกเลิก on step 1 replaces the old phone top bar.
   const header = <header className="px-4 pt-3 lg:px-0 lg:pt-0">
-    <nav aria-label="เส้นทางหน้า" className="hidden lg:block">
-      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-muted-foreground">
-        <li><Link href="/" className="rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">หน้าแรก</Link></li>
-        <li aria-hidden><ChevronRight className="size-3.5" /></li>
-        <li><Link href="/repair/my" className="rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">แจ้งซ่อม</Link></li>
-        <li aria-hidden><ChevronRight className="size-3.5" /></li>
-        <li aria-current="page" className="text-foreground">{team ? "บันทึกงานที่ทีมแก้แล้ว" : "แจ้งซ่อมใหม่"}</li>
-      </ol>
-    </nav>
+    <BackButton href="/repair/my" className="-ml-2.5 hidden lg:inline-grid" />
     <MascotPanel pose="guide" size={[84, 120]} priority className="mb-4 lg:mt-3 lg:mb-5"
       aside={dirty && master && <Button type="button" variant="link" className="h-9 px-0" disabled={busy || following !== null} onClick={() => setResetOpen(true)}>ล้างแบบฟอร์ม</Button>}>
       <h1 className="text-2xl leading-9 font-semibold tracking-tight lg:text-[28px] lg:leading-10">{team ? "บันทึกงานที่ทีมแก้แล้ว" : "แจ้งซ่อมใหม่"}</h1>

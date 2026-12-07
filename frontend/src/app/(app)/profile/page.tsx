@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { env } from "@/lib/env";
-import { can, canAnySettings, PERM } from "@/lib/platform/permissions";
+import { canAnySettings } from "@/lib/platform/permissions";
 import { initials } from "@/lib/platform/roles";
 import type { Me } from "@/lib/platform/types";
 
@@ -56,22 +56,7 @@ export default function ProfilePage() {
                 {me.roleName}
               </Badge>
             </div>
-            {can(me, PERM.ticketWork) && (
-              <div className="mt-4">
-                <p className="text-[13.5px] font-medium text-muted-foreground">หมวดงานที่รับผิดชอบ</p>
-                {me.technicianCategories.length > 0 ? (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {me.technicianCategories.map((c) => (
-                      <Badge key={c.id} variant="outline" className="h-7 rounded-full px-3 text-[13.5px]">
-                        {c.name}
-                      </Badge>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="mt-1 text-[13.5px]">ยังไม่ได้กำหนดหมวดงาน ติดต่อ Admin</p>
-                )}
-              </div>
-            )}
+            {/* repair CR-066: no technician role, so no "หมวดงานที่รับผิดชอบ" block (it was never filled in). */}
           </Card>
         </div>
 

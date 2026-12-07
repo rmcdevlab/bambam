@@ -50,7 +50,8 @@ test.describe("AC4: Admin", () => {
     await expect(dialog.getByRole("radio")).not.toHaveCount(0);
     await expect(dialog.getByText("พนักงานทั่วไป", { exact: true })).toBeVisible();
     await expect(dialog.getByText("Admin", { exact: true })).toBeVisible();
-    for (const r of ["ช่างเทคนิค", "หัวหน้าแม่บ้าน", "หัวหน้ารปภ."]) await expect(dialog.getByText(r, { exact: true })).toBeVisible(); // CR-008
+    for (const r of ["หัวหน้าแม่บ้าน", "หัวหน้ารปภ."]) await expect(dialog.getByText(r, { exact: true })).toBeVisible(); // CR-008
+    await expect(dialog.getByText("ช่างเทคนิค", { exact: true })).toHaveCount(0); // CR-066
     await expect(dialog.getByText("Superadmin", { exact: true })).toHaveCount(0);
     await dialog.getByRole("button", { name: "ยกเลิก" }).click();
 
@@ -63,12 +64,13 @@ test.describe("AC4: Admin", () => {
     await expect(detail.getByText(SUPER_ADMIN)).toBeVisible();
   });
 
-  test("the API refuses: own role, a Superadmin, assigning Superadmin; a technician role is allowed (CR-008)", async ({ baseURL }) => {
+  test("the API refuses: own role, a Superadmin, assigning Superadmin; a repair-only role is allowed (CR-008; CR-066: housekeeper lead, no technician role)", async ({ baseURL }) => {
     const admin = await apiAs(baseURL, "admin");
     const list = await roles(admin);
     const role = (key: string) => list.find((r) => r.key === key)!;
     expect(role("super_admin").assignable).toBe(false);
-    expect(role("technician").assignable).toBe(true); // CR-008: repair keys are not limited
+    expect(list.some((r) => r.key === "technician")).toBe(false); // CR-066
+    expect(role("housekeeper_lead").assignable).toBe(true); // CR-008: repair keys are not limited
     expect(role("employee").assignable).toBe(true);
     expect(role("admin").assignable).toBe(true);
 
@@ -79,7 +81,7 @@ test.describe("AC4: Admin", () => {
     };
     expect(await rule(await change(userId(SUPER), "employee"))).toBe("SUPER_ADMIN");
     expect(await rule(await change(userId(EMPLOYEE), "super_admin"))).toBe("SUPER_ADMIN");
-    const tech = await change(userId(EMPLOYEE), "technician");
+    const tech = await change(userId(EMPLOYEE), "housekeeper_lead");
     expect(tech.status(), await tech.text()).toBe(200);
     expect((await change(userId(EMPLOYEE), "employee")).status()).toBe(200);
 

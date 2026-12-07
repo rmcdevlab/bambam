@@ -65,44 +65,9 @@
   --mascot-edge: #7D9EB9;
 }
 
-/* Theme "โทนสบายตา" (D-069), built from the owner's palette #2741FA · #C5CBD3 · #8CBCB9 · #DDA448.
-   The blue stays the only action colour. The pale sage and mustard fail text contrast on white (2.1:1, 2.2:1), so
-   their deep shades carry text and icons (sage #2C6B67 6.2:1, mustard #8A5A12 5.9:1) and the pale ones only tint.
-   Meaning per hue: blue = act / in progress · mustard = needs you (rating, review) · sage = done · slate = waiting. */
-:root[data-theme="calm"] {
-  --background: #F3F5F7;
-  --foreground: #1B2430;
-  --card-foreground: #1B2430;
-  --popover-foreground: #1B2430;
-  --secondary: #ECEFFE;
-  --accent: #ECEFFE;
-  --muted: #EEF1F4;
-  --muted-foreground: #566273;      /* 6.2:1 on white */
-  --border: #E1E5EA;
-  --input: #B0B8C3;                 /* from #C5CBD3, darkened so fields read as fields */
-  --sidebar-foreground: #1B2430;
-  --sidebar-accent: #ECEFFE;
-  --sidebar-border: #E1E5EA;
-
-  --success: #2C6B67;               /* deep sage */
-  --warning: #94600F;               /* deep mustard */
-  --attention: #8A5A12;             /* "needs you": review banner, ตรวจงาน button */
-  --gold: #C08A2E;                  /* stars, 3:1 on white */
-  --status-new: #7F6A00;            /* รับเรื่อง: olive yellow (CR-018), 5.3:1 on white */
-  --status-in-progress: #2741FA;
-  --status-rework: #B2410E;
-  --status-resolved: #8A5A12;       /* รอประเมินตรวจงาน */
-  --status-closed: #2C6B67;
-  --svc-repair: #C9822B;
-  --svc-car: #3D8A84;
-  --svc-room: #2F7FB0;
-  --mascot-blue: #AEC2D1;
-  --mascot-sage: #A3BFB9;
-  --mascot-warm: #CDBB9E;
-  --mascot-edge: #7D999F;
-}
-
 @theme inline {
+  /* repair CR-066: the transfer bell rings on the first Home visit while jobs wait to be accepted. */
+  --animate-bell-ring: bell-ring 1.2s ease-in-out 2;
   --font-sans: var(--font-anuphan);
   --font-heading: var(--font-anuphan); /* Prompt dropped by CR-008 */
 
@@ -250,6 +215,8 @@
 .rh-report::after { content: ""; position: absolute; inset: -60% auto -60% -80%; width: 45%; background: linear-gradient(105deg, transparent, rgb(223 229 255 / 56%), transparent); transform: skewX(-20deg); transition: left 650ms ease; pointer-events: none; }
 .rh-team { min-height: 52px; padding: 12px 22px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid rgb(255 255 255 / 35%); border-radius: 15px; color: var(--primary-foreground); font-size: 16px; font-weight: 600; transition: background 180ms ease; outline: none; }
 .rh-team:hover { background: rgb(255 255 255 / 10%); }
+/* owner 2026-12-07: บันทึกงานที่ทีมแก้แล้ว stays on one line — tighter padding / gap / icons, no wrapping */
+.rh-team { padding: 12px 14px; gap: 8px; font-size: 15px; } .rh-team .rh-icon { width: 20px; height: 20px; } .rh-team span { white-space: nowrap; }
 .rh-report:focus-visible, .rh-team:focus-visible { outline: 3px solid #99e8d3; outline-offset: 5px; }
 .rh-icon { width: 22px; height: 22px; flex: none; }
 .rh-arrow { transition: transform 220ms ease; }
@@ -257,11 +224,11 @@
 
 @container (min-width: 1500px) { .repair-hero { grid-template-columns: 230px minmax(0, 1fr) 304px; gap: 34px; } }
 @container (max-width: 1109px) and (min-width: 728px) {
-  .repair-hero { min-height: 310px; grid-template-columns: 165px minmax(0, 1fr) 245px; gap: 20px; padding: 28px; }
+  .repair-hero { min-height: 310px; grid-template-columns: 165px minmax(0, 1fr) 270px; gap: 20px; padding: 28px; }
   .rh-stage { height: 252px; } .rh-body { width: 190px; height: 190px; } .rh-halo { width: 168px; height: 168px; }
   .rh-speech { top: 18px; left: 22px; width: 178px; font-size: 13px; }
   .rh-title { font-size: 30px; } .rh-hl-end { display: table; }
-  .rh-card { padding: 18px; } .rh-report { padding: 15px; font-size: 17px; } .rh-team { padding: 12px 15px; font-size: 15px; }
+  .rh-card { padding: 14px; } .rh-report { padding: 15px; font-size: 17px; } .rh-team { padding: 12px; gap: 8px; font-size: 14px; }
   .rh-subtitle { font-size: 14px; } .rh-eyebrow { font-size: 12px; padding: 4px 9px; }
 }
 @container (max-width: 727px) {
@@ -454,3 +421,13 @@ button.ah-pill:focus-visible { outline: 3px solid #f3bc69; outline-offset: 3px; 
   .ah-board-copy h3 { font-size: 12.5px; } .ah-board-copy p { font-size: 10px; } .ah-go { font-size: 12px; padding: 7px 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .admin-hero *, .admin-hero *::before, .admin-hero *::after { animation: none !important; transition: none !important; } }
+
+/* repair CR-066: transfer bell swing (pivot at the top of the bell). */
+@keyframes bell-ring {
+  0%, 60%, 100% { transform: rotate(0deg); }
+  8% { transform: rotate(16deg); }
+  18% { transform: rotate(-14deg); }
+  28% { transform: rotate(10deg); }
+  38% { transform: rotate(-8deg); }
+  48% { transform: rotate(4deg); }
+}

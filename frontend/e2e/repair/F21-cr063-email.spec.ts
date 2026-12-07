@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { psql } from "../settings/people";
-import { API, as, assess, confirm, report, resolve, tag } from "./helpers";
+import { API, as, assess, confirm, report, resolve, tag, secondAdmin } from "./helpers";
 
 // CR-063: every action that adds to a ticket's timeline queues one e-mail per recipient in platform.email_outbox, in
 // the same transaction — including the report itself (the reporter gets a receipt). Recipients: reporter, followers,
 // responsible technician(s), every Admin; never the person who acted (except that receipt). The e2e stack has no SMTP,
 // so messages stay `pending`; this spec reads the outbox of the test database.
 
-const MAIL = { employee: "employee@e2e.bambam.test", technician: "technician@e2e.bambam.test", admin: "admin@e2e.bambam.test" };
+const MAIL = { employee: "employee@e2e.bambam.test", admin: "admin@e2e.bambam.test" };
 type Mail = { to_email: string; recipient_role: string; topic: string; subject: string; html_body: string; text_body: string; status: string };
 
 /** Messages about this ticket for the demo addresses, oldest first. */
@@ -20,13 +20,13 @@ const to = (mails: Mail[]) => mails.map((m) => m.to_email).sort();
 
 test.beforeAll(() => {
   // Demo users have no e-mail by default (D-005); give the three this spec uses one on the test database only.
-  psql(`UPDATE platform.users SET email = CASE employee_code WHEN 'DEMO-EMPLOYEE' THEN '${MAIL.employee}' WHEN 'DEMO-TECHNICIAN' THEN '${MAIL.technician}' ELSE '${MAIL.admin}' END
-    WHERE is_demo AND employee_code IN ('DEMO-EMPLOYEE', 'DEMO-TECHNICIAN', 'DEMO-ADMIN')`);
+  psql(`UPDATE platform.users SET email = CASE employee_code WHEN 'DEMO-EMPLOYEE' THEN '${MAIL.employee}' ELSE '${MAIL.admin}' END
+    WHERE is_demo AND employee_code IN ('DEMO-EMPLOYEE', 'DEMO-ADMIN')`);
 });
 
 test("AC1: report → receipt + Admin; each later step mails everyone involved except who acted", async ({ baseURL }, info) => {
   const employee = await as("employee", baseURL);
-  const technician = await as("technician", baseURL);
+  const technician = await secondAdmin(baseURL); // CR-066: a second Admin works the job; the demo Admin still hears it
   const ticket = await report(employee, tag(info));
 
   // The report: a receipt for the reporter, "new job" for Admin; no technician holds it yet
@@ -67,13 +67,14 @@ test("AC1: report → receipt + Admin; each later step mails everyone involved e
   // The reporter closes it: now the technician (holder) and Admin get it, the reporter does not
   await confirm(employee, ticket.id);
   const closed = outbox(ticket.id, "confirmed");
-  expect(to(closed)).toEqual([MAIL.admin, MAIL.technician]);
-  expect(closed.find((m) => m.to_email === MAIL.technician)!.recipient_role).toBe("technician");
+  // CR-066: the worker is the sample Admin EMP0122 (an @example.co.th address, outside this outbox filter)
+  expect(to(closed)).toEqual([MAIL.admin]);
+  expect(closed.find((m) => m.to_email === MAIL.admin)!.recipient_role).toBe("admin");
 });
 
 test("AC2: a validation error queues nothing; one action = one mail per person", async ({ baseURL }, info) => {
   const employee = await as("employee", baseURL);
-  const technician = await as("technician", baseURL);
+  const technician = await secondAdmin(baseURL); // CR-066: a second Admin works the job; the demo Admin still hears it
   const ticket = await report(employee, tag(info));
   await assess(technician, ticket.id);
   const before = outbox(ticket.id).length;

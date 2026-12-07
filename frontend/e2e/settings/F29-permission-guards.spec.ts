@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiAs, auth, browserAs, createRole, matrix, savePermissions, saveMatrix, SETTINGS_API, unique } from "./sessions";
+import { apiAs, auth, browserAs, createRole, matrix, savePermissions, saveMatrix, SETTINGS_API, unique, viewerWith } from "./sessions";
 
 // Settings Stage R1 (CR-006, F29 + repair report / S29): reporting and 3D are keys; Admin edits other roles' keys but
 // never their own role's settings keys, Superadmin, or a settings key they lack (G1–G3, 403 PERMISSION_GUARD). CR-008:
@@ -22,34 +22,37 @@ async function openMatrix(page: Page) {
   await expect(page.getByRole("region", { name: "ระบบแจ้งซ่อม" })).toBeVisible();
 }
 
-test.describe("AC1: technician (seed defaults)", () => {
-  test.use({ storageState: auth("technician") });
-
-  test("sees only แจ้งซ่อม → work list, no report CTA, /repair/new Forbidden; the create-ticket API answers 403", async ({ page, isMobile }) => {
+// repair CR-066: no technician role. A role that sees and works every ticket but cannot report (what the technician
+// was) now starts at งานทั้งหมด (S11), the work list since S09 is gone.
+test.describe("AC1: a worker role without แจ้งซ่อม", () => {
+  test("sees only แจ้งซ่อม → งานทั้งหมด, no report CTA, /repair/new Forbidden; the create-ticket API answers 403", async ({ browser, baseURL, isMobile }) => {
     test.slow(); // first visits compile on `next dev`
-    await page.goto("/");
-    if (!isMobile) {
-      const nav = navbar(page);
-      await expect(nav.getByRole("link", { name: "แจ้งซ่อม", exact: true })).toHaveAttribute("href", "/repair/work");
-      await expect(nav.getByRole("link", { name: "จองรถ" })).toHaveCount(0);
-      await expect(nav.getByRole("link", { name: "จองห้องประชุม" })).toHaveCount(0);
+    const v = await viewerWith(browser, baseURL, [VIEW_ALL, WORK], isMobile ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : {});
+    const page = v.page;
+    try {
+      await page.goto("/");
+      if (!isMobile) {
+        const nav = navbar(page);
+        await expect(nav.getByRole("link", { name: "แจ้งซ่อม", exact: true })).toHaveAttribute("href", "/repair/admin/queue");
+        await expect(nav.getByRole("link", { name: "จองรถ" })).toHaveCount(0);
+        await expect(nav.getByRole("link", { name: "จองห้องประชุม" })).toHaveCount(0);
+      }
+      const home = page.getByRole("main");
+      await expect(home.locator('a[href="/repair/new"]').filter({ visible: true })).toHaveCount(0);
+      await expect(home.getByRole("link", { name: "สแกน QR", exact: true }).filter({ visible: true })).toHaveCount(0);
+
+      await page.goto("/repair/admin/queue");
+      await expect(page.getByRole("heading", { name: "งานทั้งหมด", level: 1 })).toBeVisible();
+
+      await page.goto("/repair/new");
+      await expect(page.getByText(/ไม่มีสิทธิ์/).first()).toBeVisible();
+
+      const res = await page.request.post("/api/v1/repair/tickets", { data: {} });
+      expect(res.status()).toBe(403);
+      expect((await page.request.get("/api/v1/me").then((r) => r.json())).data.permissions).not.toContain(REPORT);
+    } finally {
+      await v.close();
     }
-    const home = page.getByRole("main");
-    const shown = (name: string) => home.getByRole("link", { name, exact: true }).filter({ visible: true });
-    // CR-035: the repair card without the report key — "งานซ่อมของคุณ" → the work list
-    await expect(home.getByRole("heading", { name: "งานซ่อมของคุณ" })).toBeVisible();
-    await expect(home.locator('a[href="/repair/new"]').filter({ visible: true })).toHaveCount(0);
-    await expect(shown("สแกน QR")).toHaveCount(0);
-    await expect(shown("ไปที่งานซ่อม")).toHaveAttribute("href", "/repair/work");
-    await expect(home.getByText("จองรถ", { exact: true }).filter({ visible: true })).toHaveCount(0);
-    await expect(home.getByText("จองห้องประชุม", { exact: true }).filter({ visible: true })).toHaveCount(0);
-
-    await page.goto("/repair/new");
-    await expect(page.getByText(/ไม่มีสิทธิ์/).first()).toBeVisible();
-
-    const res = await page.request.post("/api/v1/repair/tickets", { data: {} });
-    expect(res.status()).toBe(403);
-    expect((await page.request.get("/api/v1/me").then((r) => r.json())).data.permissions).not.toContain(REPORT);
   });
 });
 
@@ -136,7 +139,7 @@ test.describe("AC3: Admin in S24", () => {
       await expect(page.getByLabel("แก้สิทธิ์ตั้งค่าระบบของ role ตัวเองไม่ได้", { exact: true }).first()).toBeVisible();
       await expect(cell(page, "ดูทุกงาน", "Superadmin")).toBeDisabled();
       // CR-008: Admin lacks ดำเนินการและบันทึกผลซ่อม but it is not a settings key → tickable in other rows
-      for (const r of ["พนักงานทั่วไป", "ช่างเทคนิค", role.name]) await expect(cell(page, "ดำเนินการและบันทึกผลซ่อม", r)).toBeEnabled();
+      for (const r of ["พนักงานทั่วไป", role.name]) await expect(cell(page, "ดำเนินการและบันทึกผลซ่อม", r)).toBeEnabled(); // CR-066: no ช่างเทคนิค row
       const work = cell(page, "ดำเนินการและบันทึกผลซ่อม", role.name);
       // ตั้งค่าระบบ stays tickable within Admin's own keys: ประวัติการเปลี่ยนแปลง for the new role
       const audit = cell(page, "ประวัติการเปลี่ยนแปลง", role.name);
@@ -166,7 +169,7 @@ test.describe("AC3: Admin in S24", () => {
     const m = await matrix(admin);
     const own = m.roles.find((r) => r.key === "admin")!;
     const sa = m.roles.find((r) => r.key === "super_admin")!;
-    const technician = m.roles.find((r) => r.key === "technician")!;
+    const lead = m.roles.find((r) => r.key === "housekeeper_lead")!; // CR-066: stands in for the removed technician
     expect(own.guard).toBe("OWN_ROLE");
     expect(m.grantable).toContain(WORK); // CR-008: not a settings key
     const role = await createRole(superApi, unique("E2E guard"));
@@ -186,10 +189,11 @@ test.describe("AC3: Admin in S24", () => {
       expect((await savePermissions(admin, role.id, { [VIEW_ALL]: true })).status()).toBe(200);
       expect((await savePermissions(admin, role.id, { [WORK]: true })).status()).toBe(200);
       expect((await matrix(superApi)).roles.find((r) => r.id === role.id)!.permissions).toContain(WORK);
-      // copying ช่างเทคนิค (repair keys Admin lacks) is allowed
-      const copy = await admin.post(`${SETTINGS_API}/roles`, { data: { name: unique("E2E copy"), copyFromRoleId: technician.id } });
+      // copying หัวหน้าแม่บ้าน (team_handle, a repair key Admin lacks) is allowed; copying Superadmin never (CR-066)
+      const copy = await admin.post(`${SETTINGS_API}/roles`, { data: { name: unique("E2E copy"), copyFromRoleId: lead.id } });
       expect(copy.status(), await copy.text()).toBe(201);
       await superApi.delete(`${SETTINGS_API}/roles/${(await copy.json()).data.id}`);
+      for (const api of [admin, superApi]) await guard(await api.post(`${SETTINGS_API}/roles`, { data: { name: unique("E2E copy SA"), copyFromRoleId: sa.id } }), "SUPER_ADMIN");
     } finally {
       await superApi.delete(`${SETTINGS_API}/roles/${role.id}`);
     }
@@ -200,8 +204,11 @@ test.describe("AC3: Admin in S24", () => {
     await page.getByRole("button", { name: "เพิ่ม Role" }).click();
     const form = page.getByRole("dialog", { name: "เพิ่ม Role" });
     await form.getByRole("combobox").click();
-    const option = page.getByRole("option", { name: /คัดลอกจาก ช่างเทคนิค/ });
+    // CR-066: หัวหน้าแม่บ้าน (team_handle, which Admin lacks) stands in for the removed ช่างเทคนิค; no copy from Superadmin
+    const option = page.getByRole("option", { name: /คัดลอกจาก หัวหน้าแม่บ้าน/ });
     await expect(option).not.toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("option", { name: /คัดลอกจาก ช่างเทคนิค/ })).toHaveCount(0);
+    await expect(page.getByRole("option", { name: /คัดลอกจาก Superadmin/ })).toHaveCount(0);
     await expect(page.getByRole("option", { name: /คัดลอกจาก พนักงานทั่วไป/ })).not.toHaveAttribute("aria-disabled", "true");
   });
 });

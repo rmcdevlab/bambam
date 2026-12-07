@@ -56,7 +56,8 @@ const admin = (p: unknown) => (p && typeof p === "object" && "name" in p ? (p as
 export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: string): Story {
   // Priority is staff-side (CR-011): its events never reach the reporter or a follower, on screen or in print.
   const general = viewer === "reporter" || viewer === "follower";
-  const events = ticket.timeline.filter((e) => !(general && e.type === "priority_changed")).sort((a, b) => a.at.localeCompare(b.at));
+  // CR-066: transfers are Admin-only — the server already leaves them out for everyone else; never show them to a reporter / follower.
+  const events = ticket.timeline.filter((e) => !(general && (e.type === "priority_changed" || TRANSFERS.includes(e.type)))).sort((a, b) => a.at.localeCompare(b.at));
   const you = viewer === "reporter" ? "คุณ" : "ผู้แจ้ง";
   const reporterName = viewer === "reporter" ? "คุณ" : ticket.reporter.name;
 
@@ -168,6 +169,21 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
   const closedNoRepair = ticket.status === "closed" && !finalResolve;
   const teamOrAdmin = of("admin_closed", "team_handled").at(-1);
 
+  // CR-066: each transfer line sits under the main stage that was current when it happened — รับเรื่อง (before work
+  // starts) · กำลังดำเนินการ · ส่งกลับให้แก้ · ประเมินตรวจงาน (after a repair was reported) — and the automatic cancel
+  // at closing sits with the closing stage.
+  type Phase = "received" | "work" | "rework" | "review" | "closing";
+  const firstSentBack = sentBacks[0];
+  const phaseOf = (e: TimelineEvent): Phase => {
+    if (e.type === "transfer_cancelled" && e.data.auto) return "closing";
+    if (!firstAssess || e.at < firstAssess.at) return "received";
+    if (finalResolve && e.at >= finalResolve.at) return "review";
+    if (firstSentBack && e.at >= firstSentBack.at) return "rework";
+    return resolves.some((r) => r.at <= e.at) ? "review" : "work";
+  };
+  const transfersIn = (...phases: Phase[]) => list(of(...TRANSFERS).filter((e) => phases.includes(phaseOf(e))));
+  const byTime = (a: StoryItem, b: StoryItem) => a.at.localeCompare(b.at);
+
   const stages: Stage[] = [{
     key: "created", state: "done", title: "แจ้งงาน", time: dateTime(ticket.createdAt),
     desc: `${reporterName} ส่งรายละเอียดและรูป ${ticket.photos.length} รูป`, sub: list(of("subscribed")),
@@ -175,10 +191,10 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
 
   // รับเรื่อง happens on send (D-060); the technician then sets the date (เริ่มดำเนินการ).
   stages.push(ticket.step === "awaiting_assessment"
-    ? { key: "received", state: "now", title: "รับเรื่อง", time: dateTime(ticket.createdAt), desc: viewer === "technician" ? "รอคุณกำหนดวันเสร็จและกดเริ่มดำเนินการ" : "รอช่างกำหนดวันที่คาดว่าจะเสร็จ", sub: list(of("team_handled", "handed_over", ...TRANSFERS)) }
-    : { key: "received", state: "done", title: "รับเรื่อง", time: dateTime(ticket.createdAt), desc: "งานถึงช่างแล้ว", sub: [] });
+    ? { key: "received", state: "now", title: "รับเรื่อง", time: dateTime(ticket.createdAt), desc: viewer === "technician" ? "รอคุณกำหนดวันเสร็จและกดเริ่มดำเนินการ" : "รอช่างกำหนดวันที่คาดว่าจะเสร็จ", sub: [...list(of("team_handled", "handed_over")), ...transfersIn("received")].sort(byTime) }
+    : { key: "received", state: "done", title: "รับเรื่อง", time: dateTime(ticket.createdAt), desc: "งานถึงช่างแล้ว", sub: transfersIn("received") });
 
-  const workSub = list(of("assessment_changed", "priority_changed", "handed_over", "progress_updated", "repairer_changed", ...TRANSFERS).filter((e) => !reaccepts.has(e.id) && (!sentBacks.length || e.at < sentBacks[0].at)));
+  const workSub = [...list(of("assessment_changed", "priority_changed", "handed_over", "progress_updated", "repairer_changed").filter((e) => !reaccepts.has(e.id) && (!sentBacks.length || e.at < sentBacks[0].at))), ...transfersIn("work")].sort(byTime);
   if (ticket.step === "awaiting_assessment") {
     stages.push({ key: "work", state: "later", title: "กำลังดำเนินการ", desc: "ช่างกำหนดวันเสร็จและผู้ดำเนินการซ่อม แล้วเริ่มซ่อม", sub: [] });
   } else if (ticket.step === "in_repair") {
@@ -190,12 +206,12 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
       sub: workSub,
     });
   } else if (closedNoRepair) {
-    stages.push({ key: "work", state: "done", title: ticket.closedReason ? CLOSED_LABELS[ticket.closedReason] : "ปิดงานแล้ว", time: teamOrAdmin ? dateTime(teamOrAdmin.at) : undefined, desc: teamOrAdmin?.note ?? "", sub: list(of(...TRANSFERS)), photos: teamOrAdmin?.photos });
+    stages.push({ key: "work", state: "done", title: ticket.closedReason ? CLOSED_LABELS[ticket.closedReason] : "ปิดงานแล้ว", time: teamOrAdmin ? dateTime(teamOrAdmin.at) : undefined, desc: teamOrAdmin?.note ?? "", sub: transfersIn("closing"), photos: teamOrAdmin?.photos });
   }
 
   // ส่งกลับให้แก้ appears only after a send back (CR-009).
   if (sentBacks.length) {
-    const sub = list(events.filter((e) => e.at >= sentBacks[0].at && (e.type === "sent_back" || reaccepts.has(e.id) || (e.type === "resolved" && e !== finalResolve) || e.type === "assessment_changed" || e.type === "progress_updated" || e.type === "repairer_changed" || TRANSFERS.includes(e.type))));
+    const sub = list(events.filter((e) => e.at >= sentBacks[0].at && (e.type === "sent_back" || reaccepts.has(e.id) || (e.type === "resolved" && e !== finalResolve) || e.type === "assessment_changed" || e.type === "progress_updated" || e.type === "repairer_changed"))).concat(transfersIn("rework")).sort(byTime);
     stages.push(ticket.step === "reworking"
       ? { key: "rework", state: "now", title: "ส่งกลับให้แก้", time: dateTime(sentBacks.at(-1)!.at), desc: awaitingReaccept ? "รอช่างกำหนดวันเสร็จใหม่" : `ช่างกำลังแก้ไข คาดว่าจะเสร็จ ${expected}`, sub }
       : { key: "rework", state: "done", title: "ส่งกลับให้แก้", time: dateTime(sentBacks.at(-1)!.at), desc: `${you}ส่งกลับ ${sentBacks.length} ครั้ง · ช่างแก้ไขแล้ว`, sub });
@@ -212,11 +228,11 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
     const desc = ticket.closedReason === "confirmed" && ticket.rating
       ? `${you}ให้ ${ticket.rating} ดาว · ${RATING_LABELS[ticket.rating]}`
       : ticket.closedReason === "auto_closed" ? "ไม่ได้ประเมินภายใน 3 วัน ระบบจึงปิดงานให้" : ticket.closedReason ? CLOSED_LABELS[ticket.closedReason] : "";
-    stages.push({ key: "review", state: "done", title: ticket.closedReason === "team_handled" ? "ปิดงานแล้ว" : ticket.closedReason === "auto_closed" ? "ปิดงานอัตโนมัติ" : "ประเมินตรวจงาน", time: closing ? dateTime(closing.at) : ticket.closedAt ? dateTime(ticket.closedAt) : undefined, desc, sub: [] });
+    stages.push({ key: "review", state: "done", title: ticket.closedReason === "team_handled" ? "ปิดงานแล้ว" : ticket.closedReason === "auto_closed" ? "ปิดงานอัตโนมัติ" : "ประเมินตรวจงาน", time: closing ? dateTime(closing.at) : ticket.closedAt ? dateTime(ticket.closedAt) : undefined, desc, sub: closedNoRepair ? [] : transfersIn("review", "closing") });
   } else if (ticket.step === "awaiting_rating") {
     stages.push({
       key: "review", state: "now", title: viewer === "reporter" ? "รอคุณประเมินตรวจงาน" : "รอผู้แจ้งประเมินตรวจงาน",
-      desc: ticket.autoCloseAt ? `ปิดเองอัตโนมัติ ${dateTime(ticket.autoCloseAt)} ถ้าไม่ได้ตอบ` : "ดูผลซ่อม แล้วประเมินหรือส่งกลับให้แก้", sub: [],
+      desc: ticket.autoCloseAt ? `ปิดเองอัตโนมัติ ${dateTime(ticket.autoCloseAt)} ถ้าไม่ได้ตอบ` : "ดูผลซ่อม แล้วประเมินหรือส่งกลับให้แก้", sub: transfersIn("review"),
     });
   } else {
     stages.push({ key: "review", state: "later", title: "ประเมินตรวจงาน", desc: `${you}ดูผลแล้วให้ 1–5 ดาว งานจึงปิด`, sub: [] });

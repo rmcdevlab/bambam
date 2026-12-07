@@ -10,13 +10,13 @@ const progress = (page: Page) => page.getByRole("region", { name: "ความ�
 type Detail = { workBy: string; expectedDoneOn: string; allowedActions: string[]; blockedActions: Record<string, string>; assignee: { id: string } | null;
   timeline: { type: string; note: string | null; data: Record<string, unknown> }[] };
 
-test.describe("technician", () => {
-  test.use({ storageState: auth("technician") });
+test.describe("admin working tickets (CR-066: technicians are Admins)", () => {
+  test.use({ storageState: auth("admin") });
 
   test("AC1: start with จัดหาผ่าน CPO, result blocked, ระบุผู้ซ่อม → timeline + resolve allowed", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
     const employee = await as("employee", baseURL);
-    const technician = await as("technician", baseURL);
+    const technician = await as("admin", baseURL);
     const me = (await (await technician.get("/api/v1/me")).json()).data as { id: string; name: string };
     const ticket = await report(employee, tag(info));
 
@@ -72,7 +72,7 @@ test.describe("technician", () => {
 
   test("AC2 (API): validation, shop names staff-only, re-assess with a new repairer, closed refused", async ({ baseURL }, info) => {
     const employee = await as("employee", baseURL);
-    const technician = await as("technician", baseURL);
+    const technician = await as("admin", baseURL);
     const me = await myId(technician);
     const ticket = await report(employee, tag(info));
     const post = (data: object, who = technician) => who.post(`${API}/tickets/${ticket.id}/repairer`, { data });
@@ -134,7 +134,7 @@ test.describe("reporter", () => {
   test("AC3: reads CPO and the change without names; no repairer buttons", async ({ page, baseURL }, info) => {
     test.slow();
     const employee = await as("employee", baseURL);
-    const technician = await as("technician", baseURL);
+    const technician = await as("admin", baseURL);
     const ticket = await report(employee, tag(info));
     const cpo = await technician.post(`${API}/tickets/${ticket.id}/assess`, { data: { expectedDoneOn: bangkokDay(1), workBy: "cpo" } });
     expect(cpo.status(), await cpo.text()).toBe(200);

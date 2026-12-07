@@ -27,6 +27,8 @@ export const PERM = {
   settingsAssets: "settings.assets.manage",
   settingsCategories: "settings.categories.manage",
   settingsContractorTypes: "settings.contractor_types.manage",
+  /** repair CR-066: the send-back switch (ตั้งค่างานซ่อม). */
+  settingsRepairOptions: "settings.repair_options.manage",
   settingsUsersView: "settings.users.view",
   settingsUsers: "settings.users.manage",
   settingsRoles: "settings.roles.manage",
@@ -40,6 +42,7 @@ export const SETTINGS_PERMISSIONS: readonly PermissionKey[] = [
   PERM.settingsAssets,
   PERM.settingsCategories,
   PERM.settingsContractorTypes,
+  PERM.settingsRepairOptions,
   PERM.settingsUsersView,
   PERM.settingsUsers,
   PERM.settingsRoles,
@@ -84,15 +87,17 @@ export function managesRepair(me: HasPermissions): boolean {
   return canAny(me, PERM.ticketCloseAny, PERM.ticketHandoverAny, PERM.overviewView);
 }
 
-/** S11 งานทั้งหมด and the staff entry to S18: a repair manager who sees every ticket (D-050). */
+/**
+ * S11 งานทั้งหมด and the staff entry to S18: a repair manager who sees every ticket (D-050). repair CR-066: S11 is
+ * also the work list now (S09 is gone), so a role that sees every ticket and works them gets it too.
+ */
 export function seesRepairQueue(me: HasPermissions): boolean {
-  return managesRepair(me) && can(me, PERM.ticketViewAll);
+  return can(me, PERM.ticketViewAll) && (managesRepair(me) || can(me, PERM.ticketWork));
 }
 
-/** Start route of the repair service: the work list for whoever works tickets (CR-005), else own tickets. */
+/** Start route of the repair service: own tickets, or งานทั้งหมด for a manager / worker who cannot report. */
 export function repairHome(me: HasPermissions): string {
-  // owner 2026-12-02: a repair manager (Admin / Superadmin) never lands on the technician work list
-  if (can(me, PERM.ticketWork) && !seesRepairQueue(me)) return "/repair/work";
+  // repair CR-066: the technician work list (S09) is gone; whoever works tickets uses งานทั้งหมด (S11).
   // repair CR-034: tracking needs `report`; a view-all role without it starts at งานทั้งหมด
   if (!can(me, PERM.ticketReport) && seesRepairQueue(me)) return "/repair/admin/queue";
   return "/repair/my";
@@ -102,7 +107,7 @@ export type ServiceKey = "repair" | "car" | "room";
 
 /**
  * Services shown in the navbar, Home and the settings menu (settings CR-006): แจ้งซ่อม = any `repair.*` key (a
- * technician still gets the work list) · จองรถ = `car_booking.use` · จองห้องประชุม = `room_booking.use`.
+ * worker without `report` lands on งานทั้งหมด) · จองรถ = `car_booking.use` · จองห้องประชุม = `room_booking.use`.
  */
 export function usesService(me: HasPermissions, service: ServiceKey): boolean {
   switch (service) {

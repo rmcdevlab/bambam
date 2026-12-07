@@ -6,14 +6,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Check, ChevronDown, Home, LogOut, QrCode, Settings, UserRound, type LucideIcon } from "lucide-react";
+import { ChevronDown, Home, LogOut, QrCode, Settings, UserRound, type LucideIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { canAnySettings, canReport, repairHome, usesService, type ServiceKey } from "@/lib/platform/permissions";
 import { initials } from "@/lib/platform/roles";
 import type { Me } from "@/lib/platform/types";
-import { applyTheme, currentTheme, THEMES, type ThemeId } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import { useCanScanInApp } from "@/modules/repair/qr";
+import { TransferBell } from "@/modules/repair/components/transfer-bell";
 import { SettingsMenuDesktop, SettingsMenuMobile } from "@/modules/settings/components/settings-menu";
 import { LogoutDialog } from "./logout-dialog";
 import { SERVICES, type Service } from "./service-icon";
@@ -22,7 +22,7 @@ import { SERVICES, type Service } from "./service-icon";
 // mockups/CR-006-design/App.tsx, flush with the top and side edges — owner 2026-11-01). repair CR-034 (D-138,
 // `changes/CR-034/navbar.html`): stacked BAMBAM / WORKPLACE lock-up (option B) close to the left edge · หน้าแรก · the
 // services the user may use (`usesService`; a technician sees only แจ้งซ่อม) · on the right the "ตั้งค่าระบบ" gear
-// (option A, any `settings.*` permission) and the account menu (no bell, repair CR-024). Repair tracking and staff tools live in the repair
+// (option A, any `settings.*` permission) and the account menu (no bell, repair CR-024 — except repair CR-066: the transfer bell for whoever can move jobs). Repair tracking and staff tools live in the repair
 // section nav (modules/repair/components/repair-nav.tsx). Desktop: sticky full-width bar. Phone / tablet: brand row
 // (+ settings sheet, account) that scrolls away; repair CR-040 moved หน้าแรก and the services to a fixed bottom tab bar
 // (`AppBottomNav`), hidden while the keyboard is up. Route-local sticky / fixed bottom bars sit on `--app-bottom`.
@@ -80,6 +80,7 @@ export function AppNavbar({ me }: { me: Me }) {
         </nav>
 
         <div className="ml-auto flex items-center gap-0.5 lg:gap-1.5">
+          <TransferBell me={me} />
           {settings && (
             <>
               <div className="lg:hidden">
@@ -174,11 +175,10 @@ function desktopItem(active: boolean) {
   );
 }
 
-/** Avatar → โปรไฟล์ · ธีมสี (D-069) · ออกจากระบบ (logout keeps the S14 confirm). Escape and outside click close it; focus returns to the trigger. */
+/** Avatar → โปรไฟล์ · ออกจากระบบ (CR-066: the ธีมสี choice of D-069 is gone) (logout keeps the S14 confirm). Escape and outside click close it; focus returns to the trigger. */
 function AccountMenu({ me }: { me: Me }) {
   const [open, setOpen] = useState(false);
   const [logout, setLogout] = useState(false);
-  const [theme, setTheme] = useState<ThemeId>("default");
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
 
@@ -194,7 +194,7 @@ function AccountMenu({ me }: { me: Me }) {
   const item = "flex min-h-11 w-full items-center gap-2.5 rounded-sm px-3 text-sm font-medium outline-none hover:bg-muted focus-visible:bg-muted";
   return (
     <>
-      <Popover open={open} onOpenChange={(o) => { if (o) setTheme(currentTheme()); setOpen(o); }}>
+      <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
             ref={trigger}
@@ -234,31 +234,7 @@ function AccountMenu({ me }: { me: Me }) {
                 ตั้งค่าระบบ
               </Link>
             )}
-            <div role="group" aria-labelledby="theme-label" className="my-1 border-y py-1">
-              <span id="theme-label" className="block px-3 pt-1.5 pb-1 text-xs text-muted-foreground">ธีมสี</span>
-              {THEMES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={theme === t.id}
-                  className={cn(item, "font-normal")}
-                  onClick={() => {
-                    applyTheme(t.id);
-                    setTheme(t.id);
-                  }}
-                >
-                  <span aria-hidden className="flex shrink-0 -space-x-1">
-                    {t.swatches.map((c) => <span key={c} className="size-3.5 rounded-full ring-2 ring-popover" style={{ backgroundColor: c }} />)}
-                  </span>
-                  <span className="min-w-0 flex-1 text-left leading-tight">
-                    <b className="block font-medium">{t.label}</b>
-                    <span className="block truncate text-xs text-muted-foreground">{t.hint}</span>
-                  </span>
-                  {theme === t.id && <Check className="size-4 shrink-0 text-primary" aria-hidden />}
-                </button>
-              ))}
-            </div>
+            <div role="none" className="my-1 border-t" />
             <button
               type="button"
               role="menuitem"

@@ -15,6 +15,7 @@ const settings = [
  "GET assets/labels", "POST assets/labels/printed", "GET assets/suggest-code", "POST assets", "PATCH assets/:id", "GET asset-types", "POST asset-types", "PATCH asset-types/:id",
  "GET categories", "POST categories", "PATCH categories/:id", "DELETE categories/:id", "PUT categories/order", "GET categories/:id/symptoms", "GET categories/:id/admins", "PUT categories/:id/admins", "POST categories/:id/symptoms", "PUT categories/:id/symptoms/order", "PATCH symptoms/:id", "DELETE symptoms/:id",
  "GET contractor-types", "POST contractor-types", "PATCH contractor-types/:id", "DELETE contractor-types/:id",
+ "GET repair-options", "PUT repair-options", // repair CR-066
 ];
 export function matchesRoute(moduleKey:string,method:string,path:string[]) {
  const routes=moduleKey==="repair"?repair:moduleKey==="settings"?settings:[];

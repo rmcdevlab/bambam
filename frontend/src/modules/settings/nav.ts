@@ -8,7 +8,7 @@ import { LABELS_PATH } from "./labels";
 // file: the UI renders `settingsMenu(me)` and asks `settingsAccess(me, pathname)` — it never checks roles itself.
 
 /** The administration pages. */
-export type SettingsPage = "buildings" | "categories" | "contractor-types" | "users" | "roles" | "audit";
+export type SettingsPage = "buildings" | "categories" | "contractor-types" | "repair-options" | "users" | "roles" | "audit";
 
 type PageDef = {
   page: SettingsPage;
@@ -27,6 +27,8 @@ const MASTER_DATA: PageDef[] = [
   { page: "buildings", label: "อาคารและอุปกรณ์", subtitle: "เลือกห้องจากผัง แล้วจัดการอุปกรณ์ที่ติดตั้งในห้องนั้น", icon: Building2, permissions: [PERM.settingsLocations] },
   { page: "categories", label: "หมวดงานและอาการ", subtitle: "จัดระเบียบหมวดงาน อาการ และความเร่งด่วนของงานแจ้งซ่อม", icon: Tags, permissions: [PERM.settingsCategories] },
   { page: "contractor-types", label: "ประเภทผู้รับเหมา", subtitle: "ประเภทที่ช่างเลือกตอนประเมินงาน ช่างเพิ่มประเภทใหม่เองได้ด้วย", icon: HardHat, permissions: [PERM.settingsContractorTypes] },
+  // repair CR-066: the send-back switch
+  { page: "repair-options", label: "ตั้งค่างานซ่อม", subtitle: "กำหนดสิ่งที่ผู้แจ้งทำได้หลังช่างแจ้งว่าซ่อมเสร็จ", icon: Wrench, permissions: [PERM.settingsRepairOptions] },
 ];
 const IDENTITY: PageDef[] = [
   { page: "users", label: "ผู้ใช้", subtitle: "จัดการบทบาทของทุกคนที่เข้าใช้ BAMBAM ผ่าน SSO", icon: Users, permissions: [PERM.settingsUsersView, PERM.settingsUsers] },
@@ -64,6 +66,7 @@ export function settingsMenu(me: Me): SettingsMenuGroup[] {
   const services = items([
     has(PERM.settingsCategories) && { label: "หมวดงานและอาการ", href: settingsHref("categories") },
     has(PERM.settingsContractorTypes) && { label: "ประเภทผู้รับเหมา", href: settingsHref("contractor-types") },
+    has(PERM.settingsRepairOptions) && { label: "ตั้งค่างานซ่อม", href: settingsHref("repair-options") },
   ]);
   const groups: SettingsMenuGroup[] = [
     {

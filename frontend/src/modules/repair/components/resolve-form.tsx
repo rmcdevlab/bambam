@@ -92,7 +92,7 @@ export function ResolveFields({ ticket, onDone, cancel, onStale, onDirtyChange }
     if (!costType) e.costType = "เลือกประเภทค่าใช้จ่าย";
     if (needsBudget && !budget.trim()) e.costBudget = "กรอก Budget";
     else if (needsBudget && !(budgetValue(budget) > 0)) e.costBudget = "กรอกจำนวนเงินมากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง";
-    if (costType === "capex" && !poNo.trim()) e.costPoNo = "กรอกเลขที่ PO";
+    if (costType === "capex" && !poNo.trim()) e.costPoNo = "กรอกเลขที่ IO";
     if (contractorJob && !alreadyRated && !rating) e.contractorRating = "ให้คะแนนช่างภายนอก";
     return e;
   }
@@ -169,7 +169,7 @@ export function ResolveFields({ ticket, onDone, cancel, onStale, onDirtyChange }
             <Input id="cost-budget" inputMode="decimal" autoComplete="off" value={budget} onChange={(e) => { setBudget(e.target.value); clearField("costBudget"); }}
               placeholder="เช่น 12,500" aria-invalid={!!errors.costBudget} aria-describedby="costBudget-error" className="h-12 rounded-sm bg-card text-base tabular-nums" />
             {err("costBudget")}</div>
-          {costType === "capex" && <div data-resolve-field="costPoNo"><label htmlFor="cost-po" className="mb-1.5 block text-sm font-medium">เลขที่ PO <span className="text-destructive">*</span></label>
+          {costType === "capex" && <div data-resolve-field="costPoNo"><label htmlFor="cost-po" className="mb-1.5 block text-sm font-medium">เลขที่ IO <span className="text-destructive">*</span></label>
             <Input id="cost-po" autoComplete="off" value={poNo} maxLength={30} onChange={(e) => { setPoNo(e.target.value); clearField("costPoNo"); }}
               placeholder="เช่น 4500012345" aria-invalid={!!errors.costPoNo} aria-describedby="costPoNo-error" className="h-12 rounded-sm bg-card text-base" />
             {err("costPoNo")}</div>}

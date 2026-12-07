@@ -20,6 +20,7 @@ const messages: Partial<Record<RepairErrorCode, string>> = {
   NOT_TECHNICIAN: "เฉพาะช่างเท่านั้นที่ทำรายการนี้ได้",
   NOT_REPORTER: "เฉพาะผู้แจ้งเท่านั้นที่ประเมินตรวจงานได้",
   TICKET_CLOSED: "งานนี้ปิดไปแล้ว",
+  SEND_BACK_DISABLED: "ตอนนี้ระบบปิดการส่งกลับให้แก้ ประเมินตรวจงานได้อย่างเดียว", // CR-066
   // CR-065 (#40–#43)
   TRANSFER_PENDING: "งานนี้มีการโยกที่รอรับอยู่แล้ว",
   TRANSFER_NOT_PENDING: "การโยกงานนี้ไม่ได้รอรับแล้ว",
@@ -158,7 +159,7 @@ export const resolveFieldMessages: FieldMessages = {
   // CR-062
   costType: { REQUIRED: "เลือกประเภทค่าใช้จ่าย", INVALID: "เลือกประเภทค่าใช้จ่าย" },
   costBudget: { REQUIRED: "กรอก Budget", INVALID: "กรอกจำนวนเงินมากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง" },
-  costPoNo: { REQUIRED: "กรอกเลขที่ PO", TOO_LONG: "ไม่เกิน 30 ตัวอักษร" },
+  costPoNo: { REQUIRED: "กรอกเลขที่ IO", TOO_LONG: "ไม่เกิน 30 ตัวอักษร" },
 };
 
 /** S08 confirm + send back. */

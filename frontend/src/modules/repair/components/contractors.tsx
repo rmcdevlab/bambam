@@ -121,7 +121,7 @@ export function ContractorsScreen() {
   // PageHeader shows `action` on phones and `search` on desktop: the same button in both.
   const add = canEdit ? <Button size="sm" onClick={() => setFormOpen(true)}><Plus aria-hidden />เพิ่มช่างภายนอก</Button> : undefined;
   return <>
-    <PageHeader title="ช่างภายนอก" variant="service" service="repair" subtitle="ประวัติงานและคะแนนของช่างนอกระบบ" action={add} search={add} />
+    <PageHeader title="ช่างภายนอก" variant="service" service="repair" action={add} search={add} hideTitle />
     {/* CR-046: the shared list layout (list-ui) — search + แสดงที่ปิดใช้งาน, table from lg, cards below. */}
     <div className="px-4 py-4 lg:px-0 lg:py-0">
       <ListCard title="รายชื่อช่างภายนอก" count={list?.key === key ? list.total : undefined}>

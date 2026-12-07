@@ -151,6 +151,12 @@
             "requires": null
           },
           {
+            "key": "settings.repair_options.manage",
+            "label": "ตั้งค่างานซ่อม",
+            "description": "เปิดหรือปิดให้ผู้แจ้งส่งกลับให้แก้ได้",
+            "requires": null
+          },
+          {
             "key": "settings.users.view",
             "label": "ดูรายชื่อผู้ใช้",
             "description": "ดูรายชื่อผู้ใช้และ role ของแต่ละคน (อ่านอย่างเดียว)",

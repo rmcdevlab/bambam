@@ -8,13 +8,13 @@ import { API, as, assess, attachVia, auth, confirmPopup, report, resolve, sendBa
 const nextAction = (page: Page) => page.getByRole("region", { name: "สิ่งที่เกิดขึ้นตอนนี้" });
 const progress = (page: Page) => page.getByRole("region", { name: "ความคืบหน้าของงาน" });
 
-test.describe("technician", () => {
-  test.use({ storageState: auth("technician") });
+test.describe("admin working tickets (CR-066: technicians are Admins)", () => {
+  test.use({ storageState: auth("admin") });
 
   test("AC1: posts an update with a photo from S07; the reporter sees it in the timeline and the band", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
     const employee = await as("employee", baseURL);
-    const technician = await as("technician", baseURL);
+    const technician = await as("admin", baseURL);
     const ticket = await report(employee, tag(info));
 
     // รับเรื่อง (before เริ่มดำเนินการ): no update button, the API refuses
@@ -77,7 +77,7 @@ test.describe("reporter", () => {
   test("AC2: reads every update in the timeline (CR-065: no latest-update card in the band); no update buttons", async ({ page, baseURL }, info) => {
     test.slow();
     const employee = await as("employee", baseURL);
-    const technician = await as("technician", baseURL);
+    const technician = await as("admin", baseURL);
     const admin = await as("admin", baseURL);
     const ticket = await report(employee, tag(info));
     await assess(technician, ticket.id);

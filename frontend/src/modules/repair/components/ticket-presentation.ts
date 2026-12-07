@@ -101,7 +101,7 @@ export function listDate(value: string, now = new Date()) {
 /** CR-062: ประเภทค่าใช้จ่าย labels (S10 radio, S07 result, PDF). */
 export const COST_LABELS: Record<CostType, string> = { ga: "GA", capex: "CAPEX", none: "ไม่มีค่าใช้จ่าย" };
 const baht = new Intl.NumberFormat("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-/** "GA · 12,500.00 บาท" · "CAPEX · 85,000.00 บาท · PO 4500012345" · "ไม่มีค่าใช้จ่าย". */
+/** "GA · 12,500.00 บาท" · "CAPEX · 85,000.00 บาท · IO 4500012345" · "ไม่มีค่าใช้จ่าย" (CR-066: IO, was PO). */
 export function costText(cost: TicketCost) {
-  return [COST_LABELS[cost.type], cost.budget != null && `${baht.format(cost.budget)} บาท`, cost.poNo && `PO ${cost.poNo}`].filter(Boolean).join(" · ");
+  return [COST_LABELS[cost.type], cost.budget != null && `${baht.format(cost.budget)} บาท`, cost.poNo && `IO ${cost.poNo}`].filter(Boolean).join(" · ");
 }

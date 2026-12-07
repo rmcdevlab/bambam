@@ -2,17 +2,17 @@ import { expect, test, type Page } from "@playwright/test";
 import { API, as, assess, attachVia, auth, confirm, confirmPopup, report, resolve, sendBack, tag, uploadPhoto } from "./helpers";
 
 // CR-062: S10 บันทึกผลซ่อม asks ประเภทค่าใช้จ่าย under รายละเอียดการซ่อม (GA · CAPEX · ไม่มีค่าใช้จ่าย, required);
-// GA → Budget (บาท), CAPEX → Budget + เลขที่ PO. Technicians and Admin see the cost; reporters and followers never do.
+// GA → Budget (บาท), CAPEX → Budget + เลขที่ IO. Technicians and Admin see the cost; reporters and followers never do.
 
 const nextAction = (page: Page) => page.getByRole("region", { name: "สิ่งที่เกิดขึ้นตอนนี้" });
 
-test.describe("technician", () => {
-  test.use({ storageState: auth("technician") });
+test.describe("admin working tickets (CR-066: technicians are Admins)", () => {
+  test.use({ storageState: auth("admin") });
 
-  test("AC1: CAPEX needs Budget + เลขที่ PO; staff see the cost, the reporter does not", async ({ page, baseURL }, info) => {
+  test("AC1: CAPEX needs Budget + เลขที่ IO; staff see the cost, the reporter does not", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
     const employee = await as("employee", baseURL);
-    const technician = await as("technician", baseURL);
+    const technician = await as("admin", baseURL);
     const ticket = await report(employee, tag(info));
     await assess(technician, ticket.id);
 
@@ -29,14 +29,14 @@ test.describe("technician", () => {
     // GA: Budget only
     await sheet.getByRole("radio", { name: "GA" }).click();
     await expect(sheet.getByLabel(/Budget \(บาท\)/)).toBeVisible();
-    await expect(sheet.getByLabel(/เลขที่ PO/)).toHaveCount(0);
-    // CAPEX: Budget + เลขที่ PO, both required; the amount must be > 0 with ≤ 2 decimals
+    await expect(sheet.getByLabel(/เลขที่ IO/)).toHaveCount(0);
+    // CAPEX: Budget + เลขที่ IO, both required; the amount must be > 0 with ≤ 2 decimals
     await sheet.getByRole("radio", { name: "CAPEX" }).click();
     await sheet.getByRole("button", { name: "ส่งผลการซ่อม" }).click();
     await expect(sheet.getByRole("alert").filter({ hasText: "กรอก Budget" })).toBeVisible();
-    await expect(sheet.getByRole("alert").filter({ hasText: "กรอกเลขที่ PO" })).toBeVisible();
+    await expect(sheet.getByRole("alert").filter({ hasText: "กรอกเลขที่ IO" })).toBeVisible();
     await sheet.getByLabel(/Budget \(บาท\)/).fill("0");
-    await sheet.getByLabel(/เลขที่ PO/).fill("4500012345");
+    await sheet.getByLabel(/เลขที่ IO/).fill("4500012345");
     await sheet.getByRole("button", { name: "ส่งผลการซ่อม" }).click();
     await expect(sheet.getByRole("alert").filter({ hasText: "กรอกจำนวนเงินมากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง" })).toBeVisible();
     await sheet.getByLabel(/Budget \(บาท\)/).fill("12,500.50");
@@ -52,9 +52,9 @@ test.describe("technician", () => {
 
     // S07 ผลการซ่อม shows it to staff
     await page.getByRole("tab", { name: /ผลการซ่อม/ }).click();
-    await expect(page.getByRole("tabpanel", { name: "ผลการซ่อม" }).getByText("CAPEX · 12,500.50 บาท · PO 4500012345")).toBeVisible();
+    await expect(page.getByRole("tabpanel", { name: "ผลการซ่อม" }).getByText("CAPEX · 12,500.50 บาท · IO 4500012345")).toBeVisible();
     // …and the PDF report (print-only) has the ค่าใช้จ่าย row
-    await expect(page.getByTestId("ticket-report")).toContainText("ค่าใช้จ่ายCAPEX · 12,500.50 บาท · PO 4500012345");
+    await expect(page.getByTestId("ticket-report")).toContainText("ค่าใช้จ่ายCAPEX · 12,500.50 บาท · IO 4500012345");
 
     // A rework starts from the previous cost
     await sendBack(employee, ticket.id);
@@ -62,7 +62,7 @@ test.describe("technician", () => {
     await nextAction(page).getByRole("button", { name: "บันทึกผลอีกครั้ง" }).click();
     const again = page.getByRole("dialog", { name: "บันทึกผลการแก้ไข" });
     await expect(again.getByRole("radio", { name: "CAPEX" })).toBeChecked();
-    await expect(again.getByLabel(/เลขที่ PO/)).toHaveValue("4500012345");
+    await expect(again.getByLabel(/เลขที่ IO/)).toHaveValue("4500012345");
     await page.keyboard.press("Escape");
     await resolve(technician, ticket.id, undefined, { costType: "ga", costBudget: 800 });
     expect((await (await technician.get(`${API}/tickets/${ticket.id}`)).json()).data.result.cost).toEqual({ type: "ga", budget: 800, poNo: null });
@@ -71,7 +71,7 @@ test.describe("technician", () => {
 
   test("AC2 (API): costType required; GA → costBudget; CAPEX → costBudget + costPoNo", async ({ baseURL }, info) => {
     const employee = await as("employee", baseURL);
-    const technician = await as("technician", baseURL);
+    const technician = await as("admin", baseURL);
     const ticket = await report(employee, tag(info));
     await assess(technician, ticket.id);
     const post = async (cost: object) => {

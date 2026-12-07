@@ -54,7 +54,7 @@ export function useTicketActions(ticket: TicketDetail, onChanged: (t: TicketDeta
       onDone={(t) => done(t, firstAssess ? "เริ่มดำเนินการแล้ว ผู้แจ้งจะเห็นวันที่คาดว่าจะเสร็จในหน้างาน" : "บันทึกวันใหม่แล้ว ผู้แจ้งจะเห็นวันใหม่ในหน้างาน")} />}
     {allowed.has("resolve") && <ResolveDialog ticket={ticket} open={open?.kind === "resolve"} onOpenChange={close} onDone={(t) => done(t, RESOLVED_TOAST)} />}
     {allowed.has("confirm") && <ConfirmDialog ticket={ticket} open={open?.kind === "confirm"} initial={open?.kind === "confirm" ? open.score : 0} onOpenChange={close}
-      onSendBack={() => setOpen({ kind: "send_back" })} onDone={(t) => done(t, "ขอบคุณที่ประเมินตรวจงาน งานนี้ปิดแล้ว")} />}
+      onSendBack={allowed.has("send_back") ? () => setOpen({ kind: "send_back" }) : undefined} onDone={(t) => done(t, "ขอบคุณที่ประเมินตรวจงาน งานนี้ปิดแล้ว")} />}
     {allowed.has("send_back") && <SendBackDialog ticket={ticket} open={open?.kind === "send_back"} onOpenChange={close} onDone={(t) => done(t, "ส่งกลับให้ช่างแล้ว")} />}
     {allowed.has("close") && <CloseTicketDialog ticket={ticket} open={open?.kind === "close"} onOpenChange={close} onDone={(t) => done(t, CLOSED_TOAST)} />}
     {allowed.has("handover") && open?.kind === "handover" && <HandoverDialog ticket={ticket} open onOpenChange={close}
@@ -366,7 +366,7 @@ function ResolveDialog({ ticket, open, onOpenChange, onDone }: DialogProps) {
 
 // ---- S08 ประเมินงานซ่อม (CR-012): stars start empty or at the star tapped on S07 (BR-F07-7); only the button submits ----
 
-function ConfirmDialog({ ticket, open, initial, onOpenChange, onDone, onSendBack }: DialogProps & { initial: number; onSendBack: () => void }) {
+function ConfirmDialog({ ticket, open, initial, onOpenChange, onDone, onSendBack }: DialogProps & { initial: number; /** CR-066: absent while the send-back switch is off. */ onSendBack?: () => void }) {
   const [confirm, confirmDialog] = useConfirm();
   const [rating, setRating] = useState(initial);
   const [comment, setComment] = useState("");
@@ -410,7 +410,7 @@ function ConfirmDialog({ ticket, open, initial, onOpenChange, onDone, onSendBack
           {rating ? <><b className="font-semibold tabular-nums">{rating} / 5</b> · {RATING_LABELS[rating]}</> : <span className="text-muted-foreground">ยังไม่ได้เลือกคะแนน</span>}
         </p>
         <div className="flex justify-center"><FieldError id="rating-error" message={errors.rating} /></div>
-        {rating > 0 && rating <= 2 && <div className="mt-3 flex gap-2.5 rounded-lg border border-warning/25 bg-warning/10 px-3.5 py-3 text-sm leading-6 text-warning">
+        {rating > 0 && rating <= 2 && onSendBack && <div className="mt-3 flex gap-2.5 rounded-lg border border-warning/25 bg-warning/10 px-3.5 py-3 text-sm leading-6 text-warning">
           <Info className="mt-1 size-4 shrink-0" aria-hidden />
           <p>ยังไม่เรียบร้อยใช่ไหม? ถ้ายังมีปัญหา ส่งกลับให้แก้แทนได้ ช่างจะกลับมาแก้ในงานเดิม<br />
             <Button type="button" variant="link" className="h-9 px-0 font-semibold" onClick={onSendBack}>ส่งกลับให้แก้แทน</Button></p>

@@ -90,6 +90,7 @@ import type {
   UserDetail,
   UserQuery,
   UserSummary,
+  RepairOptions,
 } from "./types";
 
 // Settings API (docs/modules/settings/04-api-contract.md). Every call goes through lib/http; with
@@ -433,4 +434,20 @@ async function mockWrite<T>(fn: () => T, perm: PermissionKey = PERM.settingsRole
   if (scenario === "forbidden" || !canAny(mockMeByRole[mockRole()], perm)) throw mockErrors.forbidden();
   if (scenario === "error") throw mockErrors.server();
   return fn();
+}
+
+// ---- repair CR-066 #60 / #61 ตั้งค่างานซ่อม (send-back switch) ----
+
+let mockRepairOptions: RepairOptions = { sendBackEnabled: true, updatedAt: "2026-12-07T03:00:00Z", updatedBy: null };
+
+/** #60 GET /settings/repair-options (`settings.repair_options.manage`). */
+export async function getRepairOptions(): Promise<RepairOptions> {
+  if (env.useMocks) return mockRead(() => mockRepairOptions, PERM.settingsRepairOptions);
+  return http.get<RepairOptions>(`${BASE}/repair-options`);
+}
+
+/** #61 PUT /settings/repair-options. Errors: VALIDATION_FAILED, VERSION_CONFLICT. */
+export async function saveRepairOptions(req: { sendBackEnabled: boolean; updatedAt: string | null }): Promise<RepairOptions> {
+  if (env.useMocks) return mockWrite(() => (mockRepairOptions = { sendBackEnabled: req.sendBackEnabled, updatedAt: new Date().toISOString(), updatedBy: mockActor() }), PERM.settingsRepairOptions);
+  return http.put<RepairOptions>(`${BASE}/repair-options`, req);
 }

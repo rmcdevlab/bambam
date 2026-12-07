@@ -13,7 +13,7 @@ const API = "/api/v1/settings";
 /** Every group and sub-menu (CR-006 `_common.md` §2); `soon` items are not links. */
 const FULL_MENU: Record<string, string[]> = {
   สถานที่และอุปกรณ์: ["อาคารและอุปกรณ์", "ประเภทอาคาร", "ประเภทอุปกรณ์", "พิมพ์ป้าย QR"], // + S30 (repair CR-036)
-  การให้บริการ: ["หมวดงานและอาการ", "ประเภทผู้รับเหมา"],
+  การให้บริการ: ["หมวดงานและอาการ", "ประเภทผู้รับเหมา", "ตั้งค่างานซ่อม"], // repair CR-066
   ผู้ใช้งานและสิทธิ์: ["ผู้ใช้งาน", "บทบาทและสิทธิ์", "ประวัติการเปลี่ยนแปลง"],
 };
 const SOON = ["การจองรถ", "การจองห้องประชุม"];
@@ -175,7 +175,7 @@ test.describe("a Role with only อาคารและห้อง", () => {
   });
 });
 
-for (const role of ["employee", "technician", "housekeeper_lead", "security_lead"]) {
+for (const role of ["employee", "housekeeper_lead", "security_lead"]) { // CR-066: no technician role
   test.describe(role, () => {
     test.use({ storageState: auth(role) });
 

@@ -350,7 +350,8 @@ export const mockPeople = {
   kittipat: { id: "a3d9e2b4-0000-4000-8000-000000000012", name: "กิตติพัฒน์ แสงทอง", department: "ฝ่ายจัดซื้อ" },
   malee: person("housekeeper_lead"),
   somsak: person("security_lead"),
-  thanakorn: person("technician"),
+  // CR-066: technicians are Admins; ธนากร stays as sample data (no demo login of their own)
+  thanakorn: { id: "d2e8a1b0-0000-4000-8000-000000000004", name: "ธนากร พึ่งบุญ", department: "ฝ่ายอาคารสถานที่" },
   weera: { id: "d2e8a1b0-0000-4000-8000-000000000014", name: "วีระ มั่นคง", department: "ฝ่ายอาคารสถานที่" },
   suriya: { id: "d2e8a1b0-0000-4000-8000-000000000024", name: "สุริยา ทองมา", department: "ฝ่ายอาคารสถานที่" },
   anucha: { id: "d2e8a1b0-0000-4000-8000-000000000034", name: "อนุชา ใจกล้า", department: "ฝ่ายอาคารสถานที่" },
@@ -521,7 +522,7 @@ function build(s: Seed): TicketDetail {
     workBy: assessedAt ? workBy : null,
     contractor: s.contractor ? { id: s.contractor.id, name: s.contractor.name } : null,
     contractorTypes: s.contractor?.types ?? [],
-    assignee: assessedAt && !s.contractor && s.technician ? { id: s.technician.id, name: s.technician.name, roleName: "ช่างเทคนิค" } : null,
+    assignee: assessedAt && !s.contractor && s.technician ? { id: s.technician.id, name: s.technician.name, roleName: "Admin" } : null,
     autoCloseAt: s.status === "resolved" && s.resolvedAgo !== undefined ? later(3 * DAY - s.resolvedAgo) : null,
     sendBackCount: s.sendBackCount ?? 0,
     rating: s.rating ?? null,

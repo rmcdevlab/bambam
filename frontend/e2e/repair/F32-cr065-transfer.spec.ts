@@ -42,7 +42,8 @@ async function move(api: APIRequestContext, ticketId: string, toUserId: string, 
 
 test.describe("API", () => {
   test("AC1: move → pending → accept: owner Admin, staff-only timeline, e-mail to the other Admin only", async ({ baseURL }, info) => {
-    const admin = await as("admin", baseURL), employee = await as("employee", baseURL), technician = await as("technician", baseURL);
+    const admin = await as("admin", baseURL), employee = await as("employee", baseURL), technician = await as("admin", baseURL);
+    const lead = await as("housekeeper_lead", baseURL); // CR-066: no technician role — a lead is the non-Admin here
     const ticket = await report(employee, tag(info));
 
     // #39 lists the second Admin, never the caller
@@ -54,10 +55,10 @@ test.describe("API", () => {
     expect((await (await admin.post(`${API}/tickets/${ticket.id}/transfer`, { data: { toUserId: secondId, reason: " " } })).json()).error.fields).toMatchObject({ reason: "REQUIRED" });
     const self = await move(admin, ticket.id, adminId);
     expect([self.status(), (await self.json()).error.code]).toEqual([422, "TRANSFER_TARGET_INVALID"]);
-    const notAdmin = await move(admin, ticket.id, await myId(technician));
+    const notAdmin = await move(admin, ticket.id, await myId(lead));
     expect([notAdmin.status(), (await notAdmin.json()).error.code]).toEqual([422, "TRANSFER_TARGET_INVALID"]);
     // other roles cannot move a job
-    expect((await move(technician, ticket.id, secondId)).status()).toBe(403);
+    expect((await move(lead, ticket.id, secondId)).status()).toBe(403);
 
     const sent = await move(admin, ticket.id, secondId);
     expect(sent.status(), await sent.text()).toBe(200);
@@ -107,7 +108,7 @@ test.describe("API", () => {
   });
 
   test("AC2: decline with a reason, cancel by the sender, closing cancels — no owner change", async ({ baseURL }, info) => {
-    const admin = await as("admin", baseURL), employee = await as("employee", baseURL), technician = await as("technician", baseURL);
+    const admin = await as("admin", baseURL), employee = await as("employee", baseURL), technician = await as("admin", baseURL);
     const ticket = await report(employee, tag(info));
 
     expect((await move(admin, ticket.id, secondId)).status()).toBe(200);

@@ -8,13 +8,13 @@ import { API, as, assess, auth, bangkokDay, bangkokToday, confirm, myId, newCont
 
 const nextAction = (page: Page) => page.getByRole("region", { name: "สิ่งที่เกิดขึ้นตอนนี้" });
 
-test.describe("technician", () => {
-  test.use({ storageState: auth("technician") });
+test.describe("admin working tickets (CR-066: technicians are Admins)", () => {
+  test.use({ storageState: auth("admin") });
 
   test("AC1 + AC2: S09 รับเรื่อง oldest first; บันทึกผลซ่อม waits for เริ่มดำเนินการ; in-house job resolved with an after photo", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
     const employee = await as("employee", baseURL);
-    const technician = await as("technician", baseURL);
+    const technician = await as("admin", baseURL);
     const ticket = await report(employee, tag(info));
 
     // S09: every open ticket, รับเรื่อง = waiting for the date, oldest report first (BR-F21-1, CR-015)
@@ -22,14 +22,11 @@ test.describe("technician", () => {
     expect(queue.map((t) => t.createdAt)).toEqual(queue.map((t) => t.createdAt).sort());
     const mine = (await (await technician.get(`${API}/tickets?scope=all&step=awaiting_assessment&q=${ticket.ticketNo}`)).json()).data;
     expect(mine.map((t: { ticketNo: string }) => t.ticketNo)).toEqual([ticket.ticketNo]);
-    const queueResponse = page.waitForResponse(r => r.url().includes("/api/v1/repair/tickets?") && r.request().method() === "GET");
+    // CR-066: S09 งานซ่อม is gone — /repair/work lands on S11 งานทั้งหมด, where the Admin works from รับเรื่อง
     await page.goto("/repair/work");
-    const renderedQueue = (await (await queueResponse).json()).data;
-    await expect(page.getByRole("heading", { name: "งานซ่อม", level: 1 })).toBeVisible();
-    // CR-046: steps are underline tabs (count + label) in the list card.
-    await expect(page.getByRole("group", { name: "ขั้นของงาน" }).getByRole("button", { name: /รับเรื่อง/ })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByText(renderedQueue[0].ticketNo).filter({ visible: true }).first()).toBeVisible();
-    await expect(page.getByText(/แสดง \d+–\d+ จาก \d+ งาน/)).toBeVisible(); // CR-042: 5 per page
+    await expect(page).toHaveURL(/\/repair\/admin\/queue/);
+    await expect(page.getByRole("heading", { name: "งานทั้งหมด", level: 1 })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "เมนูงานซ่อม" }).getByRole("link", { name: "งานซ่อม", exact: true })).toHaveCount(0);
 
     // Not assessed yet: no บันทึกผลซ่อม, the S10 link is blocked, the API refuses (BR-F21-4)
     const early = await technician.post(`${API}/tickets/${ticket.id}/resolve`, { data: { note: "ซ่อมแล้ว", photoIds: [await uploadPhoto(technician)] } });
@@ -86,7 +83,7 @@ test.describe("technician", () => {
   test("AC3 + F24: ช่างภายนอก needs a contractor — เพิ่มช่างภายนอกใหม่ in the dialog; resolve needs its stars; the reporter never sees the name or score", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
     const employee = await as("employee", baseURL);
-    const technician = await as("technician", baseURL);
+    const technician = await as("admin", baseURL);
     const ticket = await report(employee, tag(info));
     const name = tag(info, "ร้านแอร์เย็นฉ่ำ");
 
@@ -157,7 +154,7 @@ test.describe("technician", () => {
   test("AC3b: เลื่อนวันเสร็จ switches ช่างภายนอก → ช่างของบริษัท with a reason; the timeline keeps the change", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
     const employee = await as("employee", baseURL);
-    const technician = await as("technician", baseURL);
+    const technician = await as("admin", baseURL);
     const contractor = await newContractor(technician, tag(info, "ร้านช่างนอก"));
     const ticket = await report(employee, tag(info));
     await assess(technician, ticket.id, { contractorId: contractor.id });
@@ -190,13 +187,13 @@ test.describe("technician", () => {
 
 test("API: technician only; date today or later; an active contractor; its stars kept for the same contractor, asked again for another", async ({ baseURL }, info) => {
   const employee = await as("employee", baseURL);
-  const technician = await as("technician", baseURL);
+  const technician = await as("admin", baseURL);
   const ticket = await report(employee, tag(info));
   const post = (api: typeof technician, action: string, data: object) => api.post(`${API}/tickets/${ticket.id}/${action}`, { data });
   const err = async (res: Awaited<ReturnType<typeof post>>) => [res.status(), (await res.json()).error] as const;
   const assigneeId = await myId(technician); // CR-034: in-house needs the responsible technician
 
-  for (const role of ["employee", "admin", "housekeeper_lead"]) {
+  for (const role of ["employee", "housekeeper_lead"]) { // CR-066: Admin works tickets
     const [status, error] = await err(await post(await as(role, baseURL), "assess", { expectedDoneOn: bangkokToday(), workBy: "in_house" }));
     expect([status, error.code], role).toEqual([403, "NOT_TECHNICIAN"]);
   }
@@ -234,9 +231,10 @@ test("API: technician only; date today or later; an active contractor; its stars
 test.describe("employee", () => {
   test.use({ storageState: auth("employee") });
 
-  test("S09 is the technician's page: the employee gets the forbidden state", async ({ page }) => {
+  test("CR-066: /repair/work redirects to S11, which is Admin only — the employee gets the forbidden state", async ({ page }) => {
     test.slow(); // first visits compile on `next dev`
     await page.goto("/repair/work");
-    await expect(page.getByText("หน้านี้สำหรับช่างเท่านั้น")).toBeVisible();
+    await expect(page).toHaveURL(/\/repair\/admin\/queue/);
+    await expect(page.getByText("หน้านี้สำหรับ Admin เท่านั้น")).toBeVisible();
   });
 });

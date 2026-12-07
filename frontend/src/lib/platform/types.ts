@@ -5,7 +5,8 @@
  * key (custom roles get `r_` + 8 hex). Never branch UI on the key — use `can()` from `./permissions`.
  * repair CR-024: no `executive`.
  */
-export const SEEDED_ROLES = ["super_admin", "employee", "housekeeper_lead", "security_lead", "technician", "admin"] as const;
+// repair CR-066: no technician role — technicians are Admins.
+export const SEEDED_ROLES = ["super_admin", "employee", "housekeeper_lead", "security_lead", "admin"] as const;
 
 export type SeededRole = (typeof SEEDED_ROLES)[number];
 

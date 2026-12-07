@@ -64,7 +64,7 @@ Secondary text uses `text-muted-foreground` (`#667085`); never lighter grey for 
 
 Shadows: `--shadow-card: 0 1px 2px rgb(24 34 56 / .04)` (panels), `--shadow-raised: 0 10px 28px -16px rgb(24 34 56 / .25)` (review card, success card, dialogs). Contrast: every text / background pair ≥ 4.5:1 (white on each step colour ≥ 5:1).
 
-## Colour themes (D-069, default recoloured by D-070, 2026-10-19)
+## Colour themes (D-069, default recoloured by D-070, 2026-10-19) — ~~theme choice~~ removed by repair CR-066: one theme, `default`; the `calm` column below is history only
 
 Two themes, chosen per browser in the account menu → `ธีมสี` (stored in `localStorage` `bambam.theme`, applied before paint by `lib/theme.ts`). A theme only remaps the tokens above under `:root[data-theme="…"]`; components never branch on the theme, so never hard-code a hex in a component.
 

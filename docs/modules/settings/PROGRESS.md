@@ -1,9 +1,10 @@
 # Settings — Progress
 
-**Phase:** P5 Build · **Product stage:** R1 accepted, R2 pending · **Updated:** 2026-12-01
+**Phase:** P5 Build · **Product stage:** R1 accepted, R2 pending · **Updated:** 2026-12-07
 
 ## Now
 
+- Repair CR-066 (built 2026-12-07): no technician role (S24 column, S25 / switcher option gone), new page ตั้งค่างานซ่อม (`settings.repair_options.manage`, #60 / #61, audited `repair_option`), add Role without "คัดลอกจาก Superadmin" (API refuses for everyone). Waiting for owner acceptance.
 - Repair CR-061 (approved 2026-11-26): shared read-only API-key auth also covers existing settings GET routes with existing permission checks. Local API mode has no DB; all key writes are denied. Contract updated; no settings UI/DB change or product-stage advancement. Accepted and deployed 2026-11-26 (`repair-cr-061`); production/private local key active, read/write guard verification passes.
 - Owner authorized committing/pushing branch `release` to verify GHCR deployment. Runner `bambam-rmc-prod` is online and enabled at boot; workflow builds on GitHub-hosted Ubuntu and deploys an immutable digest on the server. First Actions run 44654161312 completed successfully (commit 27ab6b9); the running image is pinned to the published GHCR digest.
 

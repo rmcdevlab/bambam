@@ -36,7 +36,7 @@ test("all native backend modules against PostgreSQL",async()=>{
  try{
  await db.query("DROP SCHEMA IF EXISTS repair CASCADE; DROP SCHEMA IF EXISTS platform CASCADE; DROP TABLE IF EXISTS public.goose_db_version");
  await migrate(db);await initialize();
- const demos=await transaction(async c=>({employee:await demoUser("employee",c),admin:await demoUser("admin",c),tech:await demoUser("technician",c),lead:await demoUser("housekeeper_lead",c),super:await demoUser("super_admin",c)}));
+ const demos=await transaction(async c=>({employee:await demoUser("employee",c),admin:await demoUser("admin",c),tech:await demoUser("admin",c) /* CR-066: technicians are Admins */,lead:await demoUser("housekeeper_lead",c),super:await demoUser("super_admin",c)}));
  const e=demos.employee,a=demos.admin,w=demos.tech,s=demos.super,l=demos.lead;
  let buildings:Row[]=[],categories:Row[]=[],floorId="",roomId="",buildingId="",categoryId="",symptomId="",ticketId="",assetId="",contractorId="",newRole:Row={};
  await test.step("read endpoints return contract-shaped master, dashboard and administration data",async()=>{

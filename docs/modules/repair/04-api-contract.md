@@ -397,6 +397,10 @@ Request `{ "reason": "ยังมีน้ำหยดตอนเปิดแ�
 
 Errors: 400 `VALIDATION_FAILED` (`reason` REQUIRED → กรุณาบอกสิ่งที่ยังไม่เรียบร้อย), 403 `NOT_REPORTER`, 409 `TICKET_CLOSED`, 409 `INVALID_STATE`, 422 `PHOTO_NOT_FOUND`.
 
+(CR-066) While the system switch `repair.send_back_enabled` is off (settings #60 / #61): `allowedActions` never has `send_back`, and this call answers 409 `SEND_BACK_DISABLED` (ตอนนี้ระบบปิดการส่งกลับให้แก้ ประเมินตรวจงานได้อย่างเดียว). Jobs already being reworked carry on.
+
+(CR-066) #8 timeline: transfer events (`transfer_*`) reach only callers with `repair.ticket.transfer` (was: `view_all` or `work`). S11 (#6 `scope=all`) is also the work list: `/repair/work` redirects there. `CostType` CAPEX shows `เลขที่ IO` / `IO {poNo}` (field name `poNo` unchanged).
+
 ### 37. POST /api/v1/repair/tickets/{id}/progress (CR-059)
 Request `{ "note": "สั่งอะไหล่คอมเพรสเซอร์แล้ว คาดว่าของถึงวันพฤหัส", "photoIds": ["e1…"] }` — `note` 1–500 **required**, photos 0–5 (uploaded by the caller, #3). Caller needs `repair.ticket.update_progress` and must be able to see the ticket (#8). Allowed while `in_progress` **after** the assessment (steps `in_repair`, `reworking`). Writes event `progress_updated` (`note`, photos kind `progress`) and touches the ticket's `updatedAt`; no status change. → 200 `<TicketDetail>`.
 

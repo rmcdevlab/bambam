@@ -98,7 +98,6 @@ export const mockRoles: Role[] = [
   { id: "5f75bf9d-49de-5619-af0a-53b0d96f5058", key: "employee", name: "พนักงานทั่วไป", description: "แจ้งซ่อมและติดตามงานของตัวเอง", isSystem: true, isLocked: false, userCount: 412, updatedAt: SEEDED_AT, updatedBy: null },
   { id: "b1c735a0-4a1e-5e0a-af94-f8c879af66eb", key: "housekeeper_lead", name: "หัวหน้าแม่บ้าน", description: "บันทึกและติดตามงานที่ทีมดำเนินการเอง", isSystem: false, isLocked: false, userCount: 1, updatedAt: SEEDED_AT, updatedBy: null },
   { id: "1b93abea-52ba-5e69-92d0-46d66c9689ec", key: "security_lead", name: "หัวหน้ารปภ.", description: "บันทึกและติดตามงานที่ทีมดำเนินการเอง", isSystem: false, isLocked: false, userCount: 1, updatedAt: SEEDED_AT, updatedBy: null },
-  { id: "3c83d3f8-f274-599c-ae39-111c9e23defa", key: "technician", name: "ช่างเทคนิค", description: "รับเรื่อง ดำเนินการ และบันทึกผลซ่อม", isSystem: false, isLocked: false, userCount: 1, updatedAt: SEEDED_AT, updatedBy: null },
   { id: "b736a006-ba77-5545-90ac-9f5387f981ba", key: "admin", name: "Admin", description: "จัดการงานซ่อม สถานที่ อุปกรณ์ และหมวดงาน", isSystem: false, isLocked: false, userCount: 2, updatedAt: SEEDED_AT, updatedBy: null },
   { id: "0d3f6a2c-0000-4000-8000-0000000000c1", key: MOCK_CUSTOM_ROLE, name: "หัวหน้าช่าง", description: "ดูแลงานซ่อมทั้งหมด", isSystem: false, isLocked: false, userCount: 0, updatedAt: "2026-10-26T03:42:00Z", updatedBy: mockPeople.nattapon },
 ];
@@ -123,6 +122,7 @@ const P = {
   assets: "settings.assets.manage",
   categories: "settings.categories.manage",
   contractorTypes: "settings.contractor_types.manage",
+  repairOptions: "settings.repair_options.manage",
   usersView: "settings.users.view",
   users: "settings.users.manage",
   roles: "settings.roles.manage",
@@ -211,15 +211,14 @@ const CATALOG_KEYS = CATALOG.map((p) => p.key);
 const isFixedKey = (k: string) => CATALOG.some((p) => p.key === k && p.isFixed);
 
 const SERVICES = [P.report, P.car, P.room];
-const SETTINGS = [P.locations, P.assets, P.categories, P.contractorTypes, P.usersView, P.users, P.roles, P.audit];
+const SETTINGS = [P.locations, P.assets, P.categories, P.contractorTypes, P.repairOptions, P.usersView, P.users, P.roles, P.audit];
 
 /** Seeded matrix = `01-users.md` defaults + the CR-006 migration; the custom role matches its mock `Me`. */
 const SEEDED_STORED: Record<string, string[]> = {
   employee: [...SERVICES],
   housekeeper_lead: [...SERVICES, P.teamHandle],
   security_lead: [...SERVICES, P.teamHandle],
-  technician: [P.viewAll, P.work, P.updateProgress, P.contractor],
-  admin: [...SERVICES, P.viewAll, P.updateProgress, P.closeAny, P.transfer, P.handoverAny, P.overview, P.building3d, ...SETTINGS],
+  admin: [...SERVICES, P.viewAll, P.work, P.updateProgress, P.closeAny, P.transfer, P.handoverAny, P.contractor, P.overview, P.building3d, ...SETTINGS], // CR-066: + technician rights
   [MOCK_CUSTOM_ROLE]: [...SERVICES, P.viewAll, P.work, P.updateProgress, P.closeAny],
 };
 
@@ -489,8 +488,8 @@ export function mockChangeUserRole(id: string, roleId: string, actor: PersonRef,
 }
 
 userStore.audit = [
-  { id: "a0000000-0000-4000-8000-000000000006", createdAt: "2026-10-26T03:42:00Z", actor: mockPeople.nattapon, action: "permissions_change", entityType: "role", entityId: mockRoles[4].id, entityName: "ช่างเทคนิค", parentName: null, exists: true, changes: [{ field: "permissions", added: ["จัดการช่างภายนอก"], removed: [] }] },
-  { id: "a0000000-0000-4000-8000-000000000005", createdAt: "2026-10-26T03:40:00Z", actor: mockPeople.nattapon, action: "create", entityType: "role", entityId: mockRoles[6].id, entityName: "หัวหน้าช่าง", parentName: null, exists: true, changes: [] },
+  { id: "a0000000-0000-4000-8000-000000000006", createdAt: "2026-10-26T03:42:00Z", actor: mockPeople.nattapon, action: "permissions_change", entityType: "role", entityId: "3c83d3f8-f274-599c-ae39-111c9e23defa" /* the old technician role (CR-066 removed it) */, entityName: "ช่างเทคนิค", parentName: null, exists: true, changes: [{ field: "permissions", added: ["จัดการช่างภายนอก"], removed: [] }] },
+  { id: "a0000000-0000-4000-8000-000000000005", createdAt: "2026-10-26T03:40:00Z", actor: mockPeople.nattapon, action: "create", entityType: "role", entityId: mockRoles.find((r) => r.key === MOCK_CUSTOM_ROLE)!.id, entityName: "หัวหน้าช่าง", parentName: null, exists: true, changes: [] },
   { id: "a0000000-0000-4000-8000-000000000004", createdAt: "2026-10-25T08:15:00Z", actor: mockPeople.paweena, action: "update", entityType: "room", entityId: "r-1a", entityName: "ห้องประชุม 1A", parentName: "อาคาร 1 ชั้น 1", exists: true, changes: [{ field: "name", before: "ห้องประชุมใหญ่", after: "ห้องประชุม 1A" }] },
   { id: "a0000000-0000-4000-8000-000000000003", createdAt: "2026-10-24T04:00:00Z", actor: mockPeople.paweena, action: "deactivate", entityType: "contractor_type", entityId: "ct-air", entityName: "แอร์", parentName: null, exists: true, changes: [] },
   { id: "a0000000-0000-4000-8000-000000000002", createdAt: "2026-10-15T07:02:00Z", actor: mockPeople.nattapon, action: "role_change", entityType: "user", entityId: personId(231), entityName: "ธนากร พึ่งบุญ", parentName: null, exists: true, changes: [{ field: "role", before: "พนักงานทั่วไป", after: "ช่างเทคนิค" }] },

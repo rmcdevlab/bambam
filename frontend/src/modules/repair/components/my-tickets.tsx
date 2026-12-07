@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ChevronRight, RotateCcw } from "lucide-react";
@@ -105,13 +104,6 @@ export function MyTicketsScreen() {
   if (!reports) return <ForbiddenState title="ไม่มีสิทธิ์ดูหน้านี้" />;
 
   return <div className="space-y-4 px-4 pt-3 pb-8 lg:space-y-5 lg:px-0 lg:pt-0">
-    <nav aria-label="เส้นทางหน้า">
-      <ol className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
-        <li><Link href="/" className="rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">หน้าแรก</Link></li>
-        <li aria-hidden><ChevronRight className="size-3.5" /></li>
-        <li aria-current="page" className="text-foreground">ติดตามงานซ่อม</li>
-      </ol>
-    </nav>
     {/* CR-047: one hero banner from output/repair-hero/index.html (replaces the CR-035 mascot panel + navy card). */}
     <RepairHero lead={lead} />
     <Board key={`${q}|${scope}|${status}|${sort}|${page}`} filters={filters} relation={relations.find((r) => r.value === scope)!} onReset={reset} toolbar={toolbar} onPage={(p) => change({ page: p > 1 ? String(p) : null })} />

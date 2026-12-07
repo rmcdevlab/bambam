@@ -164,7 +164,9 @@ export type AuditAction =
   | "category_admins_change";
 
 export type AuditEntityType =
-  | "building" | "floor" | "room" | "category" | "symptom" | "contractor_type" | "role" | "user" | "asset" | "asset_type" | "building_type";
+  | "building" | "floor" | "room" | "category" | "symptom" | "contractor_type" | "role" | "user" | "asset" | "asset_type" | "building_type"
+  /** repair CR-066: ตั้งค่างานซ่อม (the send-back switch). */
+  | "repair_option";
 
 /** One `changes` item: `{field, before, after}` or (permissions) `{field, added, removed}`. */
 export type AuditChange = { field: string; before?: string; after?: string; added?: string[]; removed?: string[] };
@@ -404,3 +406,6 @@ export type SettingsErrorCode =
   | "CATEGORY_NOT_FOUND"
   | "SYMPTOM_NOT_FOUND"
   | "CONTRACTOR_TYPE_NOT_FOUND";
+
+/** repair CR-066 #60 / #61: ตั้งค่างานซ่อม — the send-back switch. `updatedAt` is sent back on save (VERSION_CONFLICT). */
+export type RepairOptions = { sendBackEnabled: boolean; updatedAt: string | null; updatedBy: PersonRef | null };

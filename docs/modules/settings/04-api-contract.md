@@ -483,6 +483,14 @@ Request `{ "userIds": ["e7…"] }` (0…50, distinct) → 200 same body as #58. 
 ### 43. POST /api/v1/settings/contractor-types — `{ "name": "ลิฟต์" }` → 201. 409 `NAME_TAKEN` (case-insensitive, D-041).
 ### 44. PATCH /api/v1/settings/contractor-types/{id} · 45. DELETE /api/v1/settings/contractor-types/{id} — as above (`CONTRACTOR_TYPE_NOT_FOUND`; `inUse` = linked to any contractor).
 
+### 60. GET /api/v1/settings/repair-options (repair CR-066) → `{ "data": { "sendBackEnabled": true, "updatedAt": "…" | null, "updatedBy": <PersonRef> | null } }`
+`settings.repair_options.manage` (default `admin`, `super_admin`). Page ตั้งค่างานซ่อม (`/settings/repair-options`, menu การให้บริการ).
+
+### 61. PUT /api/v1/settings/repair-options (repair CR-066) — `{ "sendBackEnabled": false, "updatedAt": "…" }` → 200 as #60
+400 `sendBackEnabled: REQUIRED | INVALID` (boolean) · 409 `VERSION_CONFLICT` (stale `updatedAt`). A real change is audited: action `update`, entity `repair_option`, `changes: [{ field: "sendBackEnabled", before: "เปิด", after: "ปิด" }]`.
+
+**Role create (#2) since repair CR-066:** `copyFromRoleId` = the Superadmin role → 403 `PERMISSION_GUARD` rule `SUPER_ADMIN` for every caller (also Superadmin).
+
 ---
 
 ## Changes to repair endpoints (repair CR-007, built in the stages above)

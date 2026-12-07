@@ -1,4 +1,7 @@
-import { Suspense } from "react";
-import { TechnicianWorkScreen } from "@/modules/repair/components/technician-work";
-import { TicketSkeleton } from "@/modules/repair/components/ticket-ui";
-export default function TechnicianWorkPage() { return <Suspense fallback={<TicketSkeleton />}><TechnicianWorkScreen /></Suspense>; }
+import { redirect } from "next/navigation";
+
+// repair CR-066: the technician work list (S09) is gone — technicians are Admins and work from งานทั้งหมด (S11).
+// Old links and bookmarks land there.
+export default function TechnicianWorkPage() {
+  redirect("/repair/admin/queue");
+}

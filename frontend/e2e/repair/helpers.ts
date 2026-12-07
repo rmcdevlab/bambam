@@ -1,4 +1,7 @@
+import { writeFileSync } from "node:fs";
 import path from "node:path";
+import stack from "../test-stack.cjs";
+import { person, upsertPerson } from "../settings/people";
 import { expect, request as playwrightRequest, type APIRequestContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 
 // Shared by the repair specs (F03–F07, F21, F24): demo-role API contexts and tickets reported and worked on
@@ -122,6 +125,18 @@ async function act(api: APIRequestContext, id: string, action: string, data: obj
 }
 
 /** The signed-in user's id (`GET /api/v1/me`). */
+/**
+ * repair CR-066: a second Admin (the sample Admin EMP0122 ชไมพร — no extra Admin, so S25 still counts 2) for specs
+ * where one Admin works the job and another Admin must still hear about it (technicians are Admins now).
+ */
+export async function secondAdmin(baseURL: string | undefined): Promise<APIRequestContext> {
+  const p = person("EMP0122");
+  upsertPerson(p, "admin", false);
+  const file = auth("second-admin");
+  writeFileSync(file, JSON.stringify({ cookies: [{ name: "bam_session", value: stack.sessionToken(`code:${p.code}`), domain: "localhost", path: "/", expires: Math.floor(Date.now() / 1000) + 3600, httpOnly: true, secure: true, sameSite: "Lax" as const }], origins: [] }));
+  return as("second-admin", baseURL);
+}
+
 export async function myId(api: APIRequestContext): Promise<string> {
   return (await (await api.get("/api/v1/me")).json()).data.id;
 }
@@ -156,7 +171,7 @@ export async function newContractor(technician: APIRequestContext, name: string)
 
 /** A ticket reported by the employee and resolved by the technician (in house, or by this contractor with 4 stars). */
 export async function resolvedTicket(baseURL: string | undefined, spot: string, contractorId?: string) {
-  const technician = await as("technician", baseURL);
+  const technician = await as("admin", baseURL);
   const ticket = await report(await as("employee", baseURL), spot);
   await assess(technician, ticket.id, { contractorId });
   await resolve(technician, ticket.id, contractorId ? 4 : undefined);

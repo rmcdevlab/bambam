@@ -54,7 +54,8 @@ test.describe("employee", () => {
     await visible(page, `ดูงาน ${tickets[10].ticketNo}`).click();
     await expect(page).toHaveURL(new RegExp(`/repair/tickets/${tickets[10].id}`), { timeout: 30_000 });
     await expect(page.getByText(tickets[10].ticketNo).first()).toBeVisible();
-    await page.getByRole("navigation", { name: "เส้นทางหน้า" }).getByRole("link", { name: "ติดตามงานซ่อม", exact: true }).click();
+    // CR-066: the page path became one back arrow; it returns to the list with its filters
+    await page.getByRole("link", { name: "ย้อนกลับ" }).click();
     await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search).toBe(`/repair/my${kept}`);
     await expect(page.getByText("แสดง 1–10 จาก 11 งาน")).toBeVisible();
 
@@ -64,13 +65,14 @@ test.describe("employee", () => {
 
   test("BR-F06-2 / 3 / 4: my ticket awaiting my rating comes first; a contractor job shows its type only; the progress shows who and when", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
-    const technician = await as("technician", baseURL);
+    const technician = await as("admin", baseURL);
     const contractor = await newContractor(technician, tag(info, "ร้านแอร์ลับ"));
     const ticket = await resolvedTicket(baseURL, tag(info), contractor.id);
     const staff = (await (await technician.get(`${API}/tickets/${ticket.id}`)).json()).data;
 
     await page.goto("/repair/my");
-    await expect(visible(page, /^(ตรวจงาน|ดูงาน) /).first()).toHaveAccessibleName(`ตรวจงาน ${ticket.ticketNo}`);
+    // the desktop and mobile runs each make one at the same moment, so the first row is "a ticket awaiting my rating"
+    await expect(visible(page, /^(ตรวจงาน|ดูงาน) /).first()).toHaveAccessibleName(/^ตรวจงาน /);
     await visible(page, `ตรวจงาน ${ticket.ticketNo}`).click();
     await expect(page).toHaveURL(new RegExp(`/repair/tickets/${ticket.id}`), { timeout: 30_000 });
 

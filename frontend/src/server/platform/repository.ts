@@ -58,7 +58,6 @@ export async function demoUser(role: string, db: PoolClient): Promise<User> {
     employee: ["DEMO-EMPLOYEE", "วรรณา", "สุขประเสริฐ", "ฝ่ายบัญชี", "พนักงานบัญชีอาวุโส"],
     housekeeper_lead: ["DEMO-HOUSEKEEPER-LEAD", "มาลี", "ทองดี", "ฝ่ายอาคารสถานที่", ""],
     security_lead: ["DEMO-SECURITY-LEAD", "สมศักดิ์", "แก้วกล้า", "ฝ่ายอาคารสถานที่", ""],
-    technician: ["DEMO-TECHNICIAN", "ธนากร", "พึ่งบุญ", "ฝ่ายอาคารสถานที่", ""],
     admin: ["DEMO-ADMIN", "ปวีณา", "ศรีสุข", "ศูนย์จัดการงานอาคาร", ""],
     super_admin: ["DEMO-SUPER-ADMIN", "ณัฐพล", "อินทรวงศ์", "ฝ่ายเทคโนโลยีสารสนเทศ", "เจ้าหน้าที่ระบบ"],
   };

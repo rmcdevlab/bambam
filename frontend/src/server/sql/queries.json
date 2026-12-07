@@ -1006,6 +1006,26 @@
       "ids"
     ]
   },
+  "platform.GetAppSetting": {
+    "sql": "SELECT s.key, s.value, s.updated_at,\n       s.updated_by_id AS updated_by_user_id, u.employee_code AS updated_by_employee_code,\n       u.first_name_th AS updated_by_first_name_th, u.last_name_th AS updated_by_last_name_th,\n       u.first_name_en AS updated_by_first_name_en, u.last_name_en AS updated_by_last_name_en,\n       u.department AS updated_by_department\nFROM platform.app_settings s\nLEFT JOIN platform.users u ON u.id = s.updated_by_id\nWHERE s.key = $1;",
+    "params": [
+      "key"
+    ]
+  },
+  "platform.LockAppSetting": {
+    "sql": "SELECT key, value, updated_at FROM platform.app_settings WHERE key = $1 FOR UPDATE;",
+    "params": [
+      "key"
+    ]
+  },
+  "platform.SaveAppSetting": {
+    "sql": "INSERT INTO platform.app_settings (key, value, updated_by_id, updated_at)\nVALUES ($1, $2::jsonb, $3, now())\nON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by_id = EXCLUDED.updated_by_id, updated_at = EXCLUDED.updated_at;",
+    "params": [
+      "key",
+      "value",
+      "actor_id"
+    ]
+  },
   "platform.ListRoomAssets": {
     "sql": "SELECT a.id, a.code, a.name, a.is_active, a.room_id, (a.pos_x IS NOT NULL)::boolean AS placed, a.updated_at,\n       a.label_snapshot, a.label_printed_at, r.name AS room_name, f.name AS floor_name, b.name AS building_name,\n       t.id AS type_id, t.key AS type_key, t.name AS type_name, t.icon AS type_icon,\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\n       ub.department AS updated_by_department\nFROM platform.assets a\nJOIN platform.asset_types t ON t.id = a.asset_type_id\nJOIN platform.rooms r ON r.id = a.room_id\nJOIN platform.floors f ON f.id = r.floor_id\nJOIN platform.buildings b ON b.id = f.building_id\nLEFT JOIN platform.users ub ON ub.id = a.updated_by\nWHERE a.room_id = $1\n  AND ($2::boolean OR a.is_active)\n  AND ($3::uuid IS NULL OR a.asset_type_id = $3::uuid)\n  AND ($4::text IS NULL OR a.code ILIKE '%' || $4::text || '%' OR a.name ILIKE '%' || $4::text || '%')\nORDER BY lower(a.code);",
     "params": [

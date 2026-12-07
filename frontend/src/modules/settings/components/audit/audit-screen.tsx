@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle, Box, Building2, ChevronLeft, ChevronRight, DoorOpen, HardHat, Layers, ListChecks, Search, Shapes, ShieldCheck, Tags, Users,
   type LucideIcon,
+  Wrench,
 } from "lucide-react";
 import { SegmentedControl } from "@/components/shared/segmented-control";
 import { EmptyState, ErrorState, ForbiddenState } from "@/components/shared/states";
@@ -62,11 +63,13 @@ const ENTITY: Record<AuditEntityType, { label: string; icon: LucideIcon }> = {
   asset: { label: "อุปกรณ์", icon: Box },
   asset_type: { label: "ประเภทอุปกรณ์", icon: Shapes },
   building_type: { label: "ประเภทอาคาร", icon: Building2 },
+  repair_option: { label: "ตั้งค่างานซ่อม", icon: Wrench }, // repair CR-066
 };
 
 const FIELD_LABEL: Record<string, string> = {
   name: "ชื่อ", icon: "ไอคอน", description: "คำอธิบาย", sortOrder: "ลำดับ", code: "รหัส", room: "ห้อง", codePrefix: "รหัสนำหน้า",
   mount: "ตำแหน่งติดตั้ง", assetType: "ประเภท", priority: "ความเร่งด่วน", defaultPriority: "ความเร่งด่วนเริ่มต้น", areaTypes: "ประเภทพื้นที่", buildingType: "ประเภทอาคาร", buildingTypes: "ใช้กับประเภทอาคาร",
+  sendBackEnabled: "ผู้แจ้งส่งกลับให้แก้ได้", // repair CR-066
 };
 
 /** Where "รายการ" links while the item exists (S26 Interactions). */

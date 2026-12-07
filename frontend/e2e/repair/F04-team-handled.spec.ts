@@ -54,7 +54,7 @@ test.describe("housekeeper lead", () => {
     expect(d.allowedActions).toContain("handover");
 
     // AC4: never in the technician's open lists.
-    const technician = await as("technician", baseURL);
+    const technician = await as("admin", baseURL);
     const open = (await (await technician.get(`${API}/tickets?scope=all&status=in_progress,resolved&q=${d.ticketNo}`)).json()).data;
     expect(open).toHaveLength(0);
 

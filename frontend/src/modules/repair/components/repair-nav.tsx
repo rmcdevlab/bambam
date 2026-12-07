@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { HardHat, ListChecks, ListOrdered, Wrench, type LucideIcon } from "lucide-react";
+import { HardHat, ListChecks, ListOrdered, type LucideIcon } from "lucide-react";
 import { useCurrentUser } from "@/components/shared/me-provider";
 import { can, PERM, seesRepairQueue } from "@/lib/platform/permissions";
 import type { Me } from "@/lib/platform/types";
@@ -16,17 +16,15 @@ type Item = { label: string; href: string; icon: LucideIcon };
 
 const TRACK: Item = { label: "ติดตามงานซ่อม", href: "/repair/my", icon: ListChecks };
 const CONTRACTORS: Item = { label: "ช่างภายนอก", href: "/repair/contractors", icon: HardHat };
-const WORK: Item = { label: "งานซ่อม", href: "/repair/work", icon: Wrench };
 const QUEUE: Item = { label: "งานทั้งหมด", href: "/repair/admin/queue", icon: ListOrdered };
 
 /**
- * D-050: งานซ่อม = `work`; ช่างภายนอก = `contractor.manage` or the manager queue.
+ * D-050: ช่างภายนอก = `contractor.manage` or the manager queue.
  * CR-034: ติดตามงานซ่อม = `report`. CR-053: ภาพรวมอาคาร removed (the building overview lives on the admin home, S29).
- * Owner 2026-12-02: no งานซ่อม for a repair manager (Admin / Superadmin) even when the role can also work tickets.
+ * CR-066: the technician list งานซ่อม (S09) is gone; technicians are Admins and work from งานทั้งหมด.
  */
 function itemsFor(me: Me): Item[] {
   const items = can(me, PERM.ticketReport) ? [TRACK] : [];
-  if (can(me, PERM.ticketWork) && !seesRepairQueue(me)) items.push(WORK);
   if (seesRepairQueue(me)) items.push(QUEUE);
   if (can(me, PERM.contractorManage) || seesRepairQueue(me)) items.push(CONTRACTORS);
   return items.length > 1 ? items : [];

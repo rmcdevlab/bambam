@@ -1,5 +1,6 @@
 import { appPath } from "@/lib/app-path";
 import "server-only";
+import { sendBackEnabled } from "./options";
 import { rows, one, ref, camel, type Row, type DB } from "../platform/query";
 import type { User } from "../platform/service";
 export const photo = (id:string)=>({id,thumbUrl:appPath(`/api/v1/repair/photos/${id}?size=thumb`),url:appPath(`/api/v1/repair/photos/${id}?size=full`)});
@@ -24,7 +25,7 @@ export async function summary(r:Row,u:User,db?:DB) {
  autoCloseAt:r.auto_close_at,sendBackCount:r.send_back_count,rating:r.rating,createdAt:r.created_at,assessedAt:r.assessed_at,resolvedAt:r.resolved_at,closedAt:r.closed_at,updatedAt:r.updated_at,
  pendingTransfer:transferOf(pending)};
 }
-/** CR-065: transfer events are staff only (Admin + technician). */
+/** CR-065: transfer events are staff only; CR-066: only for people who can move jobs (`repair.ticket.transfer`, Admin / Superadmin). */
 const TRANSFER_EVENTS=new Set(["transfer_requested","transfer_accepted","transfer_declined","transfer_cancelled"]);
 /** CR-064: contractor names stay staff-only (`view_all`, like `TicketSummary.contractor`) in repairer_changed too. */
 function eventData(e:Row,u:User) {
@@ -38,13 +39,13 @@ export async function detail(id:string,u:User,db?:DB) {
  const s=await summary(r,u,db),photos=await rows("repair.ListTicketPhotos",{ticket_id:id},db),allEvents=await rows("repair.ListTicketEvents",{ticket_id:id},db);
  const byEvent=(eventId:string)=>photos.filter(p=>p.event_id===eventId).map(p=>photo(p.photo_id));
  const actions:string[]=[],blocked:Record<string,string>={},staff=u.permissions.includes("repair.ticket.view_all")||u.permissions.includes("repair.ticket.work");
- const events=staff?allEvents:allEvents.filter(e=>!TRANSFER_EVENTS.has(e.type));
+ const events=u.permissions.includes("repair.ticket.transfer")?allEvents:allEvents.filter(e=>!TRANSFER_EVENTS.has(e.type));
  // CR-064: a CPO job (nobody named yet) records no result until the repairer is named; the repairer changes via #38.
  if(r.status==="in_progress"&&u.permissions.includes("repair.ticket.work")){actions.push("assess");
   if(!r.expected_done_on||!r.work_by)blocked.resolve="ASSESSMENT_REQUIRED";else{actions.push("change_repairer");if(r.work_by==="cpo")blocked.resolve="REPAIRER_REQUIRED";else actions.push("resolve");}}
  // CR-059: progress updates while in repair or reworking (assessed, not yet resolved).
  if(r.status==="in_progress"&&r.expected_done_on&&u.permissions.includes("repair.ticket.update_progress"))actions.push("update_progress");
- if(r.status==="resolved"&&r.reporter_id===u.id)actions.push("confirm","send_back");
+ if(r.status==="resolved"&&r.reporter_id===u.id){actions.push("confirm");if(await sendBackEnabled(db))actions.push("send_back");} // CR-066: the send-back switch
  if(r.status!=="closed"&&u.permissions.includes("repair.ticket.close_any"))actions.push("close");
  // CR-065 (F32): move (Admin, nothing pending) · accept / decline (the receiver) · cancel (the sender).
  const pending=r.status!=="closed"?(await rows("repair.PendingTransfersForTickets",{ticket_ids:[id]},db))[0]:undefined;

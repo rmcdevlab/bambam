@@ -7,7 +7,7 @@ import type { DemoUser, Me, Role } from "./types";
 
 const ALL_PERMISSIONS: string[] = Object.values(PERM);
 const SERVICES = [PERM.carBookingUse, PERM.roomBookingUse];
-const ADMIN_SETTINGS = [PERM.settingsLocations, PERM.settingsAssets, PERM.settingsCategories, PERM.settingsContractorTypes,
+const ADMIN_SETTINGS = [PERM.settingsLocations, PERM.settingsAssets, PERM.settingsCategories, PERM.settingsContractorTypes, PERM.settingsRepairOptions,
   PERM.settingsUsersView, PERM.settingsUsers, PERM.settingsRoles, PERM.settingsAudit];
 
 /** A custom role made in S24 (settings P2 example), to exercise "roles are data" in mock mode. */
@@ -71,23 +71,6 @@ export const mockMeByRole: Record<Role, Me> = {
     roleName: "หัวหน้ารปภ.",
     permissions: [PERM.ticketReport, PERM.ticketTeamHandle, ...SERVICES],
   },
-  technician: {
-    ...base,
-    id: "d2e8a1b0-0000-4000-8000-000000000004",
-    employeeCode: "DEMO-TECHNICIAN",
-    name: "ธนากร พึ่งบุญ",
-    position: null,
-    department: "ฝ่ายอาคารสถานที่",
-    division: null,
-    email: null,
-    role: "technician",
-    roleName: "ช่างเทคนิค",
-    permissions: [PERM.ticketViewAll, PERM.ticketWork, PERM.ticketUpdateProgress, PERM.contractorManage],
-    technicianCategories: [
-      { id: "6f1c2a90-0000-4000-8000-000000000001", name: "ระบบปรับอากาศ" },
-      { id: "6f1c2a90-0000-4000-8000-000000000002", name: "ไฟฟ้าและแสงสว่าง" },
-    ],
-  },
   admin: {
     ...base,
     id: "b1c2d3e4-0000-4000-8000-000000000005",
@@ -99,7 +82,7 @@ export const mockMeByRole: Record<Role, Me> = {
     email: null,
     role: "admin",
     roleName: "Admin",
-    permissions: [PERM.ticketReport, PERM.ticketViewAll, PERM.ticketUpdateProgress, PERM.ticketCloseAny, PERM.ticketHandoverAny, PERM.overviewView, PERM.building3dView, ...SERVICES, ...ADMIN_SETTINGS],
+    permissions: [PERM.ticketReport, PERM.ticketViewAll, PERM.ticketWork, PERM.ticketUpdateProgress, PERM.ticketCloseAny, PERM.ticketTransfer, PERM.ticketHandoverAny, PERM.contractorManage, PERM.overviewView, PERM.building3dView, ...SERVICES, ...ADMIN_SETTINGS],
   },
   [MOCK_CUSTOM_ROLE]: {
     ...base,

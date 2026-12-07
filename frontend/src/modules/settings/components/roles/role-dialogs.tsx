@@ -172,7 +172,7 @@ export function RoleFormDialog({ role, roles, copyable, open, onOpenChange, onSa
                 invalid={!!errors.start}
                 options={[
                   { value: BASE, label: "สิทธิ์พื้นฐานเท่านั้น" },
-                  ...roles.map((r) =>
+                  ...roles.filter((r) => r.key !== "super_admin").map((r) => // CR-066: no "คัดลอกจาก Superadmin"
                     copyable(r.id)
                       ? { value: r.id, label: `คัดลอกจาก ${r.name}` }
                       : { value: r.id, label: `คัดลอกจาก ${r.name}`, description: "มีสิทธิ์ตั้งค่าระบบที่คุณไม่มี", disabled: true },

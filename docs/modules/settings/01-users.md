@@ -76,6 +76,8 @@ Status: APPROVED (2026-10-16) · CR-001 applied 2026-10-26 (Admin persona, fixed
 
 (repair CR-024) The `executive` column was removed from both tables.
 
+(repair CR-066) The `technician` column is gone: every technician became `admin`, and `admin` gained `repair.ticket.work` and `repair.contractor.manage`. New settings key `settings.repair_options.manage` ตั้งค่างานซ่อม (send-back switch) — default `admin`, `super_admin`.
+
 🔒 = แก้ไม่ได้ ระบบจองรถ / จองห้องจะเพิ่มกลุ่มสิทธิ์ของตัวเองเมื่อถึง discovery ของระบบนั้น
 
 **กลุ่ม "ตั้งค่าระบบ" (CR-001) — ทุกช่องล็อก ผูกกับ role key ไม่เก็บใน matrix ไม่ถูกคัดลอก**

@@ -1,4 +1,5 @@
 import "server-only";
+import { sendBackEnabled } from "./options";
 import { randomUUID } from "node:crypto";
 export { list } from "../platform/http";
 import { list } from "../platform/http";
@@ -179,7 +180,8 @@ export async function action(id:string,action:string,u:User,b:Row) {
    if(action==="confirm"){
     if(b.rating==null)invalid({rating:"REQUIRED"});if(!Number.isInteger(b.rating)||b.rating<1||b.rating>5)invalid({rating:"INVALID"});const comment=text(b.comment,"comment",500);
     await query("repair.ConfirmTicket",{id,rating:b.rating,rating_comment:nullable(comment),now},db);await event(db,id,u,"confirmed",nullable(comment),{rating:b.rating},[],null,now);await cancelOnClose(db,[id],now);
-   }else{const reason=text(b.reason,"reason",500,true);await query("repair.SendBackTicket",{id,now},db);await event(db,id,u,"sent_back",reason,{},ids(b.photoIds,"photoIds",0,5),"send_back");}
+   }else{if(!(await sendBackEnabled(db)))fail("SEND_BACK_DISABLED","conflict"); // CR-066
+    const reason=text(b.reason,"reason",500,true);await query("repair.SendBackTicket",{id,now},db);await event(db,id,u,"sent_back",reason,{},ids(b.photoIds,"photoIds",0,5),"send_back");}
   }else if(action==="progress"){
    // CR-059: a progress update (message 1–500 + 0–5 photos) while the job is in repair or reworking — after เริ่มดำเนินการ, before the result.
    await visible(id,u,db);state("in_progress");if(!t.expected_done_on)fail("INVALID_STATE","conflict");

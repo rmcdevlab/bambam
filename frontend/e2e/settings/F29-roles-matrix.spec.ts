@@ -76,29 +76,30 @@ test.describe("desktop", () => {
 
     const cell = (perm: string, role: string) => page.getByRole("checkbox", { name: `${perm} — ${role}` });
     // 01-users.md defaults
-    await expect(cell("ดูทุกงาน", "ช่างเทคนิค")).toBeChecked();
-    await expect(cell("จัดการช่างภายนอก", "ช่างเทคนิค")).toBeChecked();
+    // repair CR-066: no ช่างเทคนิค column; Admin holds the technician rights
+    await expect(cell("ดูทุกงาน", "ช่างเทคนิค")).toHaveCount(0);
+    for (const p of ["ดูทุกงาน", "ดำเนินการและบันทึกผลซ่อม", "จัดการช่างภายนอก"]) await expect(cell(p, "Admin")).toBeChecked();
     await expect(cell("ดูทุกงาน", "พนักงานทั่วไป")).not.toBeChecked();
     await expect(cell("บันทึกงานทีมทำเอง", "หัวหน้าแม่บ้าน")).toBeChecked();
     await expect(cell("ปิดงานใดก็ได้", "Admin")).toBeChecked();
     // Superadmin: ticked and disabled
     await expect(cell("ปิดงานใดก็ได้", "Superadmin")).toBeChecked();
     await expect(cell("ปิดงานใดก็ได้", "Superadmin")).toBeDisabled();
-    // CR-006 defaults: reporting is a key (every seeded role but technician)
+    // CR-006 defaults: reporting is a key (every seeded role; CR-066 removed the technician, the one without it)
     await expect(cell("แจ้งซ่อม", "พนักงานทั่วไป")).toBeChecked();
-    await expect(cell("แจ้งซ่อม", "ช่างเทคนิค")).not.toBeChecked();
+    await expect(cell("แจ้งซ่อม", "Admin")).toBeChecked();
     // ตั้งค่าระบบ: Admin has every key; no longer fixed — a Superadmin can tick it for any role but Superadmin
     const settings = page.getByRole("region", { name: "ตั้งค่าระบบ" });
     await expect(settings.getByText("กำหนดโดยระบบ")).toHaveCount(0);
-    const keys = ["อาคารและห้อง", "อุปกรณ์และประเภทอุปกรณ์", "หมวดงานและอาการ", "ประเภทผู้รับเหมา", "ดูรายชื่อผู้ใช้", "เปลี่ยน role ผู้ใช้", "Role และสิทธิ์", "ประวัติการเปลี่ยนแปลง"];
+    const keys = ["อาคารและห้อง", "อุปกรณ์และประเภทอุปกรณ์", "หมวดงานและอาการ", "ประเภทผู้รับเหมา", "ตั้งค่างานซ่อม", "ดูรายชื่อผู้ใช้", "เปลี่ยน role ผู้ใช้", "Role และสิทธิ์", "ประวัติการเปลี่ยนแปลง"];
     for (const p of keys) {
       await expect(cell(p, "Admin")).toBeChecked();
       await expect(cell(p, "Admin")).toBeEnabled();
       await expect(cell(p, "Superadmin")).toBeChecked();
       await expect(cell(p, "Superadmin")).toBeDisabled();
     }
-    await expect(cell("เปลี่ยน role ผู้ใช้", "ช่างเทคนิค")).not.toBeChecked();
-    await expect(cell("เปลี่ยน role ผู้ใช้", "ช่างเทคนิค")).toBeEnabled();
+    await expect(cell("เปลี่ยน role ผู้ใช้", "หัวหน้าแม่บ้าน")).not.toBeChecked();
+    await expect(cell("เปลี่ยน role ผู้ใช้", "หัวหน้าแม่บ้าน")).toBeEnabled();
   });
 
   test("AC2: grant → the role's user gets it on the next request; revoke → refused again", async ({ page, baseURL }) => {
@@ -147,7 +148,7 @@ test.describe("desktop", () => {
     }
   });
 
-  test("AC3 / AC4: add Role copied from ช่างเทคนิค (same ticks, highlighted, in the switcher), edit, delete", async ({ page, baseURL }) => {
+  test("AC3 / AC4: add Role copied from หัวหน้าแม่บ้าน (CR-066; same ticks, highlighted, in the switcher), edit, delete", async ({ page, baseURL }) => {
     test.slow();
     const name = unique("หัวหน้าช่าง");
     const renamed = `${name} ก`;
@@ -170,20 +171,20 @@ test.describe("desktop", () => {
 
       await form.getByLabel("ชื่อ Role").fill(name);
       await form.getByRole("combobox").click();
-      await page.getByRole("option", { name: "คัดลอกจาก ช่างเทคนิค" }).click();
+      await expect(page.getByRole("option", { name: "คัดลอกจาก Superadmin" })).toHaveCount(0); // CR-066
+      await page.getByRole("option", { name: "คัดลอกจาก หัวหน้าแม่บ้าน" }).click();
       await expect(form.getByText("คัดลอกได้เฉพาะ Role ที่มีสิทธิ์ตั้งค่าระบบไม่เกินของคุณ")).toBeVisible();
       await form.getByRole("button", { name: "เพิ่ม Role" }).click();
       await expect(page.getByText(`เพิ่ม Role "${name}" แล้ว`)).toBeVisible();
 
       const row = page.getByRole("region", { name: "ระบบแจ้งซ่อม" }).getByRole("row").filter({ hasText: name });
       await expect(row).toHaveClass(/bg-secondary/);
-      for (const p of ["ดูทุกงาน", "ดำเนินการและบันทึกผลซ่อม", "จัดการช่างภายนอก"]) {
+      for (const p of ["แจ้งซ่อม", "บันทึกงานทีมทำเอง"]) {
         await expect(page.getByRole("checkbox", { name: `${p} — ${name}` })).toBeChecked();
       }
       await expect(page.getByRole("checkbox", { name: `ปิดงานใดก็ได้ — ${name}` })).not.toBeChecked();
-      // the technician has no settings key and no report (CR-006), so neither has the copy
+      // the lead has no settings key, so neither has the copy
       await expect(page.getByRole("checkbox", { name: `อาคารและห้อง — ${name}` })).not.toBeChecked();
-      await expect(page.getByRole("checkbox", { name: `แจ้งซ่อม — ${name}` })).not.toBeChecked();
 
       // the role switcher (dev/UAT) lists it
       const demo: { roleName: string }[] = (await (await api.get("/api/v1/dev/demo-users")).json()).data;
@@ -297,12 +298,12 @@ test.describe("mobile", () => {
     test.slow();
     await openMatrix(page);
     await page.getByRole("combobox").click();
-    await page.getByRole("dialog", { name: "เลือก Role ที่ต้องการตั้งค่า" }).getByRole("option", { name: /^ช่างเทคนิค/ }).click();
-    const sw = page.getByRole("switch", { name: "จัดการช่างภายนอก — ช่างเทคนิค" });
+    await page.getByRole("dialog", { name: "เลือก Role ที่ต้องการตั้งค่า" }).getByRole("option", { name: /^หัวหน้าแม่บ้าน/ }).click(); // CR-066: no ช่างเทคนิค
+    const sw = page.getByRole("switch", { name: "บันทึกงานทีมทำเอง — หัวหน้าแม่บ้าน" });
     await expect(sw).toBeChecked();
     await sw.click();
     await expect(page.getByText("เปลี่ยนสิทธิ์ 1 รายการ")).toBeVisible();
-    await expect(page.getByRole("switch", { name: "อาคารและห้อง — ช่างเทคนิค" })).toBeEnabled(); // tickable since CR-006
+    await expect(page.getByRole("switch", { name: "อาคารและห้อง — หัวหน้าแม่บ้าน" })).toBeEnabled(); // tickable since CR-006
 
     await page.getByRole("combobox").click();
     await page.getByRole("dialog", { name: "เลือก Role ที่ต้องการตั้งค่า" }).getByRole("option", { name: /^Admin/ }).click();

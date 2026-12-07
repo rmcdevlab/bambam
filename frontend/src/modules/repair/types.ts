@@ -159,7 +159,7 @@ export type TicketResult = {
   cost: TicketCost | null;
 };
 
-/** CR-062: `budget` in baht for GA / CAPEX (else null), `poNo` (เลขที่ PO) for CAPEX (else null). */
+/** CR-062: `budget` in baht for GA / CAPEX (else null), `poNo` (เลขที่ IO, CR-066) for CAPEX (else null). */
 export type TicketCost = { type: CostType; budget: number | null; poNo: string | null };
 
 /** CR-064: one side of `repairer_changed`. `contractor` is staff-only (`view_all`), like `TicketSummary.contractor`. */
@@ -646,6 +646,8 @@ export type RepairErrorCode =
   | "UNAUTHENTICATED"
   // CR-065 (#39–#43)
   | "TRANSFER_PENDING" | "TRANSFER_NOT_PENDING" | "TRANSFER_TARGET_INVALID" | "NOT_TRANSFER_TARGET" | "NOT_TRANSFER_SENDER"
+  /** CR-066: #12 while the send-back switch is off. */
+  | "SEND_BACK_DISABLED"
   | "VALIDATION_FAILED"
   | "FORBIDDEN"
   | "TICKET_NOT_FOUND"

@@ -16,7 +16,7 @@ test.describe("employee session", () => {
     await page.getByRole("button", { name: "เปลี่ยน" }).first().click();
     const picker = page.getByRole("radiogroup", { name: "เลือกบทบาท" });
     await expect(picker).toBeVisible();
-    for (const name of ["พนักงานทั่วไป", "ช่าง", "Admin"]) await expect(picker).toContainText(name);
+    for (const name of ["พนักงานทั่วไป", "หัวหน้าแม่บ้าน", "Admin"]) await expect(picker).toContainText(name); // CR-066: no ช่างเทคนิค
     await expect(picker).not.toContainText("ผู้บริหาร");
   });
 

@@ -5,12 +5,12 @@ import { API, as, auth, confirm, newContractor, report, resolvedTicket, tag } fr
 // history kept); admin reads the list, scores and job history; everyone else is refused
 // (BR-F24-1 / 2 / 4 / 5). Picking a contractor while assessing is covered by F21. Real API.
 
-test.describe("technician", () => {
-  test.use({ storageState: auth("technician") });
+test.describe("admin working tickets (CR-066: technicians are Admins)", () => {
+  test.use({ storageState: auth("admin") });
 
   test("AC7: S18 add (name + type required, existing type reused) → search → edit → deactivate; history stays", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
-    const technician = await as("technician", baseURL);
+    const technician = await as("admin", baseURL);
     const name = tag(info, "ร้านไฟฟ้ารุ่งเรือง");
 
     // BR-F24-2: a type name that exists (any case, spaces collapsed) returns that type
@@ -61,12 +61,12 @@ test.describe("technician", () => {
   });
 });
 
-test.describe("technician", () => {
-  test.use({ storageState: auth("technician") });
+test.describe("admin working tickets (CR-066: technicians are Admins)", () => {
+  test.use({ storageState: auth("admin") });
 
   test("AC8 (CR-023): a name that exists is refused — ดูร้านนี้ on S18, เลือกร้านนี้ from เริ่มดำเนินการ; a deactivated one says re-activate", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
-    const technician = await as("technician", baseURL);
+    const technician = await as("admin", baseURL);
     const active = await newContractor(technician, tag(info, "ร้านซ้ำ"));
     const inactive = await newContractor(technician, tag(info, "ร้านเลิกจ้าง"));
     const off = await technician.put(`${API}/contractors/${inactive.id}`, { data: { name: inactive.name, typeIds: inactive.types.map((t) => t.id), isActive: false } });
@@ -118,34 +118,7 @@ test.describe("technician", () => {
   });
 });
 
-for (const role of ["admin"]) {
-  test.describe(role, () => {
-    test.use({ storageState: auth(role) });
-
-    test(`AC7: ${role} reads the list, score and job history; no add or edit`, async ({ page, baseURL }, info) => {
-      test.slow(); // first visits compile on `next dev`
-      const contractor = await newContractor(await as("technician", baseURL), tag(info, "ร้านแอร์ดูอย่างเดียว"));
-      const ticket = await resolvedTicket(baseURL, tag(info), contractor.id);
-      await confirm(await as("employee", baseURL), ticket.id, 3);
-
-      await page.goto("/repair/contractors");
-      await expect(page.getByRole("heading", { name: "ช่างภายนอก", exact: true })).toBeVisible();
-      await expect(page.getByRole("button", { name: "เพิ่มช่างภายนอก" })).toHaveCount(0);
-      await page.getByLabel("ค้นหาชื่อร้าน หรือผู้ติดต่อ").fill(contractor.name);
-      const row = page.getByRole("link").filter({ hasText: contractor.name });
-      await expect(page.locator("tr, li").filter({ has: row }).filter({ visible: true })).toContainText("4.0");
-      await expect(page.locator("tr, li").filter({ has: row }).filter({ visible: true })).toContainText("1 งาน");
-      await row.click();
-      await expect(page.getByRole("heading", { name: "ประวัติงาน (1)" })).toBeVisible();
-      await expect(page.getByText(ticket.ticketNo)).toBeVisible();
-      await expect(page.getByText("ผู้แจ้งให้ 3 ดาว")).toBeVisible();
-      await expect(page.getByRole("button", { name: "แก้ไข" })).toHaveCount(0);
-
-      const res = await (await as(role, baseURL)).post(`${API}/contractors`, { data: { name: "ร้านใหม่", typeIds: contractor.types.map((t) => t.id) } });
-      expect([res.status(), (await res.json()).error.code]).toEqual([403, "NOT_TECHNICIAN"]);
-    });
-  });
-}
+// repair CR-066: Admin now holds repair.contractor.manage (technicians are Admins), so no seeded role is read-only on S18.
 
 for (const role of ["employee", "housekeeper_lead"]) {
   test.describe(role, () => {

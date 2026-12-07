@@ -7,19 +7,19 @@ import { API, as, assess, attachVia, auth, bangkokDay, confirm, myId, report, re
 
 const nextAction = (page: Page) => page.getByRole("region", { name: "สิ่งที่เกิดขึ้นตอนนี้" });
 
-test.describe("technician", () => {
-  test.use({ storageState: auth("technician") });
+test.describe("admin working tickets (CR-066: technicians are Admins)", () => {
+  test.use({ storageState: auth("admin") });
 
   test("AC4 + AC5 + AC6: picker defaults to me; reschedule needs a reason; S10 card + รายละเอียดการซ่อม", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
     const employee = await as("employee", baseURL);
-    const technician = await as("technician", baseURL);
+    const technician = await as("admin", baseURL);
     const me = (await (await technician.get("/api/v1/me")).json()).data as { id: string; name: string };
     const ticket = await report(employee, tag(info));
 
     // #36 lists users whose role has repair.ticket.work — the technician, not the employee
     const techs = (await (await technician.get(`${API}/technicians`)).json()).data as { id: string; roleName: string }[];
-    expect(techs.find((t) => t.id === me.id)).toMatchObject({ roleName: "ช่างเทคนิค" });
+    expect(techs.find((t) => t.id === me.id)).toMatchObject({ roleName: "Admin" }); // CR-066
     expect(techs.map((t) => t.id)).not.toContain(await myId(employee));
     expect((await employee.get(`${API}/technicians`)).status()).toBe(403);
 
@@ -33,7 +33,7 @@ test.describe("technician", () => {
     await confirmPopup(page, "เริ่มดำเนินการ"); // CR-044
     await expect(page.getByText("เริ่มดำเนินการแล้ว ผู้แจ้งจะเห็นวันที่คาดว่าจะเสร็จในหน้างาน")).toBeVisible();
     const assessed = (await (await technician.get(`${API}/tickets/${ticket.id}`)).json()).data;
-    expect(assessed.assignee).toMatchObject({ id: me.id, name: me.name, roleName: "ช่างเทคนิค" });
+    expect(assessed.assignee).toMatchObject({ id: me.id, name: me.name, roleName: "Admin" }); // CR-066
     await expect(page.getByText("ช่างผู้รับผิดชอบ", { exact: true })).toBeVisible();
 
     // เลื่อนวันเสร็จ: a new date without a reason is blocked
@@ -65,14 +65,14 @@ test.describe("technician", () => {
 
   test("AC4 + AC5 (API): assigneeId required / must work tickets; reason required on reschedule, not on re-accept", async ({ baseURL }, info) => {
     const employee = await as("employee", baseURL);
-    const technician = await as("technician", baseURL);
-    const admin = await as("admin", baseURL);
+    const technician = await as("admin", baseURL);
+    const lead = await as("housekeeper_lead", baseURL); // CR-066: Admin works tickets now; a lead does not
     const ticket = await report(employee, tag(info));
     const post = (data: object) => technician.post(`${API}/tickets/${ticket.id}/assess`, { data });
 
     const missing = await post({ expectedDoneOn: bangkokDay(1), workBy: "in_house" });
     expect([missing.status(), (await missing.json()).error.fields]).toEqual([400, { assigneeId: "REQUIRED" }]);
-    const invalid = await post({ expectedDoneOn: bangkokDay(1), workBy: "in_house", assigneeId: await myId(admin) });
+    const invalid = await post({ expectedDoneOn: bangkokDay(1), workBy: "in_house", assigneeId: await myId(lead) });
     expect([invalid.status(), (await invalid.json()).error.code]).toEqual([422, "ASSIGNEE_INVALID"]);
 
     await assess(technician, ticket.id, { on: bangkokDay(1) });

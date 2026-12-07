@@ -1,7 +1,7 @@
 "use client";
 
 /* eslint-disable @next/next/no-img-element -- Authenticated API paths and mock data URLs require plain images (HANDOFF). */
-import Link from "next/link";
+import { BackButton } from "@/components/shared/back-button";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Tabs } from "radix-ui";
 import {
@@ -49,11 +49,10 @@ const STEP_ICON: Record<TicketStep, LucideIcon> = {
 export function TicketDetailScreen({ id }: { id: string }) {
   const me = useCurrentUser();
   const staff = seesRepairQueue(me);
-  // owner 2026-12-02: Admin / Superadmin go back to งานทั้งหมด even when they can also work tickets
-  const technician = can(me, PERM.ticketWork) && !staff;
-  const [backHref] = useState(() => (technician ? "/repair/work" : ticketReturnHref(id, staff ? "/repair/admin/queue" : "/repair/my")));
+  // CR-066: whoever works tickets goes back to งานทั้งหมด (S09 งานซ่อม is gone)
+  const [backHref] = useState(() => ticketReturnHref(id, staff ? "/repair/admin/queue" : "/repair/my"));
   const { ticket, loading, error, reload, replace } = useTicket(id);
-  const listLabel = technician ? "งานซ่อม" : backHref.startsWith("/repair/admin/queue") ? "งานทั้งหมด" : "ติดตามงานซ่อม";
+  const listLabel = backHref.startsWith("/repair/admin/queue") ? "งานทั้งหมด" : "ติดตามงานซ่อม";
   // CR-019: one container as wide as the navbar (the shell is max-w-7xl); CR-039: prints the report, not this card.
   return <div className="w-full px-4 pt-4 pb-8 lg:px-0 lg:pt-1 print:p-0">
     {loading ? <TicketSkeleton /> : error ? <TicketFailure error={error} onRetry={reload} />
@@ -116,13 +115,7 @@ function Heading({ ticket, back }: { ticket: TicketDetail; back: { href: string;
   }
   return <header className="px-4 pt-3 pb-5 sm:px-7 sm:pb-6">
     <div className="flex items-center gap-2">
-      <nav aria-label="เส้นทางหน้า" className="mr-auto">
-        <ol className="flex min-h-11 items-center gap-1.5 text-[13px] text-muted-foreground">
-          <li><Link href="/" className="rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">หน้าแรก</Link></li>
-          <li aria-hidden><ChevronRight className="size-3.5" /></li>
-          <li><Link href={back.href} className="rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">{back.label}</Link></li>
-        </ol>
-      </nav>
+      <BackButton href={back.href} className="-ml-2.5 mr-auto" />
       <Button type="button" variant="outline" className="h-10 px-3" onClick={() => savePdf(ticket.ticketNo)}><FileDown aria-hidden />บันทึก PDF</Button>
     </div>
     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -195,7 +188,7 @@ function ReviewBand({ ticket, actions }: { ticket: TicketDetail; actions: Action
     </div>
     <div className="mt-2 flex flex-col gap-1 border-t border-primary-foreground/20 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <span className="flex items-start gap-1.5 py-1.5 text-xs leading-5 text-primary-foreground/88"><Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-        {autoClose ? `ประเมินภายใน ${autoClose} ก่อนระบบปิดงานอัตโนมัติ` : "ตรวจรูปหลังซ่อม แล้วประเมินหรือส่งกลับให้แก้"}</span>
+        {autoClose ? `ประเมินภายใน ${autoClose} ก่อนระบบปิดงานอัตโนมัติ` : actions.allowed.has("send_back") ? "ตรวจรูปหลังซ่อม แล้วประเมินหรือส่งกลับให้แก้" : "ตรวจรูปหลังซ่อม แล้วประเมินตรวจงาน"}</span>
       {/* CR-045: framed, so it reads as the second choice and not as a footnote. */}
       {actions.allowed.has("send_back") && <button type="button" onClick={actions.sendBack}
         className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 self-start rounded-md border border-primary-foreground/70 px-3.5 text-[13px] font-semibold outline-none transition-colors hover:bg-primary-foreground/12 focus-visible:ring-2 focus-visible:ring-primary-foreground motion-reduce:transition-none max-sm:my-1 sm:self-auto">
@@ -280,7 +273,7 @@ function NextAction({ ticket, viewer, story, meId, actions, onTransfer }: { tick
         break;
       case "awaiting_rating":
         title = "ซ่อมเสร็จแล้ว รอคุณตรวจงาน";
-        desc = "อ่านผลการซ่อมด้านล่าง แล้วประเมินตรวจงาน หากยังพบปัญหา ส่งกลับให้แก้ได้";
+        desc = actions.allowed.has("send_back") ? "อ่านผลการซ่อมด้านล่าง แล้วประเมินตรวจงาน หากยังพบปัญหา ส่งกลับให้แก้ได้" : "อ่านผลการซ่อมด้านล่าง แล้วประเมินตรวจงาน"; // CR-066
         note = autoClose ? `ถ้าไม่ได้ตอบ ระบบจะปิดงานให้เองวันที่ ${autoClose}` : "";
         if (actions.allowed.has("confirm")) buttons.push(primary("ประเมินตรวจงาน", Star, () => actions.confirm(0)));
         if (actions.allowed.has("send_back")) buttons.push(outline("ส่งกลับให้แก้", RotateCcw, actions.sendBack));
@@ -596,9 +589,13 @@ function StageItem({ stage: s, next, onUpdate }: { stage: Stage; next?: Stage; o
       {s.desc && <p className={cn("mt-0.5 text-sm leading-5.5 wrap-break-word", s.state === "later" ? "text-muted-foreground/90" : "text-muted-foreground")}>{s.desc}</p>}
       {s.photos && <EventPhotos photos={s.photos} />}
       {s.sub.length > 0 && <ul className="mt-2 grid gap-2 border-l border-border pl-3">{s.sub.map((e) => e.kind === "progress" ? <ProgressCard key={e.id} item={e} />
-        : <li key={e.id} className={cn("text-[13px] leading-5", e.warn ? "text-status-rework" : "text-muted-foreground")}>
-          <b className="font-semibold">{e.title}</b>{e.detail && ` · ${e.detail}`}<time className="block text-xs opacity-80">{dateTime(e.at)}</time>
-          {e.photos && <EventPhotos photos={e.photos} />}
+        : <li key={e.id} data-sub-activity className={cn("flex gap-2 text-[13px] leading-5", e.warn ? "text-status-rework" : "text-muted-foreground")}>
+          {/* CR-066: a bullet in front of every sub-activity so the lines read as a list */}
+          <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-current opacity-70" />
+          <div className="min-w-0">
+            <b className="font-semibold">{e.title}</b>{e.detail && ` · ${e.detail}`}<time className="block text-xs opacity-80">{dateTime(e.at)}</time>
+            {e.photos && <EventPhotos photos={e.photos} />}
+          </div>
         </li>)}</ul>}
       {onUpdate && <button type="button" onClick={onUpdate}
         className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-primary/45 bg-secondary/30 px-3 text-sm font-semibold text-primary outline-none transition-colors hover:bg-secondary/70 focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none">

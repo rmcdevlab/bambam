@@ -74,15 +74,15 @@ test.describe("reporter", () => {
     expect(d).toMatchObject({ status: "in_progress", step: "reworking", sendBackCount: 1, allowedActions: [] });
     expect(d.timeline[0]).toMatchObject({ type: "sent_back", note: "ยังมีน้ำหยดเมื่อเปิดแอร์เกิน 1 ชั่วโมง" });
     expect(d.timeline[0].photos).toHaveLength(1);
-    const queue = (await (await (await as("technician", baseURL)).get(`${API}/tickets?scope=all&step=reworking&q=${ticket.ticketNo}`)).json()).data;
+    const queue = (await (await (await as("admin", baseURL)).get(`${API}/tickets?scope=all&step=reworking&q=${ticket.ticketNo}`)).json()).data;
     expect(queue.map((t: { ticketNo: string }) => t.ticketNo)).toEqual([ticket.ticketNo]);
-    await resolve(await as("technician", baseURL), ticket.id);
+    await resolve(await as("admin", baseURL), ticket.id);
     await confirm(await as("employee", baseURL), ticket.id);
   });
 });
 
-test.describe("technician", () => {
-  test.use({ storageState: auth("technician") });
+test.describe("admin working tickets (CR-066: technicians are Admins)", () => {
+  test.use({ storageState: auth("admin") });
 
   test("AC5: after a send back the technician sees the reason, records the fix again; the reporter closes it", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
@@ -120,7 +120,7 @@ test("API: only the reporter rates or sends back; stars 1–5 required; a reason
     return [res.status(), (await res.json()).error] as const;
   };
 
-  for (const role of ["technician", "admin", "security_lead"]) {
+  for (const role of ["admin", "security_lead"]) { // CR-066: no technician role
     expect((await post(role, "confirm", { rating: 5 }))[1].code, role).toBe("NOT_REPORTER");
     expect((await post(role, "send-back", { reason: "ยังไม่ดี", photoIds: [] }))[1].code, role).toBe("NOT_REPORTER");
   }

@@ -11,11 +11,12 @@ const PAGES = [
   { path: "/settings/buildings", api: "/api/v1/settings/buildings" },
   { path: "/settings/categories", api: "/api/v1/settings/categories" },
   { path: "/settings/contractor-types", api: "/api/v1/settings/contractor-types" },
+  { path: "/settings/repair-options", api: "/api/v1/settings/repair-options" }, // repair CR-066
   { path: "/settings/users", api: "/api/v1/settings/users" },
   { path: "/settings/roles", api: "/api/v1/settings/permissions" },
   { path: "/settings/audit", api: "/api/v1/settings/audit" },
 ];
-const ROLES = ["employee", "housekeeper_lead", "security_lead", "technician", "admin", "super_admin"] as const;
+const ROLES = ["employee", "housekeeper_lead", "security_lead", "admin", "super_admin"] as const; // CR-066: no technician
 const allowed = (role: string) => role === "super_admin" || role === "admin";
 
 test.describe("API", () => {
@@ -34,7 +35,7 @@ test.describe("API", () => {
 
 test.describe("pages", () => {
   test.skip(({ isMobile }) => isMobile, "the drawer variant is covered by F25-settings-entry");
-  for (const role of ["technician", "admin"] as const) {
+  for (const role of ["housekeeper_lead", "admin"] as const) { // CR-066: a lead stands in for the old technician
     test(`${role}: every settings page shows its content or the Forbidden state`, async ({ browser, baseURL }) => {
       test.slow(); // first visits compile on `next dev`
       const ctx = await browser.newContext({ storageState: auth(role), baseURL });

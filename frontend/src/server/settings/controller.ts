@@ -7,9 +7,10 @@ import * as access from "./access";
 import * as place from "./places";
 import * as master from "../repair/master";
 import * as categoryAdmins from "../repair/category-admins";
+import * as repairOptions from "../repair/options";
 export async function settings(request:NextRequest,u:User,path:string[],body:Row) {
  const [resource,id,op,last]=path,method=request.method,url=request.nextUrl;
- const perms:Record<string,string[]>={roles:["settings.roles.manage","settings.users.manage","settings.users.view"],permissions:["settings.roles.manage"],users:["settings.users.manage","settings.users.view"],audit:["settings.audit.view"],buildings:["settings.locations.manage","settings.assets.manage"],rooms:[op==="assets"?"settings.assets.manage":"settings.locations.manage"],"building-types":["settings.locations.manage","settings.categories.manage"],assets:["settings.assets.manage"],"asset-types":["settings.assets.manage"],categories:["settings.categories.manage"],symptoms:["settings.categories.manage"],"contractor-types":["settings.contractor_types.manage"]};
+ const perms:Record<string,string[]>={roles:["settings.roles.manage","settings.users.manage","settings.users.view"],permissions:["settings.roles.manage"],users:["settings.users.manage","settings.users.view"],audit:["settings.audit.view"],buildings:["settings.locations.manage","settings.assets.manage"],rooms:[op==="assets"?"settings.assets.manage":"settings.locations.manage"],"building-types":["settings.locations.manage","settings.categories.manage"],assets:["settings.assets.manage"],"asset-types":["settings.assets.manage"],categories:["settings.categories.manage"],symptoms:["settings.categories.manage"],"contractor-types":["settings.contractor_types.manage"],"repair-options":["settings.repair_options.manage"]};
  if(!perms[resource])fail("NOT_FOUND","not_found");permit(u.permissions,...perms[resource]);
  if(method==="GET"){
   if(resource==="roles"&&!id)return access.roles(u);if(resource==="permissions"&&!id)return access.matrix(u);
@@ -23,6 +24,8 @@ export async function settings(request:NextRequest,u:User,path:string[],body:Row
   if(resource==="categories"&&!id)return master.masters("category");if(resource==="contractor-types"&&!id)return master.masters("contractor_type");
  }
  if(resource==="roles"&&["POST","PATCH","DELETE"].includes(method)){const out=await access.saveRole(u,id?uuid(id):null,body,method==="DELETE");return method==="DELETE"?new NextResponse(null,{status:204}):NextResponse.json({data:out},{status:method==="POST"?201:200});}
+ if(resource==="repair-options"&&!id&&method==="GET")return repairOptions.get(); // repair CR-066 #60
+ if(resource==="repair-options"&&!id&&method==="PUT")return repairOptions.save(u,body); // repair CR-066 #61
  if(resource==="permissions"&&method==="PUT")return access.saveMatrix(u,body);
  if(resource==="users"&&id&&op==="role"&&method==="PUT")return access.setUserRole(u,uuid(id),body);
  if((resource==="buildings"||resource==="rooms")&&id&&method==="PATCH")return place.rename(u,resource==="buildings"?"building":"room",uuid(id),body);
