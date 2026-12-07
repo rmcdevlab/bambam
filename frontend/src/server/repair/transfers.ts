@@ -10,7 +10,7 @@ import { event, mail, getTicket, can } from "./service";
 // CR-065 (F32): โยกงาน. An Admin moves an open ticket to another Admin with a reason; it waits until the receiver
 // accepts (→ owner Admin) or declines with a reason; the sender may cancel while it waits; closing cancels it.
 // Transfers are staff-only and mail only the two Admins involved (notify.ts). Every Admin still sees and acts on
-// every ticket (BR-F32-5).
+// every ticket (BR-F32-5). CR-068: "Admin" = whoever holds `repair.ticket.transfer` (repair.admins view).
 
 export const TRANSFER = "repair.ticket.transfer";
 const personRef = async (id: string, db: DB) => {

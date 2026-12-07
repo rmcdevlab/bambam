@@ -395,17 +395,20 @@ ON CONFLICT (ticket_id, user_id) DO NOTHING;
 
 -- name: ListTechnicians :many
 -- #36 (CR-034): everyone whose role has `repair.ticket.work`; super_admin has every key in code (BR-F25-1).
+-- CR-068: demo users only while the role switcher is on (platform.demo_users_visible()).
 SELECT st.id, st.name, st.role_name
 FROM repair.staff st
-WHERE st.role_key = 'super_admin' OR EXISTS (
+JOIN platform.users u ON u.id = st.id
+WHERE (NOT u.is_demo OR platform.demo_users_visible()) AND (st.role_key = 'super_admin' OR EXISTS (
     SELECT 1 FROM platform.role_permissions rp JOIN platform.roles r ON r.id = rp.role_id
-    WHERE r.key = st.role_key AND rp.permission = 'repair.ticket.work')
+    WHERE r.key = st.role_key AND rp.permission = 'repair.ticket.work'))
 ORDER BY st.name COLLATE "th-x-icu", st.id;
 
 -- name: IsTechnician :one
 -- #9 (CR-034): the picked assignee still has `repair.ticket.work` (same rule as ListTechnicians).
 SELECT EXISTS (
     SELECT 1 FROM repair.staff st
-    WHERE st.id = @id AND (st.role_key = 'super_admin' OR EXISTS (
+    JOIN platform.users u ON u.id = st.id
+    WHERE st.id = @id AND (NOT u.is_demo OR platform.demo_users_visible()) AND (st.role_key = 'super_admin' OR EXISTS (
         SELECT 1 FROM platform.role_permissions rp JOIN platform.roles r ON r.id = rp.role_id
         WHERE r.key = st.role_key AND rp.permission = 'repair.ticket.work')))::boolean;

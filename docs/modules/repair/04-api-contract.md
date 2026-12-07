@@ -485,7 +485,7 @@ Built in Stage 3: works from any open status (BR-F08B-1); writes event `admin_cl
 Rules: `02-flows.md` F32. Every call below returns `<TicketDetail>` (except #39), writes one timeline event and queues the transfer e-mail (BR-F32-6) in the same transaction. A ticket closed in any way while a transfer waits cancels it (`transfer_cancelled`, `data.auto: true`, no e-mail).
 
 ### 39. GET /api/v1/repair/admins?ticketId=
-Targets for the `โยกให้` list: active users with role `admin`, by name; with `ticketId` the caller and that ticket's owner Admin are left out. Needs `repair.ticket.transfer`, else 403 `FORBIDDEN`.
+Targets for the `โยกให้` list: active users whose role has `repair.ticket.transfer` (super_admin always; demo users only while the role switcher is on) (CR-068), by name; with `ticketId` the caller and that ticket's owner Admin are left out. Needs `repair.ticket.transfer`, else 403 `FORBIDDEN`.
 ```json
 { "data": [ { "id": "e7…", "name": "ชไมพร รัตนพันธ์", "department": "ศูนย์จัดการงานอาคาร", "categories": [ { "id": "6f1c…", "name": "ระบบปรับอากาศ" } ] } ] }
 ```
@@ -494,7 +494,7 @@ Targets for the `โยกให้` list: active users with role `admin`, by na
 Request `{ "toUserId": "e7…", "reason": "งานแอร์อยู่ในหมวดที่คุณชไมพรดูแล" }` (`reason` 1–500, trimmed) → 200 `<TicketDetail>` with `pendingTransfer`. Event `transfer_requested`; e-mail to the receiver (`มีงานโยกมาให้คุณ`).
 
 ### 41. POST /api/v1/repair/tickets/{id}/transfer/accept
-No body. Caller = the pending transfer's receiver, still role `admin`. → `owner_admin_id` = caller, transfer `accepted`, event `transfer_accepted`, e-mail to the sender (`Admin รับงานที่คุณโยกแล้ว`).
+No body. Caller = the pending transfer's receiver, still holding `repair.ticket.transfer` (CR-068). → `owner_admin_id` = caller, transfer `accepted`, event `transfer_accepted`, e-mail to the sender (`Admin รับงานที่คุณโยกแล้ว`).
 
 ### 42. POST /api/v1/repair/tickets/{id}/transfer/decline
 Request `{ "reason": "หมวดนี้ไม่ได้อยู่ในความดูแลของฉัน" }` (1–500). Caller = the receiver. → transfer `declined`, owner unchanged, event `transfer_declined`, e-mail to the sender with the reason (`Admin ไม่รับงานที่คุณโยก`).

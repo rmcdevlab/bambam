@@ -88,15 +88,32 @@ function headline(v: TicketEmailView) {
   return v.events[0]?.title || "อัปเดตงานแจ้งซ่อม";
 }
 
-function facts(v: TicketEmailView): [string, string][] {
+/**
+ * One row of the fact table. Owner 2026-12-07: weight follows importance — what identifies the job and what the reader
+ * acts on (number, title, status, due date, priority) is bold / coloured; context (category, place, people) is regular.
+ */
+type Fact = { label: string; value: string; strong?: boolean; badge?: Tone; tone?: string };
+type Tone = { fg: string; bg: string };
+
+// App step / priority colours (globals.css) with solid tints — e-mail clients need hex, not 10 % alpha.
+const STEP_TONE: Record<TicketStep, Tone> = {
+  awaiting_assessment: { fg: "#8C6600", bg: "#F6F1E3" }, in_repair: { fg: "#2741FA", bg: "#EFF2FF" },
+  reworking: { fg: "#B42318", bg: "#FBEBEA" }, awaiting_rating: { fg: "#B93D0A", bg: "#FCEEE7" }, closed: { fg: "#0B7A5E", bg: "#E6F3EF" },
+};
+const PRIORITY_TONE: Record<string, string> = { "ฉุกเฉิน": "#B42318", "สูง": "#B54708", "ปกติ": "#2741FA", "ต่ำ": "#475467" };
+
+function facts(v: TicketEmailView): Fact[] {
   const t = v.ticket;
   return [
-    ["เลขที่งาน", t.no], ["เรื่อง", t.title || "—"], ["หมวดงาน", t.category], ["สถานที่", t.place],
-    ["สถานะ", t.step === "awaiting_rating" && v.role === "reporter" ? "เสร็จ · รอคุณประเมินตรวจงาน" : STEP_TEXT[t.step]],
-    ...(t.expectedDoneOn ? [["คาดว่าจะเสร็จ", t.expectedDoneOn] as [string, string]] : []),
-    ["ผู้แจ้ง", t.reporter],
-    ...(t.repairer ? [["ผู้ซ่อม", t.repairer] as [string, string]] : []),
-    ...(t.priority ? [["ความเร่งด่วน", t.priority] as [string, string]] : []),
+    { label: "เลขที่งาน", value: t.no, strong: true },
+    { label: "เรื่อง", value: t.title || "—", strong: true },
+    { label: "สถานะ", value: t.step === "awaiting_rating" && v.role === "reporter" ? "เสร็จ · รอคุณประเมินตรวจงาน" : STEP_TEXT[t.step], badge: STEP_TONE[t.step] },
+    ...(t.expectedDoneOn ? [{ label: "คาดว่าจะเสร็จ", value: t.expectedDoneOn, strong: true }] : []),
+    ...(t.priority ? [{ label: "ความเร่งด่วน", value: t.priority, strong: true, tone: PRIORITY_TONE[t.priority] }] : []),
+    { label: "หมวดงาน", value: t.category },
+    { label: "สถานที่", value: t.place },
+    { label: "ผู้แจ้ง", value: t.reporter },
+    ...(t.repairer ? [{ label: "ผู้ซ่อม", value: t.repairer }] : []),
   ];
 }
 
@@ -120,7 +137,8 @@ export function renderTicketEmail(v: TicketEmailView): RenderedEmail {
   const title = headline(v);
   const action = v.role === "reporter" && v.types.includes("resolved") ? "ดูผลซ่อมและประเมินตรวจงาน" : "เปิดดูงานใน BAMBAM";
   const why = `${v.role === "transfer" ? "คุณได้รับอีเมลนี้เพราะเกี่ยวข้องกับการโยกงานนี้" : v.role === "admin" ? "คุณได้รับอีเมลนี้เพราะเป็น Admin ผู้ดูแลงานนี้" : `คุณได้รับอีเมลนี้เพราะเป็น${ROLE_TEXT[v.role]}ของงานนี้`} · ส่งอัตโนมัติจาก BAMBAM โปรดอย่าตอบกลับ`;
-  return layout({ subject: `[BAMBAM] ${v.ticket.no} · ${title}`, eyebrow: v.ticket.no, title, events: v.events, rows: facts(v), link: v.link, action, why });
+  return layout({ subject: `[BAMBAM] ${v.ticket.no} · ${title}`, eyebrow: v.ticket.no, title, eventsLabel: "ความเคลื่อนไหว", events: v.events,
+    rowsLabel: "รายละเอียดงาน", rows: facts(v), link: v.link, action, why });
 }
 
 /** CR-065 (settings BR-F27-4): an Admin was added to / removed from the Admins who look after a category. */
@@ -134,6 +152,8 @@ export type CategoryAdminEmailView = {
   admins: string[];
   /** S11 filtered by this category on production. */
   link: string;
+  /** CR-067: what happens to the category's job mail while it has no Admins (default: every Admin gets it). */
+  noOwnerFallback?: "all_admins" | "none";
 };
 
 export function renderCategoryAdminEmail(v: CategoryAdminEmailView): RenderedEmail {
@@ -143,23 +163,63 @@ export function renderCategoryAdminEmail(v: CategoryAdminEmailView): RenderedEma
     : "ต่อจากนี้คุณจะไม่ได้รับอีเมลงานหมวดนี้ ยกเว้นงานที่คุณเป็น Admin ผู้ดูแล";
   return layout({
     subject: `[BAMBAM] หมวดงาน ${v.category} · ${title}`, eyebrow: `หมวดงาน ${v.category}`, title,
+    eventsLabel: "การเปลี่ยนแปลง",
     events: [{ type: "category_admins_changed", title: added ? "เพิ่มคุณเป็น Admin ผู้ดูแล" : "นำคุณออกจาก Admin ผู้ดูแล", detail, by: `เปลี่ยนโดย ${v.by}`, at: v.at }],
-    rows: [["หมวดงาน", v.category], ["Admin ผู้ดูแลตอนนี้", v.admins.length ? v.admins.join(", ") : "ไม่มี · อีเมลงานหมวดนี้ส่งถึง Admin ทุกคน"]],
+    rowsLabel: "ข้อมูลหมวดงาน",
+    rows: [{ label: "หมวดงาน", value: v.category, strong: true },
+      { label: "Admin ผู้ดูแลตอนนี้", value: v.admins.length ? v.admins.join(", ")
+        : v.noOwnerFallback === "none" ? "ไม่มี · อีเมลงานหมวดนี้ไม่ส่งถึง Admin" : "ไม่มี · อีเมลงานหมวดนี้ส่งถึง Admin ทุกคน" }],
     link: v.link, action: "ดูงานหมวดนี้ใน BAMBAM",
     why: "คุณได้รับอีเมลนี้เพราะหมวดงานที่คุณดูแลมีการเปลี่ยนแปลง · ส่งอัตโนมัติจาก BAMBAM โปรดอย่าตอบกลับ",
   });
 }
 
-type Layout = { subject: string; eyebrow: string; title: string; events: EmailEvent[]; rows: [string, string][]; link: string; action: string; why: string };
+type Layout = {
+  subject: string; eyebrow: string; title: string; eventsLabel: string; events: EmailEvent[]; rowsLabel: string; rows: Fact[];
+  link: string; action: string; why: string;
+};
 
-/** The one layout every BAMBAM e-mail uses (owner 2026-12-01). `by` is shown as given when it already reads "…โดย …". */
-function layout({ subject, eyebrow, title, events: list, rows, link, action, why }: Layout): RenderedEmail {
-  const byLine = (by: string) => (by && !by.includes("โดย") ? `โดย ${by}` : by);
-  const events = list.map((l) => `<tr><td style="padding:16px 0;border-top:1px solid ${C.line}">
-<div style="font-size:18px;line-height:1.5;font-weight:700;color:${C.ink}">${esc(l.title)}</div>
-${l.detail ? `<div style="margin-top:6px;font-size:18px;line-height:1.6;color:${C.ink};white-space:pre-wrap">${esc(l.detail)}</div>` : ""}
-<div style="margin-top:6px;font-size:15px;line-height:1.5;color:${C.muted}">${esc(join(byLine(l.by), l.at))}</div></td></tr>`).join("");
-  const table = rows.map(([k, val]) => `<tr><td style="padding:6px 16px 6px 0;font-size:16px;line-height:1.5;color:${C.muted};white-space:nowrap;vertical-align:top">${esc(k)}</td><td style="padding:6px 0;font-size:17px;line-height:1.5;color:${C.ink}">${esc(val)}</td></tr>`).join("");
+/** "1 ธ.ค. 2569 13:45 น." → ["1 ธ.ค. 2569", "13:45 น."] for the date column; anything else stays whole. */
+function splitAt(at: string): [string, string] {
+  const m = /^(.+?)\s+(\d{1,2}:\d{2}\s*น\.)$/.exec(at.trim());
+  return m ? [m[1], m[2]] : [at, ""];
+}
+/** "ธนากร" → ["โดย ", "ธนากร"]; "เปลี่ยนโดย ปวีณา" stays as written, the name after "โดย " is the bold part. */
+function splitBy(by: string): [string, string] {
+  if (!by) return ["", ""];
+  const i = by.lastIndexOf("โดย ");
+  return i < 0 ? ["โดย ", by] : [by.slice(0, i + 4), by.slice(i + 4)];
+}
+
+const sectionLabel = (label: string) =>
+  `<div style="margin:0 0 10px;font-size:15px;line-height:1.4;font-weight:700;letter-spacing:.02em;color:${C.muted}">${esc(label)}</div>`;
+/** A bordered table (rounded where the client allows; square in Outlook desktop). */
+const box = (inner: string) =>
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ${C.line};border-radius:12px;border-collapse:separate;overflow:hidden">${inner}</table>`;
+
+/**
+ * The one layout every BAMBAM e-mail uses (owner 2026-12-01; tables + type hierarchy owner 2026-12-07):
+ * blue bar · eyebrow + heading · "what happened" table (date | event) · fact table · button · footer.
+ */
+function layout({ subject, eyebrow, title, eventsLabel, events: list, rowsLabel, rows, link, action, why }: Layout): RenderedEmail {
+  const events = list.map((l, i) => {
+    const [date, time] = splitAt(l.at), [byPrefix, byName] = splitBy(l.by);
+    // Date strip above each event (not a side column): a 375 px phone keeps the full width for the text.
+    const top = i ? `border-top:1px solid ${C.line};` : "";
+    return `<tr><td bgcolor="${C.soft}" style="padding:8px 16px;${top}background:${C.soft};border-bottom:1px solid ${C.line};font-size:15px;line-height:1.4">
+<span style="font-weight:700;color:${C.ink}">${esc(date)}</span>${time ? `<span style="color:${C.muted}">&nbsp;·&nbsp;${esc(time)}</span>` : ""}</td></tr>
+<tr><td valign="top" style="padding:12px 16px 14px">
+<div style="font-size:18px;line-height:1.45;font-weight:700;color:${C.ink}">${esc(l.title)}</div>
+${l.detail ? `<div style="margin-top:4px;font-size:17px;line-height:1.6;font-weight:400;color:${C.ink};white-space:pre-wrap">${esc(l.detail)}</div>` : ""}
+${byName ? `<div style="margin-top:6px;font-size:14px;line-height:1.5;color:${C.muted}">${esc(byPrefix)}<span style="font-weight:600;color:${C.ink}">${esc(byName)}</span></div>` : ""}</td></tr>`;
+  }).join("");
+  const value = (f: Fact) => f.badge
+    ? `<span style="display:inline-block;padding:2px 12px;border-radius:10px;background:${f.badge.bg};color:${f.badge.fg};font-size:16px;line-height:1.6;font-weight:700">&#9679;&nbsp;${esc(f.value)}</span>`
+    : `<span style="font-size:${f.strong ? 18 : 17}px;font-weight:${f.strong ? 700 : 400};color:${f.tone ?? C.ink}">${esc(f.value)}</span>`;
+  const table = rows.map((f, i) => {
+    const top = i ? `border-top:1px solid ${C.line};` : "";
+    return `<tr><td width="32%" valign="top" bgcolor="${C.soft}" style="width:32%;padding:11px 12px;white-space:nowrap;${top}background:${C.soft};border-right:1px solid ${C.line};font-size:15px;line-height:1.5;font-weight:500;color:${C.muted}">${esc(f.label)}</td><td valign="top" style="padding:11px 16px;${top}line-height:1.5">${value(f)}</td></tr>`;
+  }).join("");
   const html = `<!doctype html><html lang="th" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(subject)}</title>
 <!--[if !mso]><!--><link href="${FONT_LINK}" rel="stylesheet"><!--<![endif]-->
 <!--[if mso]><style>body,table,td,div,p,a,span,h1{font-family:Tahoma,Arial,sans-serif !important}</style><![endif]--></head>
@@ -173,16 +233,18 @@ ${l.detail ? `<div style="margin-top:6px;font-size:18px;line-height:1.6;color:${
 <td valign="middle" style="padding-left:14px;border-left:1px solid #8C9BFC;color:${C.white};font-size:18px;line-height:1.4;font-weight:700">ระบบแจ้งซ่อม</td>
 </tr></table></td></tr>
 <tr><td style="padding:24px 24px 8px">
-<div style="font-size:15px;line-height:1.4;color:${C.muted}">${esc(eyebrow)}</div>
-<h1 style="margin:6px 0 0;font-size:26px;line-height:1.4;font-weight:700;color:${C.ink}">${esc(title)}</h1>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:16px">${events}</table>
+<div style="font-size:15px;line-height:1.4;font-weight:600;letter-spacing:.02em;color:${C.brand}">${esc(eyebrow)}</div>
+<h1 style="margin:4px 0 0;font-size:26px;line-height:1.4;font-weight:700;color:${C.ink}">${esc(title)}</h1>
 </td></tr>
-<tr><td style="padding:8px 24px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.soft}" style="background:${C.soft};border-radius:10px"><tr><td style="padding:14px 18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${table}</table></td></tr></table></td></tr>
+<tr><td style="padding:16px 24px 0">${sectionLabel(eventsLabel)}${box(events)}</td></tr>
+<tr><td style="padding:24px 24px 0">${sectionLabel(rowsLabel)}${box(table)}</td></tr>
 <tr><td style="padding:24px 24px 28px">${button(link, action)}</td></tr>
 <tr><td style="padding:18px 24px;border-top:1px solid ${C.line};font-size:14px;line-height:1.5;color:${C.muted}">${esc(why)}</td></tr>
 </table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`;
-  const text = [title, eyebrow, "",
-    ...list.flatMap((l) => [l.title, ...(l.detail ? [l.detail] : []), join(byLine(l.by), l.at), ""]),
-    ...rows.map(([k, val]) => `${k}: ${val}`), "", `${action}: ${link}`, "", why].join("\n");
+  // Plain text: the same sections, underlined, so it scans in clients that block HTML.
+  const rule = "—".repeat(24);
+  const text = [eyebrow, title, "", eventsLabel, rule,
+    ...list.flatMap((l) => { const [p, n] = splitBy(l.by); return [`[${l.at}] ${l.title}`, ...(l.detail ? [l.detail] : []), ...(n ? [`${p}${n}`] : []), ""]; }),
+    rowsLabel, rule, ...rows.map((f) => `${f.label}: ${f.value}`), "", `${action}: ${link}`, "", why].join("\n");
   return { subject, html, text };
 }

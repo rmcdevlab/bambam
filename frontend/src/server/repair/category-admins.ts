@@ -6,6 +6,7 @@ import { audit } from "../platform/audit";
 import { queueEmails, kickEmails, type OutgoingEmail } from "../platform/mailer";
 import type { User } from "../platform/service";
 import { renderCategoryAdminEmail } from "./email-template";
+import { emailRules } from "./email-rules";
 
 // CR-065 (settings BR-F27-3 / BR-F27-4): the Admins who look after a category (settings S22, #58 / #59). Saving mails
 // every Admin who was added or removed (not the person who saved, not people without an address), audited as
@@ -59,11 +60,11 @@ async function mailChange(db: DB, u: User, categoryId: string, category: string,
   if (!targets.length) return;
   const people = await rows("repair.PeopleEmails", { ids: targets.map((t) => t.id) }, db);
   const by = (await one("repair.UserEmail", { id: u.id }, db)).name as string, at = new Date();
-  const link = `${config().publicUrl}/repair/admin/queue?category=${categoryId}`;
+  const link = `${config().publicUrl}/repair/admin/queue?category=${categoryId}`, { noOwnerFallback } = await emailRules(db);
   const messages: OutgoingEmail[] = targets.flatMap((t) => {
     const p = people.find((x) => x.id === t.id), email = String(p?.email ?? "").trim();
     if (!p || !email) return [];
-    const m = renderCategoryAdminEmail({ change: t.change, category, by, at: `${thaiDay.format(at)} ${thaiTime.format(at)} น.`, admins: now, link });
+    const m = renderCategoryAdminEmail({ change: t.change, category, by, at: `${thaiDay.format(at)} ${thaiTime.format(at)} น.`, admins: now, link, noOwnerFallback });
     return [{ toUserId: t.id, toEmail: email, recipientRole: "category_admin", subject: m.subject, html: m.html, text: m.text }];
   });
   await queueEmails(db, { type: "repair.category", id: categoryId, topic: "category_admins_changed" }, messages);

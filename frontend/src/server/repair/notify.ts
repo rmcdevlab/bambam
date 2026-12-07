@@ -4,6 +4,8 @@ import { queueEmails, type OutgoingEmail } from "../platform/mailer";
 import { one, rows, type DB, type Row } from "../platform/query";
 import { step as stepOf } from "./repository";
 import { renderTicketEmail, type EmailEvent, type EmailRole, type TicketEmailView, type TicketStep } from "./email-template";
+import { receives, type EmailRelationship } from "@/lib/repair-email-rules";
+import { emailRules } from "./email-rules";
 
 // CR-063: one e-mail per person for every action that adds to a ticket's timeline (incl. the report itself).
 // Recipients: reporter, followers, the responsible technician(s) and the Admins (CR-065: the owner Admin → the
@@ -12,6 +14,8 @@ import { renderTicketEmail, type EmailEvent, type EmailRole, type TicketEmailVie
 // except the reporter, who gets a receipt of their own report. Staff (technician / Admin) see the same staff-only facts
 // as on S07 (priority, contractor and technician names); reporters and followers do not. No cost, no photos.
 // The look and the copy live in `email-template.ts` (pure, previewable with `npm run email:preview`).
+// CR-067: each person gets only the events their relationship is set to receive in settings (`lib/repair-email-rules.ts`,
+// stored by `email-rules.ts`); nothing left → no mail. The CR-065 "every Admin" fallback can be switched to "nobody".
 
 type Role = EmailRole;
 type Recipient = { id: string; email: string; name: string; role: Role };
@@ -128,7 +132,9 @@ async function build(db: DB, ticketId: string, actorId: string | null, eventIds:
   const types = mine.map((e) => e.type as string);
   // CR-065: a transfer action goes to the one Admin on the other side only.
   const transfer = types.every((x) => x.startsWith("transfer_"));
-  const people = transfer ? await transferRecipients(db, mine) : await rows("repair.ListTicketEmailRecipients", { ticket_id: ticketId }, db);
+  const rules = await emailRules(db);
+  const people = transfer ? await transferRecipients(db, mine)
+    : await rows("repair.ListTicketEmailRecipients", { ticket_id: ticketId, all_admins_fallback: rules.noOwnerFallback === "all_admins" }, db);
   const symptoms = [...symptomRows.map((s) => s.name as string), ...(t.symptom_other ? [t.symptom_other as string] : [])];
 
   // First role per person wins (reporter → subscriber → technician → admin); one mail per address.
@@ -145,11 +151,16 @@ async function build(db: DB, ticketId: string, actorId: string | null, eventIds:
 
   // Owner 2026-12-01: always the production app (APP_PUBLIC_URL, default https://rmc.cipcloud.net/bambam), never localhost.
   const link = `${config().publicUrl}/repair/tickets/${ticketId}`;
-  const messages: OutgoingEmail[] = recipients.map((r) => {
+  const messages: OutgoingEmail[] = recipients.flatMap((r) => {
+    const relationship: EmailRelationship = r.role === "transfer" ? "admin" : r.role;
+    const theirs = mine.filter((e) => receives(rules, e.type, relationship));
+    if (!theirs.length) return [];
     const staff = r.role === "technician" || r.role === "admin" || r.role === "transfer";
-    const lines = mine.map((e) => describe(e, chronological, t, staff));
-    const m = renderTicketEmail(view(r, t, symptoms, lines, types, link));
-    return { toUserId: r.id, toEmail: r.email, recipientRole: r.role, subject: m.subject, html: m.html, text: m.text };
+    const lines = theirs.map((e) => describe(e, chronological, t, staff));
+    // Skipped lines (e.g. a same-date assessment change beside a repairer change) leave nothing to say → no mail.
+    if (lines.every((l) => l.skip)) return [];
+    const m = renderTicketEmail(view(r, t, symptoms, lines, theirs.map((e) => e.type as string), link));
+    return [{ toUserId: r.id, toEmail: r.email, recipientRole: r.role, subject: m.subject, html: m.html, text: m.text }];
   });
   await queueEmails(db, { type: "repair.ticket", id: ticketId, topic: types.join(",") }, messages);
 }

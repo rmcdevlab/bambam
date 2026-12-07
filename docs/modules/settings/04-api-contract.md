@@ -467,7 +467,7 @@ Image bytes with its content type, `Cache-Control: private, max-age=86400` (the 
 ### 36. PUT /api/v1/settings/categories/order — order body.
 
 ### 58. GET /api/v1/settings/categories/{id}/admins (repair CR-065)
-`{ "data": { "admins": [ <PersonRef> ], "candidates": [ <PersonRef> + { "categoryCount": 2 } ] } }` — `admins` = this category's Admin ผู้ดูแล (by name); `candidates` = every active user with role `admin` (by name). 404 `CATEGORY_NOT_FOUND`.
+`{ "data": { "admins": [ <PersonRef> ], "candidates": [ <PersonRef> + { "categoryCount": 2 } ] } }` — `admins` = this category's Admin ผู้ดูแล (by name); `candidates` = every active user whose role has `repair.ticket.transfer`; demo users only while the role switcher is on (repair CR-068) (by name). 404 `CATEGORY_NOT_FOUND`.
 `Category` (#32) gains `"adminCount": 1` and `"admins": [ <PersonRef> ]` for the S22 panel.
 ### 59. PUT /api/v1/settings/categories/{id}/admins (repair CR-065)
 Request `{ "userIds": ["e7…"] }` (0…50, distinct) → 200 same body as #58. In one transaction: replace `repair.category_admins` rows · one audit row `category_admins_change` (`{ added: [names], removed: [names] }`; none when nothing changed) · queue one e-mail per added and per removed Admin, never the caller (BR-F27-4). Errors: 400 `VALIDATION_FAILED` (`userIds` INVALID / TOO_MANY) · 404 `CATEGORY_NOT_FOUND` · 422 `ADMIN_INVALID` (a user is not an active `admin`; Thai `มีผู้ใช้ที่ไม่ใช่ Admin แล้ว โหลดรายชื่อใหม่`).
@@ -488,6 +488,15 @@ Request `{ "userIds": ["e7…"] }` (0…50, distinct) → 200 same body as #58. 
 
 ### 61. PUT /api/v1/settings/repair-options (repair CR-066) — `{ "sendBackEnabled": false, "updatedAt": "…" }` → 200 as #60
 400 `sendBackEnabled: REQUIRED | INVALID` (boolean) · 409 `VERSION_CONFLICT` (stale `updatedAt`). A real change is audited: action `update`, entity `repair_option`, `changes: [{ field: "sendBackEnabled", before: "เปิด", after: "ปิด" }]`.
+
+### 62. GET /api/v1/settings/email-rules (repair CR-067) → `{ "data": { "cells": { "progress.subscriber": true, … }, "noOwnerFallback": "all_admins" | "none", "sendBackEnabled": true, "updatedAt": "…" | null, "updatedBy": <PersonRef> | null } }`
+`settings.repair_options.manage`. `cells` = every configurable cell `"<group>.<relationship>"` (catalog, labels, locked / not-allowed cells: `frontend/src/lib/repair-email-rules.ts`). No stored row → defaults (all on, `all_admins` = the CR-063 / CR-065 behaviour). Shown on ตั้งค่างานซ่อม → อีเมลแจ้งเตือน.
+
+### 63. PUT /api/v1/settings/email-rules (repair CR-067) — `{ "cells": { "closed.reporter": false }, "noOwnerFallback": "all_admins", "updatedAt": "…" | null }` → 200 as #62
+`cells` may be partial (missing keys keep their value). 400 `cells: REQUIRED | INVALID`, `cells.<key>: NOT_CONFIGURABLE` (locked, not allowed or unknown) `| INVALID` (not boolean), `noOwnerFallback: REQUIRED | INVALID` · 409 `VERSION_CONFLICT`. A real change is audited: action `update`, entity `repair_option`, id `repair.email_rules`, name `อีเมลแจ้งเตือน`, `changes: [{ field: "ปิดงาน · ผู้แจ้ง", before: "ส่ง", after: "ไม่ส่ง" }, { field: "หมวดที่ไม่มี Admin ผู้ดูแล", before: "ส่งถึง Admin ทุกคน", after: "ไม่ต้องส่ง" }]`.
+
+### 64. GET /api/v1/settings/email-rules/preview?group=resolved&relationship=reporter (repair CR-067) → `{ "data": { "subject": "…", "html": "<!doctype html>…" } }`
+A sample of that mail rendered with the real template from made-up data (images as `cid:<file>@bambam`; the screen points them at `/email/<file>`). 400 `group / relationship: REQUIRED | INVALID`, `relationship: NOT_SENT` (a not-allowed cell).
 
 **Role create (#2) since repair CR-066:** `copyFromRoleId` = the Superadmin role → 403 `PERMISSION_GUARD` rule `SUPER_ADMIN` for every caller (also Superadmin).
 

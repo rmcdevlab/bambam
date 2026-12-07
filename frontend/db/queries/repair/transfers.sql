@@ -1,5 +1,6 @@
 -- CR-065: โยกงาน (move a job to another Admin, who accepts it) and the Admins who look after each category.
--- "Admin" = repair.admins (users whose role is `admin`).
+-- "Admin" = repair.admins: users whose role has `repair.ticket.transfer` (super_admin always), demo users only while
+-- the role switcher is on (CR-068).
 
 -- name: ListAdmins :many
 -- #39 / settings #58: every Admin, by name.

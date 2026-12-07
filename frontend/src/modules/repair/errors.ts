@@ -24,7 +24,7 @@ const messages: Partial<Record<RepairErrorCode, string>> = {
   // CR-065 (#40–#43)
   TRANSFER_PENDING: "งานนี้มีการโยกที่รอรับอยู่แล้ว",
   TRANSFER_NOT_PENDING: "การโยกงานนี้ไม่ได้รอรับแล้ว",
-  TRANSFER_TARGET_INVALID: "ผู้รับไม่ใช่ Admin แล้ว เลือกคนอื่น",
+  TRANSFER_TARGET_INVALID: "ผู้รับไม่มีสิทธิ์โยกงานแล้ว เลือกคนอื่น",
   NOT_TRANSFER_TARGET: "เฉพาะ Admin ที่ได้รับการโยกงานเท่านั้นที่ทำรายการนี้ได้",
   NOT_TRANSFER_SENDER: "เฉพาะผู้โยกงานเท่านั้นที่ยกเลิกได้",
   INVALID_STATE: "งานนี้มีการเปลี่ยนแปลง โหลดข้อมูลล่าสุดให้แล้ว",

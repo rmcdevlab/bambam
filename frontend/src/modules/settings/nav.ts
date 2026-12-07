@@ -28,7 +28,7 @@ const MASTER_DATA: PageDef[] = [
   { page: "categories", label: "หมวดงานและอาการ", subtitle: "จัดระเบียบหมวดงาน อาการ และความเร่งด่วนของงานแจ้งซ่อม", icon: Tags, permissions: [PERM.settingsCategories] },
   { page: "contractor-types", label: "ประเภทผู้รับเหมา", subtitle: "ประเภทที่ช่างเลือกตอนประเมินงาน ช่างเพิ่มประเภทใหม่เองได้ด้วย", icon: HardHat, permissions: [PERM.settingsContractorTypes] },
   // repair CR-066: the send-back switch
-  { page: "repair-options", label: "ตั้งค่างานซ่อม", subtitle: "กำหนดสิ่งที่ผู้แจ้งทำได้หลังช่างแจ้งว่าซ่อมเสร็จ", icon: Wrench, permissions: [PERM.settingsRepairOptions] },
+  { page: "repair-options", label: "ตั้งค่างานซ่อม", subtitle: "กำหนดสิ่งที่ผู้แจ้งทำได้หลังช่างแจ้งว่าซ่อมเสร็จ และใครได้รับอีเมลแจ้งเตือน", icon: Wrench, permissions: [PERM.settingsRepairOptions] },
 ];
 const IDENTITY: PageDef[] = [
   { page: "users", label: "ผู้ใช้", subtitle: "จัดการบทบาทของทุกคนที่เข้าใช้ BAMBAM ผ่าน SSO", icon: Users, permissions: [PERM.settingsUsersView, PERM.settingsUsers] },

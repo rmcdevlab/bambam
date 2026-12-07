@@ -409,3 +409,19 @@ export type SettingsErrorCode =
 
 /** repair CR-066 #60 / #61: ตั้งค่างานซ่อม — the send-back switch. `updatedAt` is sent back on save (VERSION_CONFLICT). */
 export type RepairOptions = { sendBackEnabled: boolean; updatedAt: string | null; updatedBy: PersonRef | null };
+
+/**
+ * repair CR-067 #62 / #63: อีเมลแจ้งเตือน — on/off of each configurable cell (`"<group>.<relationship>"`, catalog in
+ * `lib/repair-email-rules.ts`), what happens when a category has no Admin, and the send-back switch (for the note on
+ * the ส่งกลับให้แก้ row). `updatedAt` is sent back on save (VERSION_CONFLICT).
+ */
+export type EmailRules = {
+  cells: Record<string, boolean>;
+  noOwnerFallback: "all_admins" | "none";
+  sendBackEnabled: boolean;
+  updatedAt: string | null;
+  updatedBy: PersonRef | null;
+};
+export type SaveEmailRulesInput = { cells: Record<string, boolean>; noOwnerFallback: EmailRules["noOwnerFallback"]; updatedAt: string | null };
+/** #64: a sample mail of one row × column. */
+export type EmailPreview = { subject: string; html: string };

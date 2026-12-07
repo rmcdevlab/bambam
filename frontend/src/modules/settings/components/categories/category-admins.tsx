@@ -54,7 +54,7 @@ function AdminsDialog({ category, onOpenChange, onSaved }: { category: CategoryA
     setBusy(true);
     try { await saveCategoryAdmins(category.id, picked); toast.success("บันทึก Admin ผู้ดูแลแล้ว"); onSaved(); }
     catch (err) {
-      if (errorCode(err) === "ADMIN_INVALID") { toast.error("มีผู้ใช้ที่ไม่ใช่ Admin แล้ว โหลดรายชื่อใหม่"); setData(undefined); setRevision((r) => r + 1); }
+      if (errorCode(err) === "ADMIN_INVALID") { toast.error("มีผู้ใช้ที่ไม่มีสิทธิ์โยกงานแล้ว โหลดรายชื่อใหม่"); setData(undefined); setRevision((r) => r + 1); }
       else toast.error(GENERIC_ERROR);
     } finally { setBusy(false); }
   }
@@ -67,7 +67,7 @@ function AdminsDialog({ category, onOpenChange, onSaved }: { category: CategoryA
       {error ? <div className="space-y-3 py-2"><p className="text-sm text-destructive">โหลด Admin ผู้ดูแลไม่สำเร็จ</p>
           <Button variant="outline" onClick={() => setRevision((r) => r + 1)}>ลองอีกครั้ง</Button></div>
         : !data ? <div className="space-y-2" aria-busy>{[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-lg bg-muted" />)}</div>
-        : !data.candidates.length ? <p className="rounded-lg border border-dashed px-3.5 py-3 text-sm text-muted-foreground">ยังไม่มีผู้ใช้ role Admin · <Link href="/settings/users" className="font-medium text-primary underline-offset-4 hover:underline">ไปหน้าผู้ใช้</Link></p>
+        : !data.candidates.length ? <p className="rounded-lg border border-dashed px-3.5 py-3 text-sm text-muted-foreground">ยังไม่มีผู้ใช้ที่มีสิทธิ์โยกงาน · <Link href="/settings/roles" className="font-medium text-primary underline-offset-4 hover:underline">ไปหน้าผู้ใช้</Link></p>
         : <ul className="max-h-80 space-y-2 overflow-y-auto" aria-label="Admin">
           {data.candidates.map((p) => {
             const on = picked.includes(p.id);

@@ -91,7 +91,11 @@ import type {
   UserQuery,
   UserSummary,
   RepairOptions,
+  EmailRules,
+  EmailPreview,
+  SaveEmailRulesInput,
 } from "./types";
+import { defaultEmailRules, EMAIL_GROUP_SPEC, type EmailGroup, type EmailRelationship } from "@/lib/repair-email-rules";
 
 // Settings API (docs/modules/settings/04-api-contract.md). Every call goes through lib/http; with
 // NEXT_PUBLIC_USE_MOCKS=true it returns mocks/scenarios and applies the same permission as the route.
@@ -450,4 +454,32 @@ export async function getRepairOptions(): Promise<RepairOptions> {
 export async function saveRepairOptions(req: { sendBackEnabled: boolean; updatedAt: string | null }): Promise<RepairOptions> {
   if (env.useMocks) return mockWrite(() => (mockRepairOptions = { sendBackEnabled: req.sendBackEnabled, updatedAt: new Date().toISOString(), updatedBy: mockActor() }), PERM.settingsRepairOptions);
   return http.put<RepairOptions>(`${BASE}/repair-options`, req);
+}
+
+// ---- repair CR-067 #62 / #63 / #64 อีเมลแจ้งเตือน ----
+
+let mockEmailRules: EmailRules = { ...defaultEmailRules(), sendBackEnabled: true, updatedAt: null, updatedBy: null };
+
+/** #62 GET /settings/email-rules (`settings.repair_options.manage`). */
+export async function getEmailRules(): Promise<EmailRules> {
+  if (env.useMocks) return mockRead(() => ({ ...mockEmailRules, sendBackEnabled: mockRepairOptions.sendBackEnabled }), PERM.settingsRepairOptions);
+  return http.get<EmailRules>(`${BASE}/email-rules`);
+}
+
+/** #63 PUT /settings/email-rules. Errors: VALIDATION_FAILED (`cells.<key>` NOT_CONFIGURABLE), VERSION_CONFLICT. */
+export async function saveEmailRules(req: SaveEmailRulesInput): Promise<EmailRules> {
+  if (env.useMocks) return mockWrite(() => (mockEmailRules = {
+    cells: { ...mockEmailRules.cells, ...req.cells }, noOwnerFallback: req.noOwnerFallback, sendBackEnabled: mockRepairOptions.sendBackEnabled,
+    updatedAt: new Date().toISOString(), updatedBy: mockActor(),
+  }), PERM.settingsRepairOptions);
+  return http.put<EmailRules>(`${BASE}/email-rules`, req);
+}
+
+/** #64 GET /settings/email-rules/preview?group=&relationship= — a sample mail rendered like the real one. */
+export async function getEmailPreview(group: EmailGroup, relationship: EmailRelationship): Promise<EmailPreview> {
+  if (env.useMocks) return mockRead(() => ({
+    subject: `[BAMBAM] RP-2569-000042 · ${EMAIL_GROUP_SPEC[group].label}`,
+    html: `<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;padding:24px"><h1 style="font-size:20px">${EMAIL_GROUP_SPEC[group].label}</h1><p>ตัวอย่างอีเมล (mock) · ${relationship}</p></body>`,
+  }), PERM.settingsRepairOptions);
+  return http.get<EmailPreview>(`${BASE}/email-rules/preview${query({ group, relationship })}`);
 }
