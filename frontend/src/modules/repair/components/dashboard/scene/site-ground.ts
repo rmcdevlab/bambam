@@ -14,6 +14,8 @@ import { rng } from "./kit";
 // - ฝั่ง Riverside from OpenStreetMap (© OpenStreetMap contributors, ODbL — openstreetmap.org/copyright): the
 //   CPAC landuse outline, roads, the parking lot and its aisles, already in site metres (fitted on the office
 //   blocks 1–3, then shifted so OSM's Warehouse 1 lies on its block — same size and angle). Simplified to 1 m.
+//   CR-071: the site roads and the boundary re-traced from the owner's satellite photos (main road, car park, its road,
+//   the CCTC street, the north / east entrances and the landscape still OSM).
 //
 // Budget (D-130): everything flat is ONE unlit vertex-coloured mesh; cars, trees and street lights are one mesh
 // each (instanced where repeated) — four draw calls and a few thousand triangles per side,
@@ -85,37 +87,39 @@ const OFFICE: Ground = {
 
 const RIVERSIDE: Ground = {
   // 2026-11-17 (owner: "too many road lines"): only ถนนพิบูลสงคราม and the site's own roads. The two carriageways are
-  // OSM's ways joined end to end (west → the bend → south); the junction stubs, the neighbourhood streets north and
-  // west of the road, and the OSM ways that ran under a block (they predate the CR-031 plan sizes) are left out.
+  // OSM's ways joined end to end (west → the bend → south). CR-071 (owner's satellite photos, 2026-12-08): the site
+  // roads and the boundary re-traced from the photos (fitted on the main road, the car park and Warehouse 1 /
+  // โรงตาข่าย); the OSM entrance from the north, the CCTC street, the car park road and the east entrance are kept.
+  // Owner follow-up: the buildings keep their earlier blocks, so the roads keep clear of them (no street between
+  // Warehouse 3 and the CCTC; the loop passes north of Warehouse 2).
   roads: [
     { line: [[-423.6, -34.2], [-308.4, 4.7], [-274.3, 16], [-83.8, 77.5], [-65.9, 85], [-54, 94.2], [-49, 104.4], [-47.8, 115.3], [-49.4, 129.5], [-53.3, 144.7], [-70.2, 178.3], [-93.3, 229.9], [-98.6, 253], [-99.5, 271], [-94.3, 307.7], [-88.3, 322.7], [-77.5, 341]], w: 9, main: true },
     { line: [[-420.6, -44.6], [-297.7, -4.9], [-263.2, 6.3], [-177.2, 33.6], [-133.4, 48.7], [-56.4, 75], [-42.1, 88.1], [-38, 95.9], [-35.2, 115.6], [-38, 139.6], [-53.4, 178.1], [-73.9, 216.7], [-80.9, 234.5], [-86.3, 259.8], [-86.5, 274.2], [-83.3, 297.5], [-79.3, 309.9], [-68.5, 331.5]], w: 9, main: true },
-    // site entrances from the main road (north, east)
-    { line: [[-269.7, 154.2], [-266.7, 148.6], [-235.4, 133.8], [-119.1, 66.3]], w: 5 },
+    // site entrances from the main road (north along the front of Warehouse 1, east)
+    { line: [[-276, 154], [-266.7, 148.6], [-235.4, 133.8], [-119.1, 66.3]], w: 5 },
     { line: [[-98.6, 253], [-119.1, 249.6]], w: 5 },
-    // round the warehouses (ends before Warehouse 3), the link to the centre, the centre loop and the CCTC street
-    { line: [[-220.9, 228.9], [-202.2, 180.4], [-269.7, 154.2], [-299.2, 138.9], [-305.4, 138.5], [-309.7, 139.7], [-312.7, 142.6], [-354.2, 212.1], [-361.4, 228.4], [-361.4, 234.3]], w: 5 },
-    { line: [[-235.4, 133.8], [-219.4, 165], [-218.2, 174.3]], w: 5 },
-    { line: [[-202.2, 180.4], [-175.7, 186.7], [-168.6, 189.5], [-165.9, 193.2], [-163.8, 197.8], [-164.2, 203.5], [-171.9, 221.6], [-176.3, 226.9], [-184.5, 232.9], [-196, 235.8], [-204.7, 235.2], [-220.9, 228.9], [-233.2, 226.8], [-254.3, 230.6], [-260, 233.1], [-263.6, 236.8], [-277.2, 264.1]], w: 5 },
-    { line: [[-218.2, 174.3], [-240.8, 227.6]], w: 5 },
-    // south perimeter, the road south of Warehouse 3, the east car park road and its link to the centre loop
-    { line: [[-119.1, 249.6], [-121.1, 259.6], [-131.2, 276.1], [-174.9, 309.7], [-204.4, 325.3], [-210.2, 326], [-219.1, 323.2], [-255.1, 301.2], [-298.2, 278.9]], w: 5 },
-    { line: [[-298.2, 278.9], [-303.3, 284.8], [-308.8, 289], [-318.7, 293.3], [-339, 296.2], [-354.6, 292.8], [-382.8, 282.8]], w: 5 },
+    // the loop: past the front of Warehouse 2, round the centre, out to the east entrance
+    { line: [[-320.6, 140.7], [-295, 146], [-276, 154], [-239.7, 171.5], [-210.2, 179.6], [-205.4, 187.4], [-209.4, 200], [-216.1, 210.3], [-218.5, 220.2], [-216.4, 230.6], [-207.3, 238.4], [-194.7, 242.5], [-183.1, 238.8], [-175.3, 230.1], [-156.1, 228.9], [-133, 238], [-119.1, 249.6]], w: 5 },
+    // the CCTC street (OSM), the road west of Warehouses 2 / 3
+    { line: [[-218.6, 177.4], [-240.8, 227.6]], w: 5 },
+    { line: [[-320.6, 140.7], [-341.4, 173], [-361, 205.5], [-372, 231], [-376, 259], [-370, 285]], w: 5 },
+    // the south road, from the west end past the sand yard to the main road
+    { line: [[-370, 285], [-316.4, 290.4], [-272.4, 302.7], [-234.2, 314.8], [-203.7, 326], [-180.4, 311.8], [-157.1, 289.1], [-133.8, 274.1], [-114.4, 262.9], [-96, 246]], w: 5 },
+    // the car park road along the main road
     { line: [[-142.8, 149.6], [-118.7, 136.6], [-103.6, 133.3], [-91.9, 134.7], [-81.2, 138.5], [-77.2, 142.6], [-77.1, 147.1], [-113.3, 225.3], [-119.1, 249.6]], w: 5 },
-    { line: [[-119.1, 249.6], [-171.9, 221.6]], w: 5 },
   ],
   // parking lot by the main road and its aisles
-  // + the OSM way between the CCTC street and the loop as a parking aisle (decorative; the two OSM aisles east of the main road dropped)
-  aisles: [[[-123.9, 190.9], [-136.5, 223.2], [-132.7, 226.8], [-126.5, 228.9], [-123.4, 226.7], [-111.6, 195.7]], [[-103.6, 133.3], [-123.9, 190.9], [-102.4, 199.4]], [[-184.6, 185.1], [-204.7, 235.2]]],
+  aisles: [[[-123.9, 190.9], [-136.5, 223.2], [-132.7, 226.8], [-126.5, 228.9], [-123.4, 226.7], [-111.6, 195.7]], [[-103.6, 133.3], [-123.9, 190.9], [-102.4, 199.4]]],
   lots: [[[-142.2, 230.3], [-98.1, 128.8], [-70.6, 140.6], [-114.7, 242.1]]],
-  // CPAC landuse outline
-  property: [[-367.4, 305.9], [-377.9, 307.1], [-381.1, 312], [-376.5, 314.3], [-385.4, 341.1], [-399.5, 336.3], [-390.2, 309.3], [-385.4, 311.1], [-383.4, 306.2], [-385.7, 305], [-384.4, 302.8], [-403.4, 293.8], [-310, 136.6], [-296.9, 123], [-171.7, 59.1], [-112.1, 76.6], [-127.6, 80.1], [-222.2, 132.3], [-205.6, 169.7], [-149.1, 151.2], [-103.8, 124.8], [-80.3, 114.2], [-93.5, 85.6], [-72, 92], [-63.6, 95.7], [-57.8, 102.9], [-53.8, 111.1], [-53.9, 120.5], [-56.7, 133.5], [-61.6, 145.4], [-104.3, 232.1], [-108.5, 259.7], [-106.6, 297.3], [-102.4, 307.4], [-171.2, 372.6], [-215.9, 368.7], [-236.3, 363.4], [-238.5, 368.9], [-257.8, 362.6], [-255.1, 356.3], [-266.5, 350.1], [-283.3, 337.3], [-307, 326.1]],
-  // the landscape around Riverside 1–3 / อเนกประสงค์ (a hole in the OSM outline)
+  // CR-071: the CPAC area of the owner's photo (Com.310 + the leased Com.110 areas)
+  property: [[-391.8, 245.1], [-363.3, 191.5], [-344.6, 159.7], [-320.4, 133.6], [-290, 120.5], [-172, 61.5], [-112.1, 76.6], [-93.5, 85.6], [-81.4, 101.9], [-60.9, 111.2], [-57.1, 124.3], [-72, 161.6], [-94.4, 206.4], [-109.3, 234.4], [-99.9, 288.5], [-105.5, 294.1], [-131.6, 314.6], [-148.4, 312.8], [-208.1, 303.5], [-236.1, 296.1], [-309.5, 285.6]],
+  // the landscape around Riverside 1–3 / อเนกประสงค์
   green: [[[-112.1, 76.6], [-127.6, 80.1], [-222.2, 132.3], [-205.6, 169.7], [-149.1, 151.2], [-103.8, 124.8], [-80.3, 114.2], [-93.5, 85.6]]],
   // cars along the street east of the CCTC (decorative)
   rows: [{ a: [-216.8, 181.4], b: [-234.8, 223.7], side: -1, deg: 90 }],
   trees: [],
 };
+
 
 const GROUNDS: Record<1 | 2, Ground> = { 1: OFFICE, 2: RIVERSIDE };
 

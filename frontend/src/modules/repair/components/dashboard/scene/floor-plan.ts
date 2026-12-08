@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { AreaType, FloorPlan, PlanRoom, PlanShape } from "../../../types";
-import { shapeArea } from "../../../plan-geometry";
+import { roomAt, shapeArea } from "../../../plan-geometry";
 import { bg, leafClusters, merged, mesh, rng, worldUV, type Textures } from "./kit";
 import type { PlanSpec } from "./model";
 
@@ -25,7 +25,7 @@ export type BuiltPlan = {
   group: THREE.Group;
   labels: PlanLabel[];
   /** Invisible fill per room (also common area / restroom) — shown while dragging equipment over it. */
-  highlights: Map<string, THREE.Mesh<THREE.ShapeGeometry, THREE.MeshBasicMaterial>>;
+  highlights: Map<string, THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>>;
   /** Floor outline, turned red when a drop is refused. */
   outline: THREE.LineLoop<THREE.BufferGeometry, THREE.LineBasicMaterial>;
   width: number;
@@ -60,14 +60,18 @@ function inside(o: PlanShape, x: number, z: number) {
   return r;
 }
 
-/** True when the segment lies on an outline edge (the facade draws it). */
-function onOutline(outlines: readonly PlanShape[], x1: number, z1: number, x2: number, z2: number) {
-  const on = (o: PlanShape, x: number, z: number) => o.some(([ax, az], i) => {
+/** True when the point lies on one of the outline's edges. */
+function on(o: PlanShape, x: number, z: number) {
+  return o.some(([ax, az], i) => {
     const [bx, bz] = o[(i + 1) % o.length];
     const cross = (bx - ax) * (z - az) - (bz - az) * (x - ax);
     const dot = (x - ax) * (bx - ax) + (z - az) * (bz - az);
     return Math.abs(cross) < 1e-3 * Math.hypot(bx - ax, bz - az) && dot >= -1e-6 && dot <= (bx - ax) ** 2 + (bz - az) ** 2 + 1e-6;
   });
+}
+
+/** True when the segment lies on an outline edge (the facade draws it). */
+function onOutline(outlines: readonly PlanShape[], x1: number, z1: number, x2: number, z2: number) {
   return outlines.some((o) => on(o, x1, z1) && on(o, x2, z2) && on(o, (x1 + x2) / 2, (z1 + z2) / 2));
 }
 
@@ -76,6 +80,41 @@ function bbox(s: PlanShape) {
   const zs = s.map((p) => p[1]);
   const x = Math.min(...xs), z = Math.min(...zs);
   return { x, z, w: Math.max(...xs) - x, d: Math.max(...zs) - z };
+}
+
+/**
+ * CR-071: the part of the plane a room really owns — the common area minus the restrooms (and other smaller rooms)
+ * inside it, so picking the common area does not light the restrooms too. Axis-aligned outlines only (cells between
+ * every vertex line, kept when `roomAt` gives this room); null when nothing smaller lies inside or a shape is slanted.
+ */
+function ownedGeo(room: PlanRoom, rooms: readonly PlanRoom[], y: number, w: number, d: number): THREE.BufferGeometry | null {
+  const inner = innerRooms(room, rooms);
+  if (!inner.length || ![room, ...inner].every((r) => isRect(r.shape!) || axisAligned(r.shape!))) return null;
+  const pts = [room, ...inner].flatMap((r) => r.shape!);
+  const xs = [...new Set(pts.map((p) => p[0]))].sort((a, b) => a - b);
+  const zs = [...new Set(pts.map((p) => p[1]))].sort((a, b) => a - b);
+  const pos: number[] = [];
+  const cand = [room, ...inner];
+  for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < zs.length; j++) {
+    const cx = (xs[i] + xs[i + 1]) / 2, cz = (zs[j] + zs[j + 1]) / 2;
+    if (roomAt(cx, cz, cand) !== room) continue;
+    const [x1, x2, z1, z2] = [xs[i], xs[i + 1], zs[j], zs[j + 1]];
+    pos.push(x1, y, z1, x1, y, z2, x2, y, z2, x1, y, z1, x2, y, z2, x2, y, z1);
+  }
+  if (!pos.length) return null;
+  return new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)).translate(-w / 2, 0, -d / 2);
+}
+
+/** Smaller rooms lying wholly inside the room (the restrooms inside a common area). */
+function innerRooms(room: PlanRoom, rooms: readonly PlanRoom[]) {
+  const s = room.shape!, area = shapeArea(s);
+  const mid = (r: PlanRoom) => r.shape!.reduce(([a, b], [x, z]) => [a + x / r.shape!.length, b + z / r.shape!.length], [0, 0]);
+  return rooms.filter((r) => r !== room && shapeArea(r.shape!) < area && r.shape!.every(([x, z]) => inside(s, x, z) || on(s, x, z))
+    && inside(s, ...(mid(r) as [number, number]))); // not a room filling a notch of an L-shaped one
+}
+
+function axisAligned(s: PlanShape) {
+  return s.every(([x, z], i) => { const [x2, z2] = s[(i + 1) % s.length]; return Math.abs(x - x2) < 1e-6 || Math.abs(z - z2) < 1e-6; });
 }
 
 export function buildFloorPlan(
@@ -109,8 +148,10 @@ export function buildFloorPlan(
   const glassMat = new THREE.MeshStandardMaterial({ color: 0xa9d0e6, transparent: true, opacity: 0.28, roughness: 0.05, metalness: 0.3, depthWrite: false });
 
   // CR-030: a floor that is not the whole W × D box (canteen, TrialMix + lab) is drawn from its outline
-  const outlines: readonly PlanShape[] = spec.outline?.(plan.floor.level) ?? [[[0, 0], [W, 0], [W, D], [0, D]]];
-  const boxed = !spec.outline;
+  // CR-069: `outline` may answer undefined for a level that is the whole box (อาคาร 3: floor 1 box, floor 2 half)
+  const custom = spec.outline?.(plan.floor.level);
+  const outlines: readonly PlanShape[] = custom ?? [[[0, 0], [W, 0], [W, D], [0, D]]];
+  const boxed = !custom;
   const slabMat = new THREE.MeshStandardMaterial({ map: tex.concrete, color: 0xb5b8b8, roughness: 0.9 });
   const tileMat = new THREE.MeshStandardMaterial({ map: own(tex.tile, 1, 1), roughness: 0.35, envMapIntensity: 0.6 });
   if (boxed) {
@@ -123,6 +164,12 @@ export function buildFloorPlan(
       group.add(mesh(worldUV(new THREE.ExtrudeGeometry(sh, { depth: 0.35, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -0.35, 0)), slabMat));
       group.add(mesh(worldUV(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2).translate(0, 0.005, 0), 1 / 2.4), tileMat, false, true));
     }
+  }
+  // CR-070: open walkways — a slightly lower paved slab, no walls
+  for (const o of spec.walkways?.(plan.floor.level) ?? []) {
+    const sh = new THREE.Shape(o.map(([x, z]) => new THREE.Vector2(PX(x), -PZ(z))));
+    group.add(mesh(worldUV(new THREE.ExtrudeGeometry(sh, { depth: 0.2, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, -0.22, 0)),
+      new THREE.MeshStandardMaterial({ map: tex.concrete, color: 0xd6d3cb, roughness: 0.9 }), false, true));
   }
 
   const walls: THREE.BufferGeometry[] = [], caps: THREE.BufferGeometry[] = [];
@@ -162,7 +209,7 @@ export function buildFloorPlan(
 
   for (const room of traced) {
     const s = room.shape!;
-    const hl = new THREE.Mesh(shapeGeo(s, 0.03), new THREE.MeshBasicMaterial({ color: 0x2741fa, transparent: true, opacity: 0.22, depthWrite: false }));
+    const hl = new THREE.Mesh(ownedGeo(room, traced, 0.03, W, D) ?? shapeGeo(s, 0.03), new THREE.MeshBasicMaterial({ color: 0x2741fa, transparent: true, opacity: 0.22, depthWrite: false }));
     hl.visible = false;
     hl.renderOrder = 3;
     highlights.set(room.id, hl);
@@ -234,11 +281,12 @@ export function buildFloorPlan(
   }
 
   // columns on the structural grid
+  const rows = spec.levelRows?.(plan.floor.level) ?? spec.rows;
   const zs = [0];
-  spec.rows.forEach((r) => zs.push(zs[zs.length - 1] + r));
+  rows.forEach((r) => zs.push(zs[zs.length - 1] + r));
   for (let x = 0; x <= W + 1e-3; x += spec.bay) {
     for (const z of zs) {
-      if (!boxed && !outlines.some((o) => inside(o, x, z))) continue;
+      if (!boxed && !outlines.some((o) => inside(o, x, z) || on(o, x, z))) continue;
       walls.push(bg(0.5, CUT, 0.5, PX(x), 0, PZ(z)));
       caps.push(bg(0.51, 0.025, 0.51, PX(x), CUT, PZ(z)));
     }
@@ -254,7 +302,7 @@ export function buildFloorPlan(
   group.add(new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ color: 0x62657c })));
   for (let x = 0; x + spec.bay <= W + 1e-3; x += spec.bay) labels.push({ pos: new THREE.Vector3(PX(x + spec.bay / 2), 0.05, PZ(0) - 1.3), kind: "dim", text: String(spec.bay * 1000) });
   let acc = 0;
-  for (const r of spec.rows) {
+  for (const r of rows) {
     labels.push({ pos: new THREE.Vector3(PX(0) - 1.7, 0.05, PZ(acc + r / 2)), kind: "dim", text: String(r * 1000) });
     acc += r;
   }

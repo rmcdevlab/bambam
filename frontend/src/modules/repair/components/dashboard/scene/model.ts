@@ -20,8 +20,13 @@ export type PlanSpec = {
   reception: { x: number; z: number; w: number; d: number } | null;
   /** Potted plants (plan coordinates). */
   plants: readonly (readonly [number, number])[];
-  /** CR-030: footprint polygons of the floor when it is not the whole W × D box (canteen, TrialMix + lab). */
-  outline?: (level: number) => readonly PlanShape[];
+  /** CR-030: footprint polygons of the floor when it is not the whole W × D box (canteen, TrialMix + lab);
+   *  CR-069: undefined for a level that is the whole box. */
+  outline?: (level: number) => readonly PlanShape[] | undefined;
+  /** CR-070: row depths of one level when its plan differs from `rows` (Riverside 1 ชั้น 1 with the toilet gap). */
+  levelRows?: (level: number) => readonly number[] | undefined;
+  /** CR-070: open paved areas of a level (covered walkway): a slab without facade walls or columns. */
+  walkways?: (level: number) => readonly PlanShape[];
 };
 
 /** Size from #27 (floors, plan footprint in metres). */

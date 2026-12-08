@@ -192,6 +192,10 @@ function build(tex: Textures, size: BuildingSize, surroundings = true) {
 export const model: BuildingModel = {
   floorHeight: FH,
   overhang: 2,
-  plan: { bay: 6, rows: [5.7, 6.3, 5.7], core: () => [{ label: "บันได", x: 12.2, z: 12.2, w: 2.6, d: 5.2, kind: "stairs" }], entrance: null, reception: null, plants: [] },
+  plan: { bay: 6, rows: [5.7, 6.3, 5.7], core: (level) => [
+    { label: "บันได", x: 12.2, z: 12.2, w: 2.6, d: 5.2, kind: "stairs" },
+    // CR-070: the floor-1 toilet at grid 2–3 / A–B (room ห้องน้ำ)
+    ...(level === 1 ? [{ label: "ห้องน้ำ", x: 0, z: 0, w: 6, d: 5.7, kind: "tile" as const }] : []),
+  ], entrance: null, reception: null, plants: [] },
   build: (tex, size, opts) => build(tex, size, opts?.surroundings ?? true),
 };

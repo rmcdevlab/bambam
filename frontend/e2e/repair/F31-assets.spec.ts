@@ -189,7 +189,7 @@ test("CR-027: อาคาร 2 — drag a type into a traced room of floor 2, t
 
 for (const [building, no, level, room] of [
   ["อาคาร 3", 3, 1, "RMC Metro 2"], ["อาคาร 4", 4, 2, "SB&M 6"],
-  ["อาคาร Riverside 2", 8, 2, "น.บัญชี"], ["CPAC Warehouse 3", 13, 1, "SCG Express"], // CR-031 AC2
+  ["อาคาร Riverside 2", 8, 2, "น.บัญชี"], ["CPAC Warehouse 3", 13, 1, "น.WPS"], // CR-031 AC2; CR-071: SCG Express → น.WPS
 ] as const) {
   test(`CR-030 / CR-031 AC2: ${building} — drag a type into ${room} on floor ${level}, the asset is stored in that room`, async ({ page }) => {
     test.slow();

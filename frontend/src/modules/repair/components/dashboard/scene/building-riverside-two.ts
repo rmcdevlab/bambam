@@ -21,6 +21,13 @@ const SPEC: LowSpec = {
 export const model: BuildingModel = {
   floorHeight: SPEC.floorHeight,
   overhang: SPEC.overhang,
-  plan: { bay: 5, rows: [3.45, 1.8, 3.45, 3.9], core: () => [{ label: "บันได", x: 16.1, z: 5.3, w: 1.6, d: 3.3, kind: "stairs" }], entrance: null, reception: null, plants: [] },
+  plan: {
+    bay: 5, rows: [3.45, 1.8, 3.45, 3.9], entrance: null, reception: null, plants: [],
+    core: (level) => [
+      { label: "บันได", x: 16.1, z: 5.3, w: 1.6, d: 3.3, kind: "stairs" },
+      // CR-069: the floor-1 toilet at the east end of the front strip (room ห้องน้ำ in the migration)
+      ...(level === 1 ? [{ label: "ห้องน้ำ", x: 23, z: 8.7, w: 3, d: 3.9, kind: "tile" as const }] : []),
+    ],
+  },
   build: (tex, size, opts) => buildLow(tex, { ...SPEC, ...size }, opts?.surroundings ?? true),
 };
