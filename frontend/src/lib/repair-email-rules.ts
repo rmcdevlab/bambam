@@ -13,7 +13,7 @@ export const EMAIL_RELATIONSHIPS = ["reporter", "subscriber", "technician", "adm
 export type EmailRelationship = (typeof EMAIL_RELATIONSHIPS)[number];
 
 export const EMAIL_GROUPS = [
-  "created", "subscribed", "schedule", "repairer", "progress", "resolved", "sent_back", "closed", "transfer", "category_admin",
+  "created", "assess_reminder", "subscribed", "schedule", "repairer", "progress", "resolved", "sent_back", "closed", "transfer", "category_admin",
 ] as const;
 export type EmailGroup = (typeof EMAIL_GROUPS)[number];
 
@@ -33,6 +33,15 @@ export const EMAIL_GROUP_SPEC: Record<EmailGroup, { label: string; hint: string;
   created: {
     label: "แจ้งงานใหม่ / ส่งต่อให้ช่าง", hint: "มีคนแจ้งงาน หรือทีมส่งงานที่แก้เองต่อให้ช่าง", events: ["created", "handed_over"],
     cells: { reporter: OPTION, subscriber: OPTION, technician: OPTION, admin: { kind: "locked", reason: "Admin ต้องรับเรื่องและมอบหมายงาน" } },
+  },
+  // CR-072 (2): nobody pressed เริ่มดำเนินการ within 24 h of the report (or of a hand-over) — one reminder to the Admin ผู้ดูแล.
+  assess_reminder: {
+    label: "เตือน · ยังไม่เริ่มดำเนินการเกิน 1 วัน", hint: "ยังไม่มีใครกดเริ่มดำเนินการ (กำหนดวันเสร็จ) ภายใน 24 ชั่วโมงหลังแจ้ง · ส่งครั้งเดียวต่องาน",
+    events: ["assess_reminder"],
+    cells: {
+      reporter: { kind: "na", reason: "เตือนเฉพาะ Admin ผู้ดูแล" }, subscriber: { kind: "na", reason: "เตือนเฉพาะ Admin ผู้ดูแล" },
+      technician: { kind: "na", reason: "ยังไม่มีผู้รับผิดชอบงาน" }, admin: OPTION,
+    },
   },
   subscribed: {
     label: "มีผู้ติดตามเพิ่ม", hint: "มีคนแจ้งเรื่องเดียวกันและติดตามงานนี้", events: ["subscribed"],

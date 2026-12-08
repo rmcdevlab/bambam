@@ -5,9 +5,9 @@
 -- Bangkok midnight, passed in by the service.
 SELECT
     count(*) FILTER (WHERE t.status <> 'closed') AS open_count,
-    count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NULL) AS awaiting_assessment_count,
-    count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NOT NULL) AS in_repair_count,
-    count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NOT NULL AND t.send_back_count > 0) AS reworking_count,
+    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NULL) AS awaiting_assessment_count,
+    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL) AS in_repair_count,
+    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL AND t.send_back_count > 0) AS reworking_count,
     count(*) FILTER (WHERE t.status = 'resolved') AS awaiting_rating_count,
     count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on < @today::date) AS overdue_count,
     count(*) FILTER (WHERE t.created_at >= @day_start::timestamptz) AS reported_today_count,
@@ -19,7 +19,7 @@ FROM repair.tickets t;
 
 -- name: OldestAwaitingAssessment :one
 SELECT created_at FROM repair.tickets
-WHERE status = 'in_progress' AND expected_done_on IS NULL
+WHERE status = 'in_progress' AND work_by IS NULL
 ORDER BY created_at
 LIMIT 1;
 
@@ -37,8 +37,8 @@ SELECT f.id, f.building_id, f.name, f.level,
     count(t.id) FILTER (WHERE t.priority = 'high') AS high_count,
     count(t.id) FILTER (WHERE t.priority = 'medium') AS medium_count,
     count(t.id) FILTER (WHERE t.priority = 'low') AS low_count,
-    count(t.id) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NULL) AS awaiting_assessment_count,
-    count(t.id) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NOT NULL) AS in_repair_count,
+    count(t.id) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NULL) AS awaiting_assessment_count,
+    count(t.id) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL) AS in_repair_count,
     count(t.id) FILTER (WHERE t.status = 'resolved') AS awaiting_rating_count
 FROM platform.floors f
 JOIN platform.buildings b ON b.id = f.building_id
@@ -68,11 +68,11 @@ ORDER BY sb.map_no;
 -- #27 attention: overdue first, then reworking, then critical / high, oldest report first.
 SELECT t.id FROM repair.tickets t
 WHERE t.status = 'in_progress'
-  AND ((t.expected_done_on IS NOT NULL AND (t.expected_done_on < @today::date OR t.send_back_count > 0))
+  AND ((t.work_by IS NOT NULL AND (t.expected_done_on < @today::date OR t.send_back_count > 0))
        OR t.priority IN ('critical', 'high'))
 ORDER BY
     (t.expected_done_on IS NOT NULL AND t.expected_done_on < @today::date) DESC,
-    (t.expected_done_on IS NOT NULL AND t.send_back_count > 0) DESC,
+    (t.work_by IS NOT NULL AND t.send_back_count > 0) DESC,
     (t.priority = 'critical') DESC,
     t.created_at, t.id
 LIMIT @row_limit;

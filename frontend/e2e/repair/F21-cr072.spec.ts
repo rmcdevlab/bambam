@@ -1,0 +1,155 @@
+import { expect, test, type APIRequestContext } from "@playwright/test";
+import stack from "../test-stack.cjs";
+import { psql } from "../settings/people";
+import { API, as, auth, bangkokDay, myId, PLACE, report, tag } from "./helpers";
+
+// CR-072 (owner 2026-12-08):
+//  (1) an Admin / Superadmin who reported the job sees เริ่มดำเนินการ (the technician band) while it is open;
+//  (4) เริ่มดำเนินการ may start without a date ("ยังไม่สามารถระบุวันที่ได้" + reason); the next update must give the date;
+//  (3) CC addresses per category ride on one message of each action;
+//  (2) a job nobody started 24 h after the report reminds its Admin ผู้ดูแล once (maintenance).
+// CC is a global setting: only the desktop project changes it, and it is cleared in `finally`.
+
+const SETTINGS = "/api/v1/settings";
+const CC = "cc-manager@e2e.bambam.test";
+
+const detail = async (api: APIRequestContext, id: string) => (await (await api.get(`${API}/tickets/${id}`)).json()).data;
+
+test.describe("API", () => {
+  test("(4) start without a date → reason required, everything but the date blocked, then the date", async ({ baseURL }, info) => {
+    const admin = await as("admin", baseURL), employee = await as("employee", baseURL);
+    const ticket = await report(employee, tag(info, "cr072-undated"));
+    const me = await myId(admin);
+    const assess = (data: object) => admin.post(`${API}/tickets/${ticket.id}/assess`, { data: { workBy: "in_house", assigneeId: me, ...data } });
+
+    // the reason is required
+    const noReason = await assess({ expectedDoneOn: null });
+    expect((await noReason.json()).error).toMatchObject({ code: "VALIDATION_FAILED", fields: { undatedReason: "REQUIRED" } });
+
+    const started = await assess({ expectedDoneOn: null, undatedReason: "รอช่างภายนอกเข้าสำรวจหน้างาน" });
+    expect(started.status(), await started.text()).toBe(200);
+    let d = (await started.json()).data;
+    expect(d.step).toBe("in_repair");
+    expect(d.expectedDoneOn).toBeNull();
+    expect(d.allowedActions).toContain("assess");
+    for (const a of ["resolve", "change_repairer", "update_progress"]) expect(d.allowedActions).not.toContain(a);
+    expect(d.blockedActions).toEqual({ resolve: "DATE_REQUIRED" });
+    expect(d.timeline[0]).toMatchObject({ type: "assessed", data: { expectedDoneOn: null, undatedReason: "รอช่างภายนอกเข้าสำรวจหน้างาน" } });
+
+    // the reporter sees it among the jobs in progress
+    const mine = (await (await employee.get(`${API}/tickets/mine?step=in_repair&pageSize=100`)).json()).data;
+    expect(mine.some((t: { id: string }) => t.id === ticket.id)).toBe(true);
+
+    // nothing else until the date is given
+    const progress = await admin.post(`${API}/tickets/${ticket.id}/progress`, { data: { note: "ทดสอบ", photoIds: [] } });
+    expect([progress.status(), (await progress.json()).error.code]).toEqual([409, "DATE_REQUIRED"]);
+    const again = await assess({ expectedDoneOn: null, undatedReason: "ยังไม่ทราบ" });
+    expect((await again.json()).error.fields).toMatchObject({ expectedDoneOn: "DATE_REQUIRED" });
+
+    // the date: no move reason needed; the job is now a normal one
+    const dated = await assess({ expectedDoneOn: bangkokDay(2) });
+    expect(dated.status(), await dated.text()).toBe(200);
+    d = (await dated.json()).data;
+    expect(d.expectedDoneOn).toBe(bangkokDay(2));
+    expect(d.allowedActions).toEqual(expect.arrayContaining(["resolve", "change_repairer", "update_progress"]));
+    expect(d.timeline[0]).toMatchObject({ type: "assessment_changed", data: { expectedDoneOn: bangkokDay(2) } });
+
+    // a dated job never goes back to "no date"
+    const back = await assess({ expectedDoneOn: null, undatedReason: "ย้อนกลับ" });
+    expect((await back.json()).error.fields).toMatchObject({ expectedDoneOn: "REQUIRED" });
+  });
+
+  test("(3) CC per category: validation, one copy per action, cleared", async ({ baseURL }, info) => {
+    test.skip(info.project.name !== "desktop", "global setting: changed by one project only");
+    const admin = await as("admin", baseURL), employee = await as("employee", baseURL);
+    psql(`UPDATE platform.users SET email = CASE employee_code WHEN 'DEMO-EMPLOYEE' THEN 'employee@e2e.bambam.test' ELSE 'admin@e2e.bambam.test' END
+      WHERE is_demo AND employee_code IN ('DEMO-EMPLOYEE', 'DEMO-ADMIN')`);
+    const get = async () => (await (await admin.get(`${SETTINGS}/email-cc`)).json()).data as { categories: { id: string; name: string; emails: string[] }[]; updatedAt: string | null };
+    const category = (await get()).categories.find((c) => c.name === PLACE.category)!;
+    expect(category).toBeTruthy();
+    const put = async (emails: unknown[]) => admin.put(`${SETTINGS}/email-cc`, { data: { byCategory: { [category.id]: emails }, updatedAt: (await get()).updatedAt } });
+    try {
+      expect((await (await put(["not-an-email"])).json()).error.fields).toMatchObject({ [`byCategory.${category.id}`]: "INVALID_EMAIL" });
+      expect((await (await put(Array.from({ length: 11 }, (_, i) => `p${i}@e2e.bambam.test`))).json()).error.fields).toMatchObject({ [`byCategory.${category.id}`]: "MAX_ITEMS" });
+      const ok = await put([CC, CC.toUpperCase()]);
+      expect(ok.status(), await ok.text()).toBe(200);
+      expect((await ok.json()).data.categories.find((c: { id: string }) => c.id === category.id).emails).toEqual([CC]); // duplicates dropped
+
+      const ticket = await report(employee, tag(info, "cr072-cc"));
+      const rows = psql(`SELECT recipient_role FROM platform.email_outbox WHERE ref_id = '${ticket.id}' AND topic = 'created' AND '${CC}' = ANY(cc_emails)`);
+      expect(rows.split("\n").filter(Boolean)).toHaveLength(1); // one copy per action
+      expect(Number(psql(`SELECT count(*) FROM platform.email_outbox WHERE ref_id = '${ticket.id}' AND to_email = '${CC}'`))).toBe(0);
+      expect(Number(psql(`SELECT count(*) FROM platform.audit_log WHERE target_id = 'repair.email_cc'`))).toBeGreaterThan(0);
+
+      // only `settings.repair_options.manage`
+      expect((await (await as("employee", baseURL)).get(`${SETTINGS}/email-cc`)).status()).toBe(403);
+    } finally {
+      expect((await put([])).status()).toBe(200);
+    }
+  });
+
+  test("(2) not started 24 h after the report → one reminder to the Admin ผู้ดูแล", async ({ baseURL }, info) => {
+    const employee = await as("employee", baseURL);
+    psql(`UPDATE platform.users SET email = 'admin@e2e.bambam.test' WHERE is_demo AND employee_code = 'DEMO-ADMIN' AND (email IS NULL OR btrim(email) = '')`);
+    const ticket = await report(employee, tag(info, "cr072-remind"));
+    const run = async () => {
+      const ctx = await (await import("@playwright/test")).request.newContext({ baseURL });
+      const res = await ctx.post("/api/internal/maintenance", { headers: { authorization: `Bearer ${stack.apiEnv.APP_SESSION_SECRET}` } });
+      expect(res.status(), await res.text()).toBe(200);
+      await ctx.dispose();
+    };
+    const reminders = () => Number(psql(`SELECT count(*) FROM platform.email_outbox WHERE ref_id = '${ticket.id}' AND topic = 'assess_reminder'`));
+
+    await run();
+    expect(reminders()).toBe(0); // fresh ticket: not yet
+
+    psql(`UPDATE repair.tickets SET created_at = now() - interval '25 hours' WHERE id = '${ticket.id}'`);
+    await run();
+    expect(reminders()).toBeGreaterThan(0);
+    expect(psql(`SELECT DISTINCT recipient_role FROM platform.email_outbox WHERE ref_id = '${ticket.id}' AND topic = 'assess_reminder'`)).toBe("admin");
+    expect(psql(`SELECT subject FROM platform.email_outbox WHERE ref_id = '${ticket.id}' AND topic = 'assess_reminder' LIMIT 1`)).toContain("งานรอเริ่มดำเนินการเกิน 1 วัน");
+    const sent = reminders();
+    await run();
+    expect(reminders()).toBe(sent); // once per ticket
+  });
+});
+
+test.describe("S07", () => {
+  test.use({ storageState: auth("admin") });
+
+  test("(1) + (4) the Admin's own report shows เริ่มดำเนินการ; start without a date; then ระบุวันที่คาดว่าจะเสร็จ", async ({ page, baseURL }, info) => {
+    test.slow();
+    const admin = await as("admin", baseURL);
+    const ticket = await report(admin, tag(info, "cr072-own"));
+    expect((await detail(admin, ticket.id)).viewerRelation).toBe("reporter");
+    await page.goto(`/repair/tickets/${ticket.id}`);
+    await expect(page.getByRole("heading", { name: "งานใหม่ รอคุณเริ่มดำเนินการ" })).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("button", { name: "เริ่มดำเนินการ" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "เริ่มดำเนินการ" });
+    await dialog.getByRole("radio", { name: /ยังไม่สามารถระบุวันที่ได้/ }).click();
+    await dialog.getByRole("button", { name: "เริ่มดำเนินการ" }).click();
+    await expect(dialog.getByText("กรุณาใส่เหตุผลที่ยังระบุวันที่ไม่ได้")).toBeVisible();
+    await dialog.getByLabel(/เหตุผลที่ยังระบุวันที่ไม่ได้/).fill("รออะไหล่จากผู้ผลิต ยังไม่ทราบวันส่ง");
+    // in-house: the picker defaults to me when I am listed; otherwise pick the first technician
+    if (await dialog.getByText("เลือกช่างผู้รับผิดชอบ").first().isVisible()) {
+      await dialog.locator("#assigneeId").click();
+      await page.getByRole("option").first().click();
+    }
+    await dialog.getByRole("button", { name: "เริ่มดำเนินการ" }).click();
+    await page.getByRole("alertdialog", { name: "เริ่มดำเนินการงานนี้?" }).getByRole("button", { name: "เริ่มดำเนินการ" }).click();
+
+    await expect(page.getByRole("button", { name: "ระบุวันที่คาดว่าจะเสร็จ" })).toBeVisible();
+    await expect(page.getByText("เหตุผล: รออะไหล่จากผู้ผลิต ยังไม่ทราบวันส่ง").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "บันทึกผลซ่อม" })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "ระบุวันที่คาดว่าจะเสร็จ" }).click();
+    const dating = page.getByRole("dialog", { name: "ระบุวันที่คาดว่าจะเสร็จ" });
+    await expect(dating.getByRole("radio", { name: /ยังไม่สามารถระบุวันที่ได้/ })).toHaveCount(0);
+    await dating.getByRole("radio", { name: /พรุ่งนี้/ }).click();
+    await dating.getByRole("button", { name: "บันทึกวันที่" }).click();
+    await page.getByRole("alertdialog", { name: "บันทึกวันที่คาดว่าจะเสร็จ?" }).getByRole("button", { name: "บันทึกวันที่" }).click();
+    await expect(page.getByRole("button", { name: "บันทึกผลซ่อม" })).toBeVisible();
+    expect((await detail(admin, ticket.id)).expectedDoneOn).toBe(bangkokDay(1));
+  });
+});

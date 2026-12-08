@@ -49,6 +49,7 @@ export function ResolveScreen({ id }: { id: string }) {
         <ResolveFields ticket={ticket} onDirtyChange={setDirty} onDone={() => { toast.success(RESOLVED_TOAST); guard.finish(ticketHref(ticket.id)); }} cancel={<Button asChild variant="outline" className="h-12"><Link href={ticketHref(ticket.id)}>ยกเลิก</Link></Button>} />
       </div></div>
       : <ForbiddenState title="บันทึกผลงานนี้ไม่ได้ตอนนี้" reason={ticket.blockedActions.resolve === "REPAIRER_REQUIRED" ? "งานนี้ยังจัดหาผ่าน CPO อยู่ กด ระบุผู้ซ่อม ในหน้างานก่อนบันทึกผล"
+        : ticket.blockedActions.resolve === "DATE_REQUIRED" ? "งานนี้ยังไม่ระบุวันที่คาดว่าจะเสร็จ กด ระบุวันที่คาดว่าจะเสร็จ ในหน้างานก่อนบันทึกผล" // CR-072
         : ticket.blockedActions.resolve ? "กดเริ่มดำเนินการ (กำหนดวันที่คาดว่าจะเสร็จ และผู้ดำเนินการซ่อม) ก่อนบันทึกผล" : "งานนี้ไม่ได้อยู่ระหว่างซ่อม หรือคุณไม่ใช่ช่าง"} />)}
   </>;
 }

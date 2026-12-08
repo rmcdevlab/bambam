@@ -41,6 +41,13 @@ const samples: Record<string, TicketEmailView> = {
     events: [
       { type: "assessment_changed", title: "เลื่อนวันเสร็จ", detail: "จาก 3 ธ.ค. 2569 เป็น 8 ธ.ค. 2569 · เหตุผล: รออะไหล่จาก CPO", by: "ธนากร พึ่งบุญ", at },
       { type: "repairer_changed", title: "เปลี่ยนผู้ซ่อม", detail: "จาก ช่างของบริษัท (ธนากร พึ่งบุญ) เป็น จัดหาผ่าน CPO", by: "ธนากร พึ่งบุญ", at }] },
+  // CR-072: started without a date (reporter) and the 24 h "not started" reminder (Admin ผู้ดูแล)
+  "07b-reporter-assessed-undated": { role: "reporter", staff: false, recipientName: "วรรณา สุขประเสริฐ", types: ["assessed"], link,
+    ticket: { ...ticket, expectedDoneOn: "ยังไม่ระบุวัน" },
+    events: [{ type: "assessed", title: "เริ่มดำเนินการ", detail: "ยังไม่สามารถระบุวันที่เสร็จได้ · เหตุผล: รอช่างภายนอกเข้าสำรวจหน้างาน · ช่างของบริษัท", by: "ธนากร พึ่งบุญ", at }] },
+  "07c-admin-assess-reminder": { role: "admin", staff: true, recipientName: "ปวีณา ศรีสุข", types: ["assess_reminder"], link,
+    ticket: { ...staffTicket, step: "awaiting_assessment", expectedDoneOn: null, repairer: "" },
+    events: [{ type: "assess_reminder", title: "ยังไม่มีผู้เริ่มดำเนินการเกิน 1 วัน", detail: "แจ้งเมื่อ 30 พ.ย. 2569 13:40 น. · ยังไม่มีผู้กำหนดวันที่คาดว่าจะเสร็จและผู้ดำเนินการซ่อม", by: "ระบบ", at }] },
   "08-subscriber-sent-back": { role: "subscriber", staff: false, recipientName: "กิตติพัฒน์ แสงทอง", types: ["sent_back"], link,
     ticket: { ...ticket, step: "reworking" },
     events: [{ type: "sent_back", title: "ผู้แจ้งส่งกลับให้แก้", detail: "ยังมีน้ำหยดตอนเปิดแอร์เกิน 1 ชั่วโมง", by: "วรรณา สุขประเสริฐ", at }] },

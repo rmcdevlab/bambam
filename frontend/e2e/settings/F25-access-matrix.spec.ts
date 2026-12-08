@@ -12,6 +12,7 @@ const PAGES = [
   { path: "/settings/categories", api: "/api/v1/settings/categories" },
   { path: "/settings/contractor-types", api: "/api/v1/settings/contractor-types" },
   { path: "/settings/repair-options", api: "/api/v1/settings/repair-options" }, // repair CR-066
+  { path: "/settings/email", api: "/api/v1/settings/email-cc" }, // repair CR-072
   { path: "/settings/users", api: "/api/v1/settings/users" },
   { path: "/settings/roles", api: "/api/v1/settings/permissions" },
   { path: "/settings/audit", api: "/api/v1/settings/audit" },

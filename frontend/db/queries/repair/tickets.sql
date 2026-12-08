@@ -1,5 +1,6 @@
 -- Step (CR-005) = the progress shown to people, derived from the row:
---   closed → closed · resolved → awaiting_rating · in_progress without expected_done_on → awaiting_assessment
+--   closed → closed · resolved → awaiting_rating · in_progress without work_by → awaiting_assessment (CR-072: a job may
+--   start without a date, so the repairer choice marks the start)
 --   · in_progress after a send back → reworking · else in_repair.
 -- The same CASE is repeated in the list / count queries; keep them identical.
 
@@ -92,7 +93,7 @@ WHERE (@scope_all::boolean OR (
   AND (cardinality(@steps::text[]) = 0 OR (CASE
         WHEN t.status = 'closed' THEN 'closed'
         WHEN t.status = 'resolved' THEN 'awaiting_rating'
-        WHEN t.expected_done_on IS NULL THEN 'awaiting_assessment'
+        WHEN t.work_by IS NULL THEN 'awaiting_assessment'
         WHEN t.send_back_count > 0 THEN 'reworking'
         ELSE 'in_repair' END) = ANY(@steps::text[]))
   AND (sqlc.narg('closed_reason')::text IS NULL OR t.closed_reason = sqlc.narg('closed_reason')::text)
@@ -137,7 +138,7 @@ SELECT
     t.room_id, rm.name AS room_name,
     t.location_detail,
     (t.reporter_id = @viewer_id)::boolean AS is_reporter,
-    t.rating, t.send_back_count, t.expected_done_on,
+    t.rating, t.send_back_count, t.expected_done_on, t.work_by,
     t.assignee_id, asg.name AS assignee_name, asg.role_name AS assignee_role_name,
     t.auto_close_at, t.resolved_at, t.updated_at
 FROM repair.tickets t
@@ -153,7 +154,7 @@ WHERE ((@relation::text IN ('all', 'reported') AND t.reporter_id = @viewer_id)
   AND (cardinality(@steps::text[]) = 0 OR (CASE
         WHEN t.status = 'closed' THEN 'closed'
         WHEN t.status = 'resolved' THEN 'awaiting_rating'
-        WHEN t.expected_done_on IS NULL THEN 'awaiting_assessment'
+        WHEN t.work_by IS NULL THEN 'awaiting_assessment'
         WHEN t.send_back_count > 0 THEN 'reworking'
         ELSE 'in_repair' END) = ANY(@steps::text[]))
   AND (sqlc.narg('closed_reason')::text IS NULL OR t.closed_reason = sqlc.narg('closed_reason')::text)
@@ -180,7 +181,7 @@ WHERE (@scope_all::boolean OR (
   AND (cardinality(@steps::text[]) = 0 OR (CASE
         WHEN t.status = 'closed' THEN 'closed'
         WHEN t.status = 'resolved' THEN 'awaiting_rating'
-        WHEN t.expected_done_on IS NULL THEN 'awaiting_assessment'
+        WHEN t.work_by IS NULL THEN 'awaiting_assessment'
         WHEN t.send_back_count > 0 THEN 'reworking'
         ELSE 'in_repair' END) = ANY(@steps::text[]))
   AND (sqlc.narg('closed_reason')::text IS NULL OR t.closed_reason = sqlc.narg('closed_reason')::text)
@@ -203,8 +204,8 @@ SELECT
     count(*) FILTER (WHERE t.status = 'in_progress') AS in_progress_count,
     count(*) FILTER (WHERE t.status = 'resolved') AS resolved_count,
     count(*) FILTER (WHERE t.status = 'closed') AS closed_count,
-    count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NULL) AS awaiting_assessment_count,
-    count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NOT NULL) AS in_repair_count,
+    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NULL) AS awaiting_assessment_count,
+    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL) AS in_repair_count,
     count(*) FILTER (WHERE t.status = 'resolved' AND t.reporter_id = @viewer_id) AS awaiting_my_confirmation_count,
     -- CR-065: S11 รอคุณรับ
     count(*) FILTER (WHERE t.status <> 'closed' AND EXISTS (
@@ -326,8 +327,9 @@ UPDATE repair.tickets SET updated_at = @now WHERE id = @id;
 
 -- name: HandOverTicket :exec
 -- F05 (BR-F05-1/3): the same team-handled ticket goes back to the technician, waiting for the assessment.
+-- CR-072: back in the queue → the 24 h assessment reminder counts again from now.
 UPDATE repair.tickets
-SET status = 'in_progress', closed_reason = NULL, closed_at = NULL, updated_at = @now
+SET status = 'in_progress', closed_reason = NULL, closed_at = NULL, assess_reminded_at = NULL, updated_at = @now
 WHERE id = @id;
 
 -- name: AutoCloseDueTickets :many

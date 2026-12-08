@@ -31,6 +31,7 @@ const messages: Partial<Record<RepairErrorCode, string>> = {
   ASSESSMENT_REQUIRED: "กดเริ่มดำเนินการ (กำหนดวันที่คาดว่าจะเสร็จ และผู้ดำเนินการซ่อม) ก่อนบันทึกผล", // CR-034 copy
   ASSIGNEE_INVALID: "ช่างคนนี้รับงานซ่อมไม่ได้แล้ว เลือกคนอื่น", // CR-034 (#9)
   REPAIRER_REQUIRED: "งานนี้ยังจัดหาผ่าน CPO อยู่ ระบุผู้ซ่อมก่อนบันทึกผล", // CR-064 (#10)
+  DATE_REQUIRED: "ระบุวันที่คาดว่าจะเสร็จก่อน แล้วจึงทำรายการนี้ได้", // CR-072
   CONTRACTOR_NOT_FOUND: "ไม่พบช่างภายนอกนี้ หรือถูกปิดใช้งานแล้ว",
   CONTRACTOR_TYPE_NOT_FOUND: "ประเภทช่างบางรายการไม่มีในระบบแล้ว เลือกใหม่อีกครั้ง",
   CONTRACTOR_NAME_TAKEN: "มีช่างภายนอกชื่อนี้แล้ว",
@@ -135,7 +136,9 @@ export function fieldErrors(err: unknown, map: FieldMessages): Record<string, st
 
 /** S17 รับเรื่อง / เลื่อนวันเสร็จ. */
 export const assessFieldMessages: FieldMessages = {
-  expectedDoneOn: { REQUIRED: "เลือกวันที่คาดว่าจะเสร็จ", INVALID: "เลือกวันที่คาดว่าจะเสร็จ", PAST: "เลือกวันนี้หรือหลังจากนี้" },
+  // CR-072: DATE_REQUIRED — the job was started without a date, so this time a date is required.
+  expectedDoneOn: { REQUIRED: "เลือกวันที่คาดว่าจะเสร็จ", INVALID: "เลือกวันที่คาดว่าจะเสร็จ", PAST: "เลือกวันนี้หรือหลังจากนี้", DATE_REQUIRED: "ครั้งนี้ต้องระบุวันที่คาดว่าจะเสร็จ" },
+  undatedReason: { REQUIRED: "กรุณาใส่เหตุผลที่ยังระบุวันที่ไม่ได้", TOO_LONG: "ไม่เกิน 200 ตัวอักษร" }, // CR-072
   workBy: { REQUIRED: "เลือกประเภทผู้ดำเนินการซ่อม", INVALID: "เลือกประเภทผู้ดำเนินการซ่อม" }, // CR-034
   contractorId: { REQUIRED: "เลือกช่างภายนอก", INVALID: "เลือกช่างภายนอก" },
   assigneeId: { REQUIRED: "เลือกช่างผู้รับผิดชอบ", INVALID: "เลือกช่างผู้รับผิดชอบ" }, // CR-034

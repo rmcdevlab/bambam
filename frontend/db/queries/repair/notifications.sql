@@ -31,3 +31,17 @@ JOIN platform.users u ON u.id = x.user_id
 JOIN repair.people p ON p.id = u.id
 WHERE u.email IS NOT NULL AND btrim(u.email) <> ''
 ORDER BY x.rank, u.id;
+
+-- name: DueAssessReminders :many
+-- CR-072 (2): open tickets nobody has started (no repairer chosen) since they reached the queue — the report, or the
+-- latest hand-over (F05) — at or before @due_before, not reminded yet. Locked so two maintenance runs never both send.
+SELECT t.id FROM repair.tickets t
+WHERE t.status = 'in_progress' AND t.work_by IS NULL AND t.assess_reminded_at IS NULL
+  AND GREATEST(t.created_at, COALESCE((SELECT max(e.created_at) FROM repair.ticket_events e
+                                       WHERE e.ticket_id = t.id AND e.type = 'handed_over'), t.created_at)) <= @due_before
+ORDER BY t.created_at, t.id
+LIMIT 100
+FOR UPDATE OF t SKIP LOCKED;
+
+-- name: MarkAssessReminded :exec
+UPDATE repair.tickets SET assess_reminded_at = @now WHERE id = ANY(@ids::uuid[]);

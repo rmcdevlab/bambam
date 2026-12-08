@@ -1,11 +1,13 @@
 import "server-only";
 import { pool } from "./db";
-import { query,rows } from "./query";
+import { query,rows,type Row } from "./query";
 import { config } from "./config";
 import { expireStaleEmails,kickEmails,startMailer } from "./mailer";
 import { deleteFile } from "../repair/photos";
-import { notifyTicket } from "../repair/notify";
+import { notifyAssessReminder,notifyTicket } from "../repair/notify";
 import { cancelOnClose } from "../repair/transfers";
+/** CR-072 (2): how long a ticket may wait for เริ่มดำเนินการ before its Admin ผู้ดูแล is reminded. */
+const ASSESS_REMIND_MS=24*3600_000;
 const globalJobs=globalThis as typeof globalThis & {bambamJobs?:ReturnType<typeof setInterval>};
 export async function maintenance() {
  const db=await pool().connect();let locked=false;
@@ -13,7 +15,7 @@ export async function maintenance() {
   locked=(await db.query("SELECT pg_try_advisory_lock(56004) AS locked")).rows[0].locked;
   if(!locked)return {skipped:true};
   await db.query("BEGIN");
-  let closed;
+  let closed,reminded:Row[]=[];
   try{
    closed=await rows("repair.AutoCloseDueTickets",{now:new Date()},db);
    const events=await rows("repair.InsertAutoClosedEvents",{ticket_ids:closed.map(t=>t.id),now:new Date()},db);
@@ -21,15 +23,19 @@ export async function maintenance() {
    for(const e of events)await notifyTicket(db,e.ticket_id,null,[e.id]);
    // CR-065 (BR-F08B-2): a pending move ends with the job, without e-mail.
    await cancelOnClose(db,closed.map(t=>t.id));
+   // CR-072 (2): tickets nobody started 24 h after reaching the queue → one reminder to their Admin ผู้ดูแล.
+   reminded=await rows("repair.DueAssessReminders",{due_before:new Date(Date.now()-ASSESS_REMIND_MS)},db);
+   for(const t of reminded)await notifyAssessReminder(db,t.id);
+   if(reminded.length)await query("repair.MarkAssessReminded",{ids:reminded.map(t=>t.id),now:new Date()},db);
    await db.query("COMMIT");
   }
   catch(error){await db.query("ROLLBACK");throw error;}
-  if(closed.length)kickEmails();
+  if(closed.length||reminded.length)kickEmails();
   const expired=await query("platform.DeleteExpiredSessions",{},db);
   const orphaned=await rows("repair.DeleteUnattachedPhotos",{older_than:new Date(Date.now()-24*3600000)},db);
   for(const p of orphaned)for(const key of new Set([p.storage_key,p.thumb_key]))await deleteFile(key);
   const expiredEmails=await expireStaleEmails(db);
-  return {closed:closed.length,expiredSessions:expired.rowCount,orphanedPhotos:orphaned.length,expiredEmails};
+  return {closed:closed.length,assessReminders:reminded.length,expiredSessions:expired.rowCount,orphanedPhotos:orphaned.length,expiredEmails};
  }finally{if(locked)await db.query("SELECT pg_advisory_unlock(56004)");db.release();}
 }
 export function startJobs() {

@@ -12,13 +12,12 @@ import { getRepairOptions, saveRepairOptions } from "../../api";
 import { settingsHeading } from "../../nav";
 import type { RepairOptions } from "../../types";
 import { ConfirmDialog, type Confirm } from "../confirm-dialog";
-import { EmailRulesSection } from "./email-rules-section";
 import { SettingsHeading } from "../settings-heading";
 import { errorCode, GENERIC_ERROR, panelClass } from "../settings-ui";
 
 // repair CR-066 (item 8): ตั้งค่างานซ่อม — one switch for the whole system, `ผู้แจ้งส่งกลับให้แก้ได้` (default on).
 // Off → reporters can only rate a repaired job. Every change asks to confirm and is audited (F30).
-// repair CR-067: below it, อีเมลแจ้งเตือน (who gets which ticket e-mail) — its own save bar.
+// repair CR-067: อีเมลแจ้งเตือน sat below it; CR-072 moved it to its own page (settings/email) with the CC per category.
 
 export function RepairOptionsScreen() {
   const [options, setOptions] = useState<RepairOptions>();
@@ -79,7 +78,6 @@ export function RepairOptionsScreen() {
               </div>
             </div>
           </section>}
-      <div className="mt-4"><EmailRulesSection sendBackEnabled={options?.sendBackEnabled} /></div>
       <ConfirmDialog value={confirm} onClose={() => setConfirm(null)} />
     </>
   );

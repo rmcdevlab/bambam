@@ -9,7 +9,8 @@ import { query, rows, type DB } from "./query";
 // they report; `flushEmails` delivers them after the commit (`kickEmails`) and on an interval (`startMailer`).
 // Logs carry counts and error codes only — never addresses, subjects or bodies (PDPA, PROJECT.md).
 
-export type OutgoingEmail = { toUserId: string | null; toEmail: string; recipientRole: string; subject: string; html: string; text: string };
+/** CR-072: `cc` — copy addresses on this one message (repair: per category, settings อีเมลแจ้งเตือน). */
+export type OutgoingEmail = { toUserId: string | null; toEmail: string; recipientRole: string; subject: string; html: string; text: string; cc?: string[] };
 export type EmailRef = { type: string; id: string; topic: string };
 
 /**
@@ -23,7 +24,7 @@ export async function queueEmails(db: DB, ref: EmailRef, messages: OutgoingEmail
     await query("platform.InsertEmails", {
       ref_type: ref.type, ref_id: ref.id, topic: ref.topic, now,
       messages: JSON.stringify(messages.map((m) => ({
-        to_user_id: m.toUserId, to_email: m.toEmail, recipient_role: m.recipientRole, subject: m.subject, html_body: m.html, text_body: m.text,
+        to_user_id: m.toUserId, to_email: m.toEmail, recipient_role: m.recipientRole, subject: m.subject, html_body: m.html, text_body: m.text, cc_emails: m.cc ?? [],
       }))),
     }, db);
     await db.query("RELEASE SAVEPOINT email_outbox");
@@ -94,7 +95,8 @@ export async function flushEmails(): Promise<FlushResult> {
         const batch = await rows("platform.ClaimDueEmails", { now: new Date(), lease_until: new Date(Date.now() + LEASE_MS), not_before: notBefore, max_rows: BATCH });
         for (const m of batch) {
           try {
-            await t.sendMail({ from: c.email.from, to: m.to_email, subject: m.subject, html: m.html_body, text: m.text_body, attachments: inlineImages(m.html_body) });
+            const cc = Array.isArray(m.cc_emails) && m.cc_emails.length ? m.cc_emails : undefined; // CR-072
+            await t.sendMail({ from: c.email.from, to: m.to_email, cc, subject: m.subject, html: m.html_body, text: m.text_body, attachments: inlineImages(m.html_body) });
             await query("platform.MarkEmailSent", { id: m.id, now: new Date() });
             sent++;
           } catch (error) {

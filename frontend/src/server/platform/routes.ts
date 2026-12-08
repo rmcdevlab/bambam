@@ -17,6 +17,7 @@ const settings = [
  "GET contractor-types", "POST contractor-types", "PATCH contractor-types/:id", "DELETE contractor-types/:id",
  "GET repair-options", "PUT repair-options", // repair CR-066
  "GET email-rules", "PUT email-rules", "GET email-rules/preview", // repair CR-067
+ "GET email-cc", "PUT email-cc", // repair CR-072
 ];
 export function matchesRoute(moduleKey:string,method:string,path:string[]) {
  const routes=moduleKey==="repair"?repair:moduleKey==="settings"?settings:[];

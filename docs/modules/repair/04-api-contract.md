@@ -31,7 +31,7 @@ Status: APPROVED (2026-10-14) · CR-005 applied 2026-10-15 · CR-008 applied 202
 | 35 | GET | `/api/v1/repair/tickets/mine` | S06 table: one page of slim rows (CR-019) | all (own tickets only) | 3U (CR-019) |
 | 7 | GET | `/api/v1/repair/tickets/counts` | counts per status / step | mine: all · all: technician, admin (CR-024) | 1 |
 | 8 | GET | `/api/v1/repair/tickets/{id}` | ticket detail + timeline + allowed actions | who can see it (BR-F06-1) | 1 |
-| 9 | POST | `/api/v1/repair/tickets/{id}/assess` | set / change the expected finish date + who does the work (CR-005, CR-006) + optional reason for a change (CR-008) | technician | 2 |
+| 9 | POST | `/api/v1/repair/tickets/{id}/assess` | set / change the expected finish date + who does the work (CR-005, CR-006) + optional reason for a change (CR-008); (CR-072) the first call may send `expectedDoneOn: null` + `undatedReason` (1–200, required) to start without a date — the next call must give a date (400 `expectedDoneOn: DATE_REQUIRED`), a dated job never goes back (`REQUIRED`) | technician | 2 |
 | 10 | POST | `/api/v1/repair/tickets/{id}/resolve` | result + photos (+ contractor rating) → `resolved` (CR-005, CR-006) | technician | 2 |
 | 11 | POST | `/api/v1/repair/tickets/{id}/confirm` | reporter rates 1–5 (required) → `closed` (CR-005) | reporter | 2 |
 | 12 | POST | `/api/v1/repair/tickets/{id}/send-back` | reporter sends the work back → reworking (CR-005) | reporter | 2 |
@@ -130,7 +130,7 @@ S12's floor ticket list reuses #6 (`scope=all&floorId=…&status=in_progress,res
 ```
 
 - `status`: `in_progress` · `resolved` · `closed` (`new` removed by CR-005). `closedReason`: `confirmed` · `auto_closed` · `team_handled` · `admin_closed` · `null`.
-- `step` (derived, CR-005): `awaiting_assessment` (in progress, no expected date) · `in_repair` · `reworking` (in progress after a send back) · `awaiting_rating` (resolved) · `closed`. Lists, badges and the tracker use `step`.
+- `step` (derived, CR-005): `awaiting_assessment` (in progress, no expected date; CR-072: no `workBy` — nobody started it) · `in_repair` · `reworking` (in progress after a send back) · `awaiting_rating` (resolved) · `closed`. Lists, badges and the tracker use `step`.
 - `priority`: `critical` · `high` · `medium` · `low`.
 - `prioritySource` (CR-008): `symptom` (highest priority of the picked symptoms) · `category` (only "อื่นๆ" symptom → the category's default) · `default` (category "อื่นๆ" → `medium`) · `admin` (removed, CR-015) · `reporter` (tickets created before CR-008).
 - `category` is `null` and `categoryOther` holds the typed category when the reporter picked "อื่นๆ" (CR-008); `symptomOther` = the typed symptom (with or without listed symptoms). Titles join the symptom names, then `symptomOther`.
@@ -170,7 +170,7 @@ S12's floor ticket list reuses #6 (`scope=all&floorId=…&status=in_progress,res
 - (CR-062) `result.cost` = `{ "type": "ga" | "capex" | "none", "budget": number | null, "poNo": string | null }` — **staff only** (`repair.ticket.view_all` or `repair.ticket.work`; `null` for others and for results recorded before CR-062). `budget` in baht for `ga` / `capex`; `poNo` (เลขที่ PO) for `capex`.
 - `allowedActions` values: `assess` · `resolve` (technician, `in_progress`) · `confirm` · `send_back` (reporter, `resolved`) · later: `handover` · `close` (CR-015: no `change_priority`) · (CR-059) `update_progress` (caller has `repair.ticket.update_progress`, ticket `in_progress` with an expected date = steps `in_repair` / `reworking`) → #37 · (CR-064) `change_repairer` (technician, `in_progress` with an expected date and `workBy`) → #38; `resolve` is left out while `workBy` is `cpo`. · (CR-065, caller has `repair.ticket.transfer`) `transfer` (open ticket, nothing pending) → #40 · `accept_transfer` / `decline_transfer` (caller = the pending transfer's receiver) → #41 / #42 · `cancel_transfer` (caller = its sender) → #43.
 - (CR-065) `TicketDetail` adds, **staff only** (`null` for others): `pendingTransfer` (as `TicketSummary`) and `ownerAdmin` = `{ "kind": "owner" | "category" | "all", "admins": [PersonRef] }` — `owner` = the Admin who accepted a transfer (one entry) · `category` = the category's Admins · `all` = nobody set (`admins: []`). S07 fact `Admin ผู้ดูแล`.
-- `blockedActions`: `{ "resolve": "ASSESSMENT_REQUIRED" }` while the technician has not assessed yet (no expected date or no `workBy`) → disabled "บันทึกผลซ่อม" + helper. (CR-064) `{ "resolve": "REPAIRER_REQUIRED" }` while `workBy` is `cpo` (จัดหาผ่าน CPO) → S07 shows ระบุผู้ซ่อม instead.
+- `blockedActions`: `{ "resolve": "ASSESSMENT_REQUIRED" }` while the technician has not assessed yet (no `workBy`) → disabled "บันทึกผลซ่อม" + helper. (CR-072) `{ "resolve": "DATE_REQUIRED" }` while started without a date (`workBy` set, `expectedDoneOn` null): only `assess` is allowed until the date is set; #10 / #37 / #38 answer 409 `DATE_REQUIRED`. The `assessed` event then has `data.expectedDoneOn: null` + `data.undatedReason`. (CR-064) `{ "resolve": "REPAIRER_REQUIRED" }` while `workBy` is `cpo` (จัดหาผ่าน CPO) → S07 shows ระบุผู้ซ่อม instead.
 
 ### `TimelineEvent`
 ```json

@@ -2,14 +2,16 @@
 -- report and delivered afterwards by the sender in `server/platform/mailer.ts`.
 
 -- name: InsertEmails :exec
--- One row per message in @messages (JSON array of { to_user_id, to_email, recipient_role, subject, html_body, text_body }).
+-- One row per message in @messages (JSON array of { to_user_id, to_email, recipient_role, subject, html_body, text_body,
+-- cc_emails }). CR-072: `cc_emails` (array, may be missing = none) are the copy addresses of that message.
 INSERT INTO platform.email_outbox (
-    ref_type, ref_id, topic, to_user_id, to_email, recipient_role, subject, html_body, text_body,
+    ref_type, ref_id, topic, to_user_id, to_email, recipient_role, subject, html_body, text_body, cc_emails,
     next_attempt_at, created_at, updated_at)
 SELECT @ref_type, @ref_id, @topic, m.to_user_id, m.to_email, m.recipient_role, m.subject, m.html_body, m.text_body,
+       COALESCE(ARRAY(SELECT jsonb_array_elements_text(m.cc_emails)), '{}'),
        @now, @now, @now
 FROM jsonb_to_recordset(@messages::jsonb) AS m (
-    to_user_id uuid, to_email text, recipient_role text, subject text, html_body text, text_body text);
+    to_user_id uuid, to_email text, recipient_role text, subject text, html_body text, text_body text, cc_emails jsonb);
 
 -- name: ClaimDueEmails :many
 -- Leases due rows until @lease_until (a crashed sender's rows come back then); SKIP LOCKED lets several app
@@ -22,7 +24,7 @@ WHERE o.id IN (
     ORDER BY q.next_attempt_at, q.created_at
     LIMIT @max_rows
     FOR UPDATE SKIP LOCKED)
-RETURNING o.id, o.to_email, o.subject, o.html_body, o.text_body, o.attempts;
+RETURNING o.id, o.to_email, o.cc_emails, o.subject, o.html_body, o.text_body, o.attempts;
 
 -- name: MarkEmailSent :exec
 UPDATE platform.email_outbox SET status = 'sent', sent_at = @now, last_error = NULL, updated_at = @now WHERE id = @id;

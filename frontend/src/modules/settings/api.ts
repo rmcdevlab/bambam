@@ -92,6 +92,8 @@ import type {
   UserSummary,
   RepairOptions,
   EmailRules,
+  EmailCc,
+  SaveEmailCcInput,
   EmailPreview,
   SaveEmailRulesInput,
 } from "./types";
@@ -482,4 +484,30 @@ export async function getEmailPreview(group: EmailGroup, relationship: EmailRela
     html: `<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;padding:24px"><h1 style="font-size:20px">${EMAIL_GROUP_SPEC[group].label}</h1><p>ตัวอย่างอีเมล (mock) · ${relationship}</p></body>`,
   }), PERM.settingsRepairOptions);
   return http.get<EmailPreview>(`${BASE}/email-rules/preview${query({ group, relationship })}`);
+}
+
+// ---- repair CR-072 #65 / #66 สำเนาอีเมล (CC) ตามหมวดงาน ----
+
+let mockEmailCc: EmailCc = {
+  categories: [
+    { id: "c-air", name: "ระบบปรับอากาศ", icon: "snowflake", isActive: true, emails: ["facility.manager@example.com"] },
+    { id: "c-elec", name: "ไฟฟ้าและแสงสว่าง", icon: "zap", isActive: true, emails: [] },
+    { id: "c-plumb", name: "ประปาและห้องน้ำ", icon: "droplets", isActive: true, emails: [] },
+  ],
+  updatedAt: null, updatedBy: null,
+};
+
+/** #65 GET /settings/email-cc (`settings.repair_options.manage`). */
+export async function getEmailCc(): Promise<EmailCc> {
+  if (env.useMocks) return mockRead(() => mockEmailCc, PERM.settingsRepairOptions);
+  return http.get<EmailCc>(`${BASE}/email-cc`);
+}
+
+/** #66 PUT /settings/email-cc. */
+export async function saveEmailCc(req: SaveEmailCcInput): Promise<EmailCc> {
+  if (env.useMocks) return mockWrite(() => (mockEmailCc = {
+    categories: mockEmailCc.categories.map((c) => (req.byCategory[c.id] ? { ...c, emails: req.byCategory[c.id] } : c)),
+    updatedAt: new Date().toISOString(), updatedBy: mockActor(),
+  }), PERM.settingsRepairOptions);
+  return http.put<EmailCc>(`${BASE}/email-cc`, req);
 }

@@ -13,6 +13,8 @@ const ev = (type: string, title: string, detail: string, by: string): EmailEvent
 const SAMPLES: Record<Exclude<EmailGroup, "category_admin">, Sample> = {
   created: { types: ["created"], step: "awaiting_assessment", expected: null, repairer: false,
     events: [ev("created", "แจ้งงาน", "น้ำหยดใส่โต๊ะประชุม เริ่มตั้งแต่เช้า แอร์เปิดแล้วลมไม่เย็น", REPORTER)] },
+  assess_reminder: { types: ["assess_reminder"], step: "awaiting_assessment", expected: null, repairer: false, // CR-072
+    events: [ev("assess_reminder", "ยังไม่มีผู้เริ่มดำเนินการเกิน 1 วัน", "แจ้งเมื่อ 30 พ.ย. 2569 13:40 น. · ยังไม่มีผู้กำหนดวันที่คาดว่าจะเสร็จและผู้ดำเนินการซ่อม", "ระบบ")] },
   subscribed: { types: ["subscribed"], step: "awaiting_assessment", expected: null, repairer: false,
     events: [ev("subscribed", "มีผู้ติดตามเพิ่ม", "กิตติพัฒน์ แสงทอง แจ้งเรื่องเดียวกันและติดตามงานนี้", "กิตติพัฒน์ แสงทอง")] },
   schedule: { types: ["assessed"], step: "in_repair", expected: "3 ธ.ค. 2569", repairer: true,

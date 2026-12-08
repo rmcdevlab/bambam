@@ -73,6 +73,7 @@ const STEP_TEXT: Record<TicketStep, string> = {
 /** The subject / heading: what this person needs to know first. */
 function headline(v: TicketEmailView) {
   const has = (t: string) => v.types.includes(t);
+  if (has("assess_reminder")) return "งานรอเริ่มดำเนินการเกิน 1 วัน"; // CR-072
   if (has("team_handled")) return "ทีมดำเนินการเองแล้ว";
   if (has("created")) return v.role === "reporter" ? "ได้รับเรื่องแจ้งซ่อมของคุณแล้ว" : "มีงานแจ้งซ่อมใหม่";
   if (has("resolved")) return v.role === "reporter" ? "ซ่อมเสร็จแล้ว รอคุณประเมินตรวจงาน" : "ซ่อมเสร็จแล้ว รอผู้แจ้งประเมินตรวจงาน";

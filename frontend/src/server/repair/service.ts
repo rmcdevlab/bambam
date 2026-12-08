@@ -150,25 +150,32 @@ export async function action(id:string,action:string,u:User,b:Row) {
   const state=(want:string)=>{if(t.status!==want)fail("INVALID_STATE","conflict");};
   if((action==="assess"||action==="resolve"||action==="repairer")&&!can(u,"repair.ticket.work"))fail("NOT_TECHNICIAN","forbidden");
   if(action==="assess"){
-   state("in_progress");const date=text(b.expectedDoneOn,"expectedDoneOn",10,true);if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)invalid({expectedDoneOn:"INVALID"});if(date<today())invalid({expectedDoneOn:"PAST"});
+   state("in_progress");
+   // CR-072 (4): the first assessment may start without a date (`expectedDoneOn` null + `undatedReason`); once started
+   // without one, the next assessment must give the date (DATE_REQUIRED), and a dated job never goes back to undated.
+   const undated=b.expectedDoneOn==null&&!t.work_by;
+   if(b.expectedDoneOn==null&&t.work_by)invalid({expectedDoneOn:t.expected_done_on?"REQUIRED":"DATE_REQUIRED"});
+   const undatedReason=undated?text(b.undatedReason,"undatedReason",200,true):null;
+   const date=undated?null:text(b.expectedDoneOn,"expectedDoneOn",10,true);
+   if(date!==null){if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)invalid({expectedDoneOn:"INVALID"});if(date<today())invalid({expectedDoneOn:"PAST"});}
    const workBy=b.workBy;if(!WORK_BY.includes(workBy))invalid({workBy:workBy?"INVALID":"REQUIRED"});
    const reason=text(b.reason,"reason",100);if(t.expected_done_on&&t.send_back_count===0&&date!==t.expected_done_on&&!reason)invalid({reason:"REQUIRED"});
    const r=await repairerOf(b,db);
    // CR-064: a new repairer on an assessed job is its own timeline event (the same one #38 writes).
-   const changed=!!t.expected_done_on&&!!t.work_by&&!same(current(t),r),from=changed?await snapshot(current(t),db):null;
+   const changed=!!t.work_by&&!same(current(t),r),from=changed?await snapshot(current(t),db):null;
    await query("repair.AssessTicket",{id,technician_id:u.id,expected_done_on:date,work_by:r.workBy,contractor_id:r.contractorId,assignee_id:r.assigneeId,now},db);
-   await event(db,id,u,t.expected_done_on?"assessment_changed":"assessed",null,{expectedDoneOn:date,workBy:r.workBy,...(t.expected_done_on&&reason?{reason}:{}),...(changed?{repairerChanged:true}:{})},[],null,now);
+   await event(db,id,u,t.work_by?"assessment_changed":"assessed",null,{expectedDoneOn:date,workBy:r.workBy,...(undatedReason?{undatedReason}:{}),...(t.expected_done_on&&reason?{reason}:{}),...(changed?{repairerChanged:true}:{})},[],null,now);
    if(changed)await event(db,id,u,"repairer_changed",null,{fromRepairer:from,toRepairer:await snapshot(r,db)},[],null,new Date(now.getTime()+1));
   }else if(action==="repairer"){
    // CR-064 (#38): change who does the work without touching the date - e.g. CPO found a shop, or another technician takes over.
-   state("in_progress");if(!t.expected_done_on||!t.work_by)fail("INVALID_STATE","conflict");
+   state("in_progress");if(!t.work_by)fail("INVALID_STATE","conflict");if(!t.expected_done_on)fail("DATE_REQUIRED","conflict"); // CR-072
    const r=await repairerOf(b,db),reason=text(b.reason,"reason",200);
    if(same(current(t),r))invalid({workBy:"UNCHANGED"});
    const from=await snapshot(current(t),db);
    await query("repair.ChangeRepairer",{id,work_by:r.workBy,contractor_id:r.contractorId,assignee_id:r.assigneeId,now},db);
    await event(db,id,u,"repairer_changed",nullable(reason),{fromRepairer:from,toRepairer:await snapshot(r,db)});
   }else if(action==="resolve"){
-   state("in_progress");if(!t.expected_done_on||!t.work_by)fail("ASSESSMENT_REQUIRED");
+   state("in_progress");if(!t.work_by)fail("ASSESSMENT_REQUIRED");if(!t.expected_done_on)fail("DATE_REQUIRED"); // CR-072
    if(t.work_by==="cpo")fail("REPAIRER_REQUIRED"); // CR-064: name the real repairer first
    const note=text(b.note,"note",500,true),photos=ids(b.photoIds,"photoIds",1,5),rating=t.work_by==="contractor"?b.contractorRating??null:null;
    if(t.work_by==="contractor"&&!t.contractor_rating&&rating==null)invalid({contractorRating:"REQUIRED"});if(rating!=null&&(!Number.isInteger(rating)||rating<1||rating>5))invalid({contractorRating:"INVALID"});
@@ -184,7 +191,7 @@ export async function action(id:string,action:string,u:User,b:Row) {
     const reason=text(b.reason,"reason",500,true);await query("repair.SendBackTicket",{id,now},db);await event(db,id,u,"sent_back",reason,{},ids(b.photoIds,"photoIds",0,5),"send_back");}
   }else if(action==="progress"){
    // CR-059: a progress update (message 1–500 + 0–5 photos) while the job is in repair or reworking — after เริ่มดำเนินการ, before the result.
-   await visible(id,u,db);state("in_progress");if(!t.expected_done_on)fail("INVALID_STATE","conflict");
+   await visible(id,u,db);state("in_progress");if(!t.work_by)fail("INVALID_STATE","conflict");if(!t.expected_done_on)fail("DATE_REQUIRED","conflict"); // CR-072
    const note=text(b.note,"note",500,true),photos=ids(b.photoIds,"photoIds",0,5);
    await query("repair.TouchTicket",{id,now},db);await event(db,id,u,"progress_updated",note,{},photos,"progress");
   }else if(action==="close"){

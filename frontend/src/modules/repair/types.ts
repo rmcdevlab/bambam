@@ -55,7 +55,8 @@ export type TicketAction = "assess" | "resolve" | "confirm" | "send_back" | "han
   | "transfer" | "accept_transfer" | "decline_transfer" | "cancel_transfer";
 
 /** CR-064: `REPAIRER_REQUIRED` = a CPO job; name the repairer (#38) first. */
-export type BlockedReason = "ASSESSMENT_REQUIRED" | "REPAIRER_REQUIRED";
+/** CR-072: `DATE_REQUIRED` — started without a date ("ยังไม่สามารถระบุวันที่ได้"); set the date first. */
+export type BlockedReason = "ASSESSMENT_REQUIRED" | "REPAIRER_REQUIRED" | "DATE_REQUIRED";
 
 export type TimelineEventType =
   | "created"
@@ -168,8 +169,11 @@ export type RepairerSnapshot = { workBy: WorkBy; contractor?: Ref; assignee?: Re
 /** Type-specific fields of a timeline event. */
 export type TimelineEventData = {
   rating?: number;
-  expectedDoneOn?: string;
+  /** `assessed` / `assessment_changed`; CR-072: null = started without a date (see `undatedReason`). */
+  expectedDoneOn?: string | null;
   workBy?: WorkBy;
+  /** CR-072: `assessed` with no date — why the date cannot be given yet (the reporter sees it). */
+  undatedReason?: string;
   /** `priority_changed` (old rows): Priority; CR-065 transfer events: the Admins (PersonRef). */
   from?: Priority | PersonRef;
   to?: Priority | PersonRef;
@@ -372,7 +376,8 @@ export type TransferDeclineRequest = { reason: string };
  * The assessment (CR-006): expected finish date + who does the work. CR-034: `assigneeId` required for `in_house`;
  * `reason` (≤ 100) required when the date moves on an assessed ticket that is not reworking, else optional (CR-008).
  */
-export type AssessRequest = { expectedDoneOn: string; workBy: WorkBy; contractorId?: string; assigneeId?: string; reason?: string };
+/** CR-072: `expectedDoneOn: null` + `undatedReason` = start without a date (first assessment only); the next one must give a date. */
+export type AssessRequest = { expectedDoneOn: string | null; workBy: WorkBy; contractorId?: string; assigneeId?: string; reason?: string; undatedReason?: string };
 
 // ---- #28 GET /repair/me/recent-places (CR-008) ----
 
@@ -666,6 +671,7 @@ export type RepairErrorCode =
   | "INVALID_STATE"
   | "ASSESSMENT_REQUIRED"
   | "REPAIRER_REQUIRED" // CR-064
+  | "DATE_REQUIRED" // CR-072
   | "CONTRACTOR_NOT_FOUND"
   | "ASSIGNEE_INVALID"
   | "CONTRACTOR_TYPE_NOT_FOUND"
@@ -679,4 +685,4 @@ export type RepairErrorCode =
   | "NETWORK";
 
 /** Field codes in `VALIDATION_FAILED.fields`. */
-export type FieldCode = "REQUIRED" | "TOO_LONG" | "MIN_ITEMS" | "MAX_ITEMS" | "INVALID" | "PAST" | "NOT_ALLOWED" | "UNCHANGED";
+export type FieldCode = "REQUIRED" | "TOO_LONG" | "MIN_ITEMS" | "MAX_ITEMS" | "INVALID" | "PAST" | "NOT_ALLOWED" | "UNCHANGED" | "DATE_REQUIRED"; // CR-072: DATE_REQUIRED

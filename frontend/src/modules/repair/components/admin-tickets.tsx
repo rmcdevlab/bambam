@@ -15,7 +15,7 @@ import { getBuildings, getCategories, getTicketCounts, getTickets } from "../api
 import { errorCode } from "../errors";
 import { CLOSED_REASONS, PRIORITIES, type Building, type Category, type ClosedReason, type Priority, type TicketCounts, type TicketCountsQuery, type TicketSort, type TicketStep, type TicketSummary } from "../types";
 import { DataTable, ListCard, ListFooter, ListSkeleton, ListTabs, ListToolbar, ResultBar, type Column, type FilterDef } from "./list-ui";
-import { CloseTicketDialog, CLOSED_TOAST, HandoverDialog } from "./ticket-actions";
+import { CloseTicketDialog, CLOSED_TOAST, HandoverButton, HandoverDialog } from "./ticket-actions";
 import { autoCloseText } from "./ticket-progress";
 import { useTransferActions } from "./ticket-transfer";
 import { OpenTicketLink, summaryRow, TicketCard, ticketColumns, type TicketRow } from "./ticket-table";
@@ -197,7 +197,7 @@ function Board({ tabs, tab, q, values, sort, page, allow, filtered, change, rese
         </TooltipTrigger><TooltipContent>ปิดงาน</TooltipContent></Tooltip>
       : <Button type="button" variant="ghost" onClick={() => setClosing(t)} aria-label={`ปิดงาน ${t.ticketNo}`}
           className="h-11 text-destructive hover:bg-destructive/5 hover:text-destructive"><CircleX aria-hidden />ปิดงาน</Button>)}
-    {allow.handover && t.closedReason === "team_handled" && <Button type="button" variant="outline" size={dense ? "sm" : "default"} className={cn(!dense && "h-11")} onClick={() => setHandingOver(t)}>ส่งต่อให้ช่าง</Button>}
+    {allow.handover && t.closedReason === "team_handled" && <HandoverButton size={dense ? "sm" : "default"} className={cn(!dense && "h-11")} onClick={() => setHandingOver(t)} />}
   </>;
   const goTo = (p: number) => { change({ page: p > 1 ? String(p) : null }); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
@@ -263,6 +263,7 @@ function caption(tab: Tab, t: TicketSummary): ReactNode {
       return <>
         {fixer && <span className="block truncate">ผู้ซ่อม {fixer}</span>}
         {t.expectedDoneOn && <span className={cn("block truncate", late && "font-semibold text-destructive")}>{late ? "เลยกำหนด" : "คาดว่าเสร็จ"} {dayLabel(t.expectedDoneOn)}{t.sendBackCount > 0 && <span className="font-normal text-muted-foreground"> · ส่งกลับ {t.sendBackCount} ครั้ง</span>}</span>}
+        {!t.expectedDoneOn && t.workBy && <span className="block truncate font-medium text-warning">ยังไม่ระบุวันเสร็จ</span>}{/* CR-072 */}
       </>;
     }
     case "rating": return <>

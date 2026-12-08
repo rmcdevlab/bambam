@@ -425,3 +425,9 @@ export type EmailRules = {
 export type SaveEmailRulesInput = { cells: Record<string, boolean>; noOwnerFallback: EmailRules["noOwnerFallback"]; updatedAt: string | null };
 /** #64: a sample mail of one row × column. */
 export type EmailPreview = { subject: string; html: string };
+
+/** repair CR-072 #65 / #66: สำเนาอีเมล (CC) ตามหมวดงาน — each category's copy addresses (max 10). `updatedAt` is sent back on save. */
+export type EmailCcCategory = { id: string; name: string; icon: string; isActive: boolean; emails: string[] };
+export type EmailCc = { categories: EmailCcCategory[]; updatedAt: string | null; updatedBy: PersonRef | null };
+/** Only the categories sent are replaced; `[]` clears one. Errors: VALIDATION_FAILED (`byCategory.<id>` INVALID_EMAIL / MAX_ITEMS / CATEGORY_NOT_FOUND), VERSION_CONFLICT. */
+export type SaveEmailCcInput = { byCategory: Record<string, string[]>; updatedAt: string | null };

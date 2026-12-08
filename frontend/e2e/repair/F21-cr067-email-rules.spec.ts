@@ -83,7 +83,7 @@ test.describe("API", () => {
   });
 });
 
-test.describe("S: ตั้งค่างานซ่อม → อีเมลแจ้งเตือน", () => {
+test.describe("S: อีเมลแจ้งเตือน (CR-072: settings/email)", () => {
   test.use({ storageState: auth("admin") });
 
   test("AC2: switch off ปิดงาน · ผู้แจ้ง on the page → the reporter gets no closing mail; audited; back on", async ({ page, baseURL }, info) => {
@@ -92,8 +92,8 @@ test.describe("S: ตั้งค่างานซ่อม → อีเมล
     const admin = await as("admin", baseURL), employee = await as("employee", baseURL);
     await restore(admin);
     try {
-      await page.goto("/settings/repair-options");
-      const section = page.getByRole("region", { name: "อีเมลแจ้งเตือน" });
+      await page.goto("/settings/email"); // CR-072: its own page
+      const section = page.getByRole("region", { name: "ผู้รับอีเมลแต่ละประเภท" });
       await expect(section.getByRole("table", { name: "ผู้รับอีเมลแต่ละเรื่อง" })).toBeVisible();
       // locked and not-allowed cells are not controls
       await expect(section.getByRole("img", { name: /ซ่อมเสร็จ รอประเมิน · ผู้แจ้ง — ส่งเสมอ/ })).toBeVisible();
@@ -140,8 +140,8 @@ test.describe("S: ตั้งค่างานซ่อม → อีเมล
   });
 
   test("AC4: phone cards, switches, locked rows; cancel discards", async ({ page }) => {
-    await page.goto("/settings/repair-options");
-    const section = page.getByRole("region", { name: "อีเมลแจ้งเตือน" });
+    await page.goto("/settings/email"); // CR-072: its own page
+    const section = page.getByRole("region", { name: "ผู้รับอีเมลแต่ละประเภท" });
     if (!phoneLayout(page)) {
       await expect(section.getByRole("table")).toBeVisible();
       return;

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AlertCircle, ArrowRight, Eye, HardHat, Info, Loader2, PackageSearch, Phone, Plus, Send, Star, Tags, UserRound, Wrench } from "lucide-react";
+import { AlertCircle, ArrowRight, CalendarOff, Eye, HardHat, Info, Loader2, PackageSearch, Phone, Plus, Send, Star, Tags, UserRound, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/shared/confirm-action";
 import { useCurrentUser } from "@/components/shared/me-provider";
@@ -48,10 +48,13 @@ export function useTicketActions(ticket: TicketDetail, onChanged: (t: TicketDeta
 
   const done = (t: TicketDetail, message: string) => { setOpen(null); onChanged(t); toast.success(message); };
   const close = (o: boolean) => { if (!o) setOpen(null); };
-  const firstAssess = !ticket.expectedDoneOn || !ticket.workBy;
+  // CR-072: "first" = nobody has started the job (no repairer yet); a job started without a date only needs the date.
+  const firstAssess = !ticket.workBy;
   const dialogs = <>
     {allowed.has("assess") && <AssessDialog ticket={ticket} open={open?.kind === "assess"} onOpenChange={close} reaccept={opts.awaitingReaccept}
-      onDone={(t) => done(t, firstAssess ? "เริ่มดำเนินการแล้ว ผู้แจ้งจะเห็นวันที่คาดว่าจะเสร็จในหน้างาน" : "บันทึกวันใหม่แล้ว ผู้แจ้งจะเห็นวันใหม่ในหน้างาน")} />}
+      onDone={(t) => done(t, !t.expectedDoneOn ? "เริ่มดำเนินการแล้ว ยังไม่ระบุวันเสร็จ · อัปเดตครั้งถัดไปต้องระบุวันที่คาดว่าจะเสร็จ"
+        : firstAssess ? "เริ่มดำเนินการแล้ว ผู้แจ้งจะเห็นวันที่คาดว่าจะเสร็จในหน้างาน"
+        : !ticket.expectedDoneOn ? "ระบุวันที่คาดว่าจะเสร็จแล้ว ผู้แจ้งเห็นวันที่นี้ในหน้างานแล้ว" : "บันทึกวันใหม่แล้ว ผู้แจ้งจะเห็นวันใหม่ในหน้างาน")} />}
     {allowed.has("resolve") && <ResolveDialog ticket={ticket} open={open?.kind === "resolve"} onOpenChange={close} onDone={(t) => done(t, RESOLVED_TOAST)} />}
     {allowed.has("confirm") && <ConfirmDialog ticket={ticket} open={open?.kind === "confirm"} initial={open?.kind === "confirm" ? open.score : 0} onOpenChange={close}
       onSendBack={allowed.has("send_back") ? () => setOpen({ kind: "send_back" }) : undefined} onDone={(t) => done(t, "ขอบคุณที่ประเมินตรวจงาน งานนี้ปิดแล้ว")} />}
@@ -77,6 +80,16 @@ export function useTicketActions(ticket: TicketDetail, onChanged: (t: TicketDeta
     changeRepairer: () => setOpen({ kind: "repairer" }),
     dialogs,
   };
+}
+
+/**
+ * CR-072 (6): `ส่งต่อให้ช่าง (ซ่อมเองไม่ได้)` — a team-handled job goes back to a technician because the team could not
+ * fix it. Red text + soft red border like ปิดงาน (the app's "serious action" outline), so it never reads as the main step.
+ */
+export function HandoverButton({ onClick, className, size = "default" }: { onClick: () => void; className?: string; size?: "sm" | "default" }) {
+  return <Button type="button" variant="outline" size={size} onClick={onClick}
+    className={cn("border-destructive/40 text-destructive hover:border-destructive/60 hover:bg-destructive/5 hover:text-destructive focus-visible:ring-destructive/30", className)}>
+    <HardHat aria-hidden />ส่งต่อให้ช่าง<span className="font-normal"> (ซ่อมเองไม่ได้)</span></Button>;
 }
 
 type DialogProps = { ticket: TicketDetail; open: boolean; onOpenChange: (open: boolean) => void; onDone: (t: TicketDetail) => void };
@@ -204,11 +217,16 @@ function NewContractor({ r, clear }: { r: RepairerPick; clear: (name: string) =>
   }} />;
 }
 
+/** CR-072 (4): the S17 choice "ยังไม่สามารถระบุวันที่ได้" (first assessment only) — reason required, date on the next update. */
+const UNDATED = "undated";
+
 function AssessDialog({ ticket, open, onOpenChange, onDone, reaccept }: DialogProps & { reaccept: boolean }) {
   const today = todayBangkok();
-  const first = !ticket.expectedDoneOn || !ticket.workBy;
+  const first = !ticket.workBy;
+  // CR-072: started without a date → this time the date is required (no "ยังไม่สามารถระบุวันที่ได้", no move reason).
+  const dating = !!ticket.workBy && !ticket.expectedDoneOn;
   // Same rule as #9: a reason is required when the date moves, except while reworking after a send back.
-  const reasonRequired = !first && !reaccept && ticket.sendBackCount === 0;
+  const reasonRequired = !first && !dating && !reaccept && ticket.sendBackCount === 0;
   const chips = [
     { key: "today", label: "วันนี้", day: today },
     { key: "tomorrow", label: "พรุ่งนี้", day: addDays(today, 1) },
@@ -218,30 +236,35 @@ function AssessDialog({ ticket, open, onOpenChange, onDone, reaccept }: DialogPr
   const [picked, setPicked] = useState("");
   const r = useRepairer(ticket, open, ticket.workBy ?? "in_house");
   const [reason, setReason] = useState("");
+  const [undatedReason, setUndatedReason] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
+  const undated = first && chip === UNDATED;
   const day = chip === "pick" ? picked : chips.find((c) => c.key === chip)?.day ?? "";
   const clear = (name: string) => setErrors((e) => { const n = { ...e }; delete n[name]; return n; });
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     e.stopPropagation();
     const local: Record<string, string> = {};
-    if (!day) local.expectedDoneOn = "เลือกวันที่คาดว่าจะเสร็จ";
+    if (undated) { if (!undatedReason.trim()) local.undatedReason = "กรุณาใส่เหตุผลที่ยังระบุวันที่ไม่ได้"; }
+    else if (!day) local.expectedDoneOn = "เลือกวันที่คาดว่าจะเสร็จ";
     else if (day < today) local.expectedDoneOn = "เลือกวันนี้หรือหลังจากนี้";
     Object.assign(local, r.check());
     if (reasonRequired && day && day !== ticket.expectedDoneOn && !reason.trim()) local.reason = "กรุณาใส่เหตุผลที่เลื่อน";
     if (Object.keys(local).length) { setErrors(local); return; }
     // CR-044: confirm before sending.
     const who = r.who();
-    const when = `วันที่คาดว่าจะเสร็จ ${dayLabel(day, true)}${who ? ` · ${who}` : ""}`;
+    const when = `${undated ? "ยังไม่ระบุวันที่คาดว่าจะเสร็จ" : `วันที่คาดว่าจะเสร็จ ${dayLabel(day, true)}`}${who ? ` · ${who}` : ""}`;
     if (!(await confirm(first ? { title: "เริ่มดำเนินการงานนี้?", description: when, action: "เริ่มดำเนินการ" }
+      : dating ? { title: "บันทึกวันที่คาดว่าจะเสร็จ?", description: when, action: "บันทึกวันที่" }
       : { title: "บันทึกวันใหม่?", description: when, action: "บันทึกวันใหม่" }))) return;
     setBusy(true); setErrors({});
     try {
       onDone(await assessTicket(ticket.id, {
-        expectedDoneOn: day, ...r.request(),
-        ...(!first && reason.trim() ? { reason: reason.trim() } : {}),
+        expectedDoneOn: undated ? null : day, ...r.request(),
+        ...(undated ? { undatedReason: undatedReason.trim() } : {}),
+        ...(!first && !dating && reason.trim() ? { reason: reason.trim() } : {}),
       }));
     } catch (err) {
       if (errorCode(err) === "ASSIGNEE_INVALID") { r.reloadTechnicians(); setErrors({ assigneeId: errorMessage(err) }); return; }
@@ -249,13 +272,16 @@ function AssessDialog({ ticket, open, onOpenChange, onDone, reaccept }: DialogPr
     }
     finally { setBusy(false); }
   }
-  const title = first ? "เริ่มดำเนินการ" : reaccept ? "รับแก้ไขและกำหนดวันเสร็จใหม่" : "เลื่อนวันที่คาดว่าจะเสร็จ";
+  const title = first ? "เริ่มดำเนินการ" : dating ? "ระบุวันที่คาดว่าจะเสร็จ" : reaccept ? "รับแก้ไขและกำหนดวันเสร็จใหม่" : "เลื่อนวันที่คาดว่าจะเสร็จ";
+  const description = first ? "กำหนดวันที่คาดว่าจะเสร็จและผู้ดำเนินการซ่อม ผู้แจ้งจะเห็นวันที่นี้ในหน้างานทันที"
+    : dating ? "ตอนเริ่มดำเนินการยังระบุวันไม่ได้ ครั้งนี้ต้องระบุวันที่คาดว่าจะเสร็จ ผู้แจ้งจะเห็นวันที่นี้ในหน้างาน"
+    : `เดิม ${ticket.expectedDoneOn ? dayLabel(ticket.expectedDoneOn, true) : "—"} · ผู้แจ้งจะเห็นวันใหม่ในหน้างาน`;
   return <>
-    <FormDialog open={open} onOpenChange={(o) => { if (o) { setChip(""); setPicked(""); setReason(""); r.reset(ticket.workBy ?? "in_house"); setErrors({}); } onOpenChange(o); }}>
+    <FormDialog open={open} onOpenChange={(o) => { if (o) { setChip(""); setPicked(""); setReason(""); setUndatedReason(""); r.reset(ticket.workBy ?? "in_house"); setErrors({}); } onOpenChange(o); }}>
       <DialogContent className={sheetLike}>
         <form onSubmit={submit} noValidate className="space-y-5">
           <DialogHeader><DialogTitle className="text-lg">{title}</DialogTitle>
-            <DialogDescription>{first ? "กำหนดวันที่คาดว่าจะเสร็จและผู้ดำเนินการซ่อม ผู้แจ้งจะเห็นวันที่นี้ในหน้างานทันที" : `เดิม ${ticket.expectedDoneOn ? dayLabel(ticket.expectedDoneOn, true) : "—"} · ผู้แจ้งจะเห็นวันใหม่ในหน้างาน`}</DialogDescription></DialogHeader>
+            <DialogDescription>{description}</DialogDescription></DialogHeader>
           <div className="space-y-2">
             <p id="expectedDoneOn-label" className="text-[15px] font-semibold">คาดว่าจะเสร็จ <span className="text-destructive">*</span></p>
             <div role="radiogroup" aria-labelledby="expectedDoneOn-label" aria-describedby="expectedDoneOn-error" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -266,18 +292,32 @@ function AssessDialog({ ticket, open, onOpenChange, onDone, reaccept }: DialogPr
                 <b className="block text-[15px] font-semibold">{c.label}</b>
                 <small className="text-[13px] text-muted-foreground">{c.key === "pick" ? (picked ? dayLabel(picked) : "จากปฏิทิน") : dayLabel(c.day)}</small>
               </button>)}
+              {/* CR-072 (4): start without a date — reason required; the next update must give the date. */}
+              {first && <button type="button" role="radio" aria-checked={undated}
+                onClick={() => { setChip(UNDATED); clear("expectedDoneOn"); window.requestAnimationFrame(() => document.getElementById("undated-reason")?.focus()); }}
+                className={cn("col-span-2 flex min-h-13 items-center gap-3 rounded-lg border border-dashed bg-card px-3 py-2 text-left leading-snug outline-none focus-visible:ring-2 focus-visible:ring-ring sm:col-span-4",
+                  undated ? "border-solid border-primary bg-secondary/60 ring-1 ring-primary" : errors.expectedDoneOn ? "border-destructive" : "hover:border-primary/40")}>
+                <CalendarOff className={cn("size-5 shrink-0", undated ? "text-primary" : "text-muted-foreground")} aria-hidden />
+                <span><b className="block text-[15px] font-semibold">ยังไม่สามารถระบุวันที่ได้</b>
+                  <small className="text-[13px] text-muted-foreground">ใส่เหตุผล แล้วระบุวันที่ในการอัปเดตครั้งถัดไป</small></span>
+              </button>}
             </div>
+            {undated && <div className="space-y-2 pt-1"><label htmlFor="undated-reason" className="text-sm font-medium">เหตุผลที่ยังระบุวันที่ไม่ได้ <span className="text-destructive">*</span>{" "}
+                <span className="text-xs font-normal text-muted-foreground">ผู้แจ้งเห็นข้อความนี้</span></label>
+              <Textarea id="undated-reason" value={undatedReason} onChange={(e) => { setUndatedReason(e.target.value); clear("undatedReason"); }} maxLength={200} rows={2}
+                placeholder="เช่น รอช่างภายนอกเข้าสำรวจหน้างานก่อน" aria-invalid={!!errors.undatedReason} aria-describedby="undatedReason-error" className="rounded-sm bg-card text-base" />
+              <FieldError id="undatedReason-error" message={errors.undatedReason} /></div>}
             {chip === "pick" && <Input id="expectedDoneOn" type="date" min={today} value={picked} onChange={(e) => { setPicked(e.target.value); clear("expectedDoneOn"); }} aria-label="เลือกวันที่คาดว่าจะเสร็จ" aria-invalid={!!errors.expectedDoneOn} className="h-12 rounded-sm bg-card text-base" />}
             <FieldError id="expectedDoneOn-error" message={errors.expectedDoneOn} />
           </div>
           <RepairerFields r={r} errors={errors} clear={clear} heading="ประเภทผู้ดำเนินการซ่อม" />
-          {!first && <div className="space-y-2"><label htmlFor="assess-reason" className="text-[15px] font-semibold">เหตุผลที่เลื่อน{" "}
+          {!first && !dating && <div className="space-y-2"><label htmlFor="assess-reason" className="text-[15px] font-semibold">เหตุผลที่เลื่อน{" "}
             {reasonRequired ? <><span className="text-destructive">*</span> <span className="text-xs font-normal text-muted-foreground">ผู้แจ้งเห็นข้อความนี้</span></>
               : <span className="text-xs font-normal text-muted-foreground">ไม่บังคับ · ผู้แจ้งเห็นข้อความนี้</span>}</label>
             <Input id="assess-reason" value={reason} onChange={(e) => { setReason(e.target.value); clear("reason"); }} maxLength={100} placeholder="เช่น รออะไหล่" aria-invalid={!!errors.reason} aria-describedby="reason-error" className="h-12 rounded-sm bg-card text-base" />
             <FieldError id="reason-error" message={errors.reason} /></div>}
           <DialogFooter className="gap-2"><DialogClose asChild><Button type="button" variant="outline" disabled={busy}>ยกเลิก</Button></DialogClose>
-            <Button type="submit" disabled={busy}>{busy && <Loader2 className="animate-spin" aria-hidden />}{first ? "เริ่มดำเนินการ" : "บันทึกวันใหม่"}</Button></DialogFooter>
+            <Button type="submit" disabled={busy}>{busy && <Loader2 className="animate-spin" aria-hidden />}{first ? "เริ่มดำเนินการ" : dating ? "บันทึกวันที่" : "บันทึกวันใหม่"}</Button></DialogFooter>
         </form>
         {confirmDialog}
       </DialogContent>

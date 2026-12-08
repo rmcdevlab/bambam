@@ -26,7 +26,7 @@ import type { EmailPreview, EmailRules } from "../../types";
 import { ConfirmDialog, type Confirm } from "../confirm-dialog";
 import { errorCode, GENERIC_ERROR, panelClass } from "../settings-ui";
 
-// repair CR-067: ตั้งค่างานซ่อม → อีเมลแจ้งเตือน. Rows = action groups, columns = the person's relationship to the job.
+// repair CR-067: อีเมลแจ้งเตือน (CR-072: its own settings page, settings/email). Rows = action groups, columns = the person's relationship to the job.
 // Option cells toggle; locked cells (the person has to act) always send; "—" never sends. One save bar for the whole
 // table (CR-057 unsaved guard). Desktop: a table; phone: one card per row. Every row can open a sample mail.
 
@@ -94,9 +94,9 @@ export function EmailRulesSection({ sendBackEnabled }: { sendBackEnabled?: boole
       <div className="flex items-start gap-4 p-5">
         <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Mail className="size-5" aria-hidden /></span>
         <div className="min-w-0 flex-1">
-          <h2 id="email-rules-title" className="text-base font-semibold">อีเมลแจ้งเตือน</h2>
+          <h2 id="email-rules-title" className="text-base font-semibold">ผู้รับอีเมลแต่ละประเภท</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            เลือกว่าแต่ละเรื่องจะส่งอีเมลถึงใคร · ช่องที่มีกุญแจส่งเสมอ เพราะผู้รับต้องดำเนินการต่อ · คนที่ทำรายการเองไม่ได้รับอีเมล (ยกเว้นผู้แจ้งได้รับอีเมลยืนยันการแจ้ง)
+            เลือกว่าอีเมลแต่ละประเภทจะส่งถึงใคร · ช่องที่มีกุญแจส่งเสมอ เพราะผู้รับต้องดำเนินการต่อ · คนที่ทำรายการเองไม่ได้รับอีเมล (ยกเว้นผู้แจ้งได้รับอีเมลยืนยันการแจ้ง)
           </p>
           {rules.updatedBy && rules.updatedAt && (
             <p className="mt-2 text-xs text-muted-foreground">เปลี่ยนล่าสุดโดย {rules.updatedBy.name} · {formatDateTime(rules.updatedAt)}</p>

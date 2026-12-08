@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { API, as, attachPhoto, auth, fillPlace, postTicket, tag, attachVia, confirmPopup, submitReady } from "./helpers";
 
 // F04 (Stage 4, CR-021): team leads record a job the team already fixed — closed at once, never reaches the
-// technician (BR-F04-1/2/3). The team form opens only from S06 บันทึกงานที่ทีมแก้แล้ว (?mode=team, no switch). Real API.
+// technician (BR-F04-1/2/3). The team form opens only from S06 บันทึกงานโดยทีม BAM (?mode=team, no switch). Real API.
 
 test.describe("employee", () => {
   test.use({ storageState: auth("employee") });
@@ -11,7 +11,7 @@ test.describe("employee", () => {
     test.slow(); // first visits compile on `next dev`
     await page.goto("/repair/my");
     await expect(page.getByRole("button", { name: "ทีมแก้เอง" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "บันทึกงานที่ทีมแก้แล้ว" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "บันทึกงานโดยทีม BAM" })).toHaveCount(0);
     await fillPlace(page, tag(info), "/repair/new?mode=team");
     await expect(page.getByRole("heading", { name: "แจ้งซ่อมใหม่", level: 1 })).toBeVisible();
     await expect(page.getByText("ต้องการเปลี่ยนประเภทงาน?")).toHaveCount(0);
@@ -23,12 +23,12 @@ test.describe("employee", () => {
 test.describe("housekeeper lead", () => {
   test.use({ storageState: auth("housekeeper_lead") });
 
-  test("AC3 + AC4 + AC6: S06 บันทึกงานที่ทีมแก้แล้ว → locked team form → closed at once → ทีมแก้เอง tab", async ({ page, baseURL }, info) => {
+  test("AC3 + AC4 + AC6: S06 บันทึกงานโดยทีม BAM → locked team form → closed at once → ทีมแก้เอง tab", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
     await page.goto("/repair/my");
-    await page.getByRole("link", { name: "บันทึกงานที่ทีมแก้แล้ว" }).click();
+    await page.getByRole("link", { name: "บันทึกงานโดยทีม BAM" }).click();
     await expect(page).toHaveURL(/\/repair\/new\?mode=team$/);
-    await expect(page.getByRole("heading", { name: "บันทึกงานที่ทีมแก้แล้ว", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "บันทึกงานโดยทีม BAM", level: 1 })).toBeVisible();
     await expect(page.getByRole("radiogroup", { name: "ประเภทการแจ้ง" })).toHaveCount(0);
     await expect(page.getByText("ต้องการเปลี่ยนประเภทงาน? ปิดฟอร์มนี้แล้วเริ่มใหม่ ข้อมูลที่กรอกจะไม่ถูกบันทึก")).toBeVisible();
     await fillPlace(page, tag(info), "/repair/new?mode=team");

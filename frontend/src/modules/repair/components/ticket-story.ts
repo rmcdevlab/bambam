@@ -12,6 +12,16 @@ import { CLOSED_LABELS, dateTime, dayLabel, PRIORITY_LABELS, RATING_LABELS } fro
 // show to staff only. A date change saved together with a new repairer shows as the date change alone, or not at all.
 // CR-065: โยกงาน events (staff only — the API leaves them out for everyone else) nest under the stage they happened in.
 
+/** CR-072 (4): started (repairer chosen) without an expected date — "ยังไม่สามารถระบุวันที่ได้". */
+export function isUndated(ticket: Pick<TicketDetail, "status" | "workBy" | "expectedDoneOn">): boolean {
+  return ticket.status === "in_progress" && !!ticket.workBy && !ticket.expectedDoneOn;
+}
+
+/** CR-072 (4): the reason given when the job was started without a date (latest such assessment). */
+export function undatedReason(ticket: Pick<TicketDetail, "timeline">): string {
+  return ticket.timeline.find((e) => (e.type === "assessed" || e.type === "assessment_changed") && !e.data.expectedDoneOn && e.data.undatedReason)?.data.undatedReason ?? "";
+}
+
 /** Who is looking: drives the wording ("คุณ" vs "ผู้แจ้ง") and the next-action card. */
 export type StoryViewer = "reporter" | "follower" | "technician" | "staff";
 
@@ -82,13 +92,18 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
         break;
       case "assessed":
         title = "เริ่มดำเนินการ";
-        detail = [actor, e.data.expectedDoneOn && `คาดว่าจะเสร็จ ${dayLabel(e.data.expectedDoneOn)}`, workByLabel(e.data.workBy)].filter(Boolean).join(" · ");
+        detail = [actor, e.data.expectedDoneOn ? `คาดว่าจะเสร็จ ${dayLabel(e.data.expectedDoneOn)}` : `ยังไม่สามารถระบุวันที่เสร็จได้${e.data.undatedReason ? ` (${e.data.undatedReason})` : ""}`,
+          workByLabel(e.data.workBy)].filter(Boolean).join(" · ");
         lastDate = e.data.expectedDoneOn ?? lastDate;
         break;
       case "assessment_changed": {
         const to = e.data.expectedDoneOn;
         const reason = e.data.reason;
-        if (afterSendBack) {
+        if (to && !lastDate && !afterSendBack) {
+          // CR-072: the date of a job started without one.
+          title = "ระบุวันที่คาดว่าจะเสร็จ";
+          detail = [`คาดว่าจะเสร็จ ${dayLabel(to)}`, reason].filter(Boolean).join(" · ");
+        } else if (afterSendBack) {
           title = "ช่างรับแก้ไข"; reaccepts.add(e.id);
           detail = [to && `กำหนดวันเสร็จใหม่เป็น ${dayLabel(to)}`, reason].filter(Boolean).join(" · ");
         } else if (to && lastDate && to !== lastDate) {
@@ -165,7 +180,7 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
   const sentBacks = of("sent_back");
   const awaitingReaccept = ticket.step === "reworking" && afterSendBack;
   const technician = ticket.technician?.name ?? "ช่าง";
-  const expected = ticket.expectedDoneOn ? dayLabel(ticket.expectedDoneOn, true) : "";
+  const expected = ticket.expectedDoneOn ? dayLabel(ticket.expectedDoneOn, true) : "ยังไม่ระบุวัน"; // CR-072: started without a date
   const closedNoRepair = ticket.status === "closed" && !finalResolve;
   const teamOrAdmin = of("admin_closed", "team_handled").at(-1);
 
@@ -202,7 +217,7 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
   } else if (firstAssess || ticket.assessedAt) {
     stages.push({
       key: "work", state: "done", title: "กำลังดำเนินการ", time: dateTime(firstAssess?.at ?? ticket.assessedAt!),
-      desc: [firstAssess?.actor?.name ?? technician, firstAssess?.data.expectedDoneOn && `คาดว่าจะเสร็จ ${dayLabel(firstAssess.data.expectedDoneOn)}`, workByLabel(firstAssess?.data.workBy ?? ticket.workBy)].filter(Boolean).join(" · "),
+      desc: [firstAssess?.actor?.name ?? technician, firstAssess?.data.expectedDoneOn ? `คาดว่าจะเสร็จ ${dayLabel(firstAssess.data.expectedDoneOn)}` : firstAssess && "เริ่มโดยยังไม่ระบุวันเสร็จ", workByLabel(firstAssess?.data.workBy ?? ticket.workBy)].filter(Boolean).join(" · "),
       sub: workSub,
     });
   } else if (closedNoRepair) {

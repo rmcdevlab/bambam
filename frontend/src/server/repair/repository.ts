@@ -6,7 +6,8 @@ import type { User } from "../platform/service";
 export const photo = (id:string)=>({id,thumbUrl:appPath(`/api/v1/repair/photos/${id}?size=thumb`),url:appPath(`/api/v1/repair/photos/${id}?size=full`)});
 export const staff=(r:Row,p:string)=>r[`${p}_id`]?{...ref(r,p),roleName:r[`${p}_role_name`]}:null;
 export const person=(r:Row,p:string)=>r[`${p}_id`]?{...ref(r,p),department:r[`${p}_department`]??null}:null;
-export function step(r:Row) {return r.status==="closed"?"closed":r.status==="resolved"?"awaiting_rating":!r.expected_done_on?"awaiting_assessment":r.send_back_count>0?"reworking":"in_repair";}
+// CR-072: "awaiting assessment" = nobody started the job (no repairer chosen), not "no date" — a job may start without one.
+export function step(r:Row) {return r.status==="closed"?"closed":r.status==="resolved"?"awaiting_rating":!r.work_by?"awaiting_assessment":r.send_back_count>0?"reworking":"in_repair";}
 /** CR-065: a pending move as the API shows it (`TicketSummary.pendingTransfer`). */
 export const transferOf=(t:Row|undefined)=>t?{id:t.id,from:person(t,"from"),to:person(t,"to"),reason:t.reason,at:t.created_at}:null;
 export async function summary(r:Row,u:User,db?:DB) {
@@ -41,8 +42,9 @@ export async function detail(id:string,u:User,db?:DB) {
  const actions:string[]=[],blocked:Record<string,string>={},staff=u.permissions.includes("repair.ticket.view_all")||u.permissions.includes("repair.ticket.work");
  const events=u.permissions.includes("repair.ticket.transfer")?allEvents:allEvents.filter(e=>!TRANSFER_EVENTS.has(e.type));
  // CR-064: a CPO job (nobody named yet) records no result until the repairer is named; the repairer changes via #38.
+ // CR-072: a job started without a date (DATE_REQUIRED) needs the date before anything but the assessment.
  if(r.status==="in_progress"&&u.permissions.includes("repair.ticket.work")){actions.push("assess");
-  if(!r.expected_done_on||!r.work_by)blocked.resolve="ASSESSMENT_REQUIRED";else{actions.push("change_repairer");if(r.work_by==="cpo")blocked.resolve="REPAIRER_REQUIRED";else actions.push("resolve");}}
+  if(!r.work_by)blocked.resolve="ASSESSMENT_REQUIRED";else if(!r.expected_done_on)blocked.resolve="DATE_REQUIRED";else{actions.push("change_repairer");if(r.work_by==="cpo")blocked.resolve="REPAIRER_REQUIRED";else actions.push("resolve");}}
  // CR-059: progress updates while in repair or reworking (assessed, not yet resolved).
  if(r.status==="in_progress"&&r.expected_done_on&&u.permissions.includes("repair.ticket.update_progress"))actions.push("update_progress");
  if(r.status==="resolved"&&r.reporter_id===u.id){actions.push("confirm");if(await sendBackEnabled(db))actions.push("send_back");} // CR-066: the send-back switch

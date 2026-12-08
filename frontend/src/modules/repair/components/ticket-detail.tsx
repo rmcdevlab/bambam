@@ -20,12 +20,12 @@ import { GENERIC_ERROR } from "../errors";
 import type { Photo, TicketDetail, TicketStep } from "../types";
 import { CategoryTile } from "./category-icon";
 import { PhotoLightbox } from "./photo-gallery";
-import { useTicketActions } from "./ticket-actions";
+import { HandoverButton, useTicketActions } from "./ticket-actions";
 import { TransferStrip, useTransferActions } from "./ticket-transfer";
 import { getTicket } from "../api";
 import { ticketReturnHref } from "./ticket-navigation";
 import { categoryName, costText, dateTime, dayLabel, placeLine, PRIORITY_LABELS, RATING_LABELS, shortDate, STEP, stepLabel, ticketTitle, timeOf, workByText } from "./ticket-presentation";
-import { storyViewer, ticketStory, type Stage, type Story, type StoryItem, type StoryViewer } from "./ticket-story";
+import { isUndated, storyViewer, ticketStory, undatedReason, type Stage, type Story, type StoryItem, type StoryViewer } from "./ticket-story";
 import { TicketReport } from "./ticket-report";
 import { TicketRoomPlan } from "./ticket-room-plan";
 import { TicketFailure, TicketSkeleton } from "./ticket-ui";
@@ -199,8 +199,14 @@ function ReviewBand({ ticket, actions }: { ticket: TicketDetail; actions: Action
 
 // ---- next action (per viewer, actions from allowedActions) ----
 
-function NextAction({ ticket, viewer, story, meId, actions, onTransfer }: { ticket: TicketDetail; viewer: StoryViewer; story: Story; meId: string; actions: Actions; onTransfer: () => void }) {
-  const expected = ticket.expectedDoneOn ? dayLabel(ticket.expectedDoneOn, true) : "";
+function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTransfer }: { ticket: TicketDetail; viewer: StoryViewer; story: Story; meId: string; actions: Actions; onTransfer: () => void }) {
+  // CR-072 (1): a reporter / follower who may also work on the job (Admin, Superadmin) gets the technician band while
+  // the job is open (`assess` allowed) — otherwise เริ่มดำเนินการ never shows on a ticket they reported themselves.
+  // From awaiting_rating on, `assess` is gone and the reporter band (ประเมินตรวจงาน) comes back.
+  const viewer: StoryViewer = (storyViewer === "reporter" || storyViewer === "follower") && actions.allowed.has("assess") ? "technician" : storyViewer;
+  const expected = ticket.expectedDoneOn ? dayLabel(ticket.expectedDoneOn, true) : "ยังไม่ระบุวัน";
+  // CR-072 (4): started with "ยังไม่สามารถระบุวันที่ได้" — the reason the reporter sees.
+  const undated = isUndated(ticket), noDate = undated ? undatedReason(ticket) : "";
   const autoClose = ticket.autoCloseAt ? `${shortDate(ticket.autoCloseAt, true)} เวลา ${timeOf(ticket.autoCloseAt)} น.` : "";
   const primary = (label: string, Icon: LucideIcon, onClick: () => void) => <Button key={label} type="button" onClick={onClick} className="h-11 max-sm:w-full"><Icon aria-hidden />{label}</Button>;
   const outline = (label: string, Icon: LucideIcon | null, onClick: () => void) => <Button key={label} type="button" variant="outline" onClick={onClick} className="h-11 max-sm:w-full">{Icon && <Icon aria-hidden />}{label}</Button>;
@@ -228,6 +234,13 @@ function NextAction({ ticket, viewer, story, meId, actions, onTransfer }: { tick
         if (actions.allowed.has("assess")) buttons.push(primary("เริ่มดำเนินการ", Check, actions.assess));
         break;
       case "in_repair":
+        if (undated) {
+          // CR-072 (4): started without a date — the next update must set one; nothing else until then.
+          icon = CalendarClock; title = `${mine ? "คุณกำลังดำเนินการงานนี้" : `${owner?.name ?? "ช่าง"} กำลังดำเนินการงานนี้`} · ยังไม่ระบุวันที่คาดว่าจะเสร็จ`;
+          desc = `${noDate ? `เหตุผล: ${noDate} · ` : ""}ระบุวันที่คาดว่าจะเสร็จก่อน จึงอัปเดตความคืบหน้า เปลี่ยนผู้ซ่อม หรือบันทึกผลซ่อมได้`;
+          if (actions.allowed.has("assess")) buttons.push(primary("ระบุวันที่คาดว่าจะเสร็จ", CalendarClock, actions.assess));
+          break;
+        }
         if (cpo) { icon = PackageSearch; title = `รอจัดหาผู้ซ่อมผ่าน CPO · คาดว่าจะเสร็จ ${expected}`; desc = "เมื่อ CPO ได้ผู้ซ่อมแล้ว กด ระบุผู้ซ่อม จึงบันทึกผลซ่อมได้"; }
         else {
           title = `${mine ? "คุณกำลังซ่อมงานนี้" : `${owner?.name ?? "ช่าง"} กำลังซ่อมงานนี้`} · คาดว่าจะเสร็จ ${expected}`;
@@ -262,7 +275,8 @@ function NextAction({ ticket, viewer, story, meId, actions, onTransfer }: { tick
       case "awaiting_assessment":
         title = "รับเรื่องแล้ว รอช่างกำหนดวันเสร็จ"; desc = "ตอนนี้คุณยังไม่ต้องทำอะไร เมื่อช่างกำหนดวันที่คาดว่าจะเสร็จ วันที่จะแสดงที่หน้านี้"; break;
       case "in_repair":
-        title = ticket.workBy === "cpo" ? "กำลังจัดหาผู้ซ่อมผ่าน CPO" : "ช่างกำลังดำเนินการ"; promise = expected; desc = 'เมื่อซ่อมเสร็จ งานจะขึ้นใน "ติดตามงาน" ให้คุณประเมินตรวจงาน'; note = moved; break;
+        title = ticket.workBy === "cpo" ? "กำลังจัดหาผู้ซ่อมผ่าน CPO" : "ช่างกำลังดำเนินการ"; promise = expected; desc = 'เมื่อซ่อมเสร็จ งานจะขึ้นใน "ติดตามงาน" ให้คุณประเมินตรวจงาน';
+        note = undated ? `ช่างยังไม่สามารถระบุวันที่เสร็จได้${noDate ? ` · เหตุผล: ${noDate}` : ""}` : moved; break;
       case "reworking":
         title = story.awaitingReaccept ? "ส่งกลับให้แก้แล้ว" : "ช่างกำลังแก้ไขตามที่คุณส่งกลับ";
         desc = story.awaitingReaccept
@@ -293,7 +307,7 @@ function NextAction({ ticket, viewer, story, meId, actions, onTransfer }: { tick
     };
     if (viewer === "follower") {
       title = line[ticket.step]; desc = 'คุณติดตามงานนี้ ดูความคืบหน้าได้ที่หน้านี้และใน "ติดตามงาน" · ผู้แจ้งเป็นผู้ประเมินตรวจงานหรือส่งกลับให้แก้';
-      note = ticket.step === "in_repair" ? moved : "";
+      note = ticket.step === "in_repair" ? (undated ? `ช่างยังไม่สามารถระบุวันที่เสร็จได้${noDate ? ` · เหตุผล: ${noDate}` : ""}` : moved) : "";
     } else { title = stepLabel(ticket); desc = line[ticket.step]; }
   }
 
@@ -301,7 +315,7 @@ function NextAction({ ticket, viewer, story, meId, actions, onTransfer }: { tick
   if (actions.allowed.has("update_progress")) buttons.unshift(outline("อัปเดตความคืบหน้า", MessageSquarePlus, actions.updateProgress));
 
   // F08-B: admin can close any open ticket, whatever their relation to it (BR-F08B-1).
-  if (actions.allowed.has("handover")) buttons.push(<Button key="handover" type="button" variant="outline" className="min-h-11 max-sm:w-full" onClick={actions.handover}>ส่งต่อให้ช่าง</Button>);
+  if (actions.allowed.has("handover")) buttons.push(<HandoverButton key="handover" onClick={actions.handover} className="min-h-11 max-sm:w-full" />);
   // CR-065: move the job to another Admin (nothing waiting).
   if (actions.allowed.has("transfer")) buttons.push(outline("โยกงาน", ArrowLeftRight, onTransfer));
   if (actions.allowed.has("close")) buttons.push(<Button key="close" type="button" variant="outline" onClick={actions.close}
@@ -371,7 +385,8 @@ function InfoTab({ ticket, viewer, story }: { ticket: TicketDetail; viewer: Stor
   const muted = (t: string) => <span className="font-normal text-muted-foreground">{t}</span>;
   // A replaced date never reads as the current promise: after a send back it waits for the new one.
   const when: [string, ReactNode] = ticket.status === "in_progress"
-    ? ["คาดว่าจะเสร็จ", ticket.step === "awaiting_assessment" ? muted("รอช่างกำหนด") : story.awaitingReaccept ? muted("รอช่างกำหนดวันใหม่") : ticket.expectedDoneOn ? dayLabel(ticket.expectedDoneOn, true) : muted("—")]
+    ? ["คาดว่าจะเสร็จ", ticket.step === "awaiting_assessment" ? muted("รอช่างกำหนด") : story.awaitingReaccept ? muted("รอช่างกำหนดวันใหม่") : ticket.expectedDoneOn ? dayLabel(ticket.expectedDoneOn, true)
+      : isUndated(ticket) ? <>{muted("ยังไม่สามารถระบุวันที่ได้")}{undatedReason(ticket) && <Sub inline>{undatedReason(ticket)}</Sub>}</> : muted("—")]
     : ticket.status === "closed" && !ticket.resolvedAt ? ["ปิดงานเมื่อ", ticket.closedAt ? <>{shortDate(ticket.closedAt, true)}<Sub inline>เวลา {timeOf(ticket.closedAt)} น.</Sub></> : muted("—")]
       : ["ซ่อมเสร็จเมื่อ", ticket.resolvedAt ? <>{shortDate(ticket.resolvedAt, true)}<Sub inline>เวลา {timeOf(ticket.resolvedAt)} น.</Sub></> : muted("—")];
   const symptoms = [...ticket.symptoms.map((s) => s.name), ...(ticket.symptomOther ? [ticket.symptomOther] : [])];

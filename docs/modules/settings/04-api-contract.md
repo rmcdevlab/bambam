@@ -498,6 +498,12 @@ Request `{ "userIds": ["e7…"] }` (0…50, distinct) → 200 same body as #58. 
 ### 64. GET /api/v1/settings/email-rules/preview?group=resolved&relationship=reporter (repair CR-067) → `{ "data": { "subject": "…", "html": "<!doctype html>…" } }`
 A sample of that mail rendered with the real template from made-up data (images as `cid:<file>@bambam`; the screen points them at `/email/<file>`). 400 `group / relationship: REQUIRED | INVALID`, `relationship: NOT_SENT` (a not-allowed cell).
 
+### 65. GET /api/v1/settings/email-cc (repair CR-072) → `{ "data": { "categories": [{ "id", "name", "icon", "isActive", "emails": ["a@x.co"] }], "updatedAt": "…" | null, "updatedBy": <PersonRef> | null } }`
+`settings.repair_options.manage`. Copy (CC) addresses per category, stored in `platform.app_settings` `repair.email_cc`; active categories only (closed ones are not listed, owner 2026-12-08). Shown on the settings page อีเมลแจ้งเตือน (`/settings/email`, CR-072 — #62 / #63 moved there from ตั้งค่างานซ่อม). Every ticket e-mail action of that category (and the 24 h reminder) puts them on one message (the Admin's, else the first); transfer mails never carry them.
+
+### 66. PUT /api/v1/settings/email-cc (repair CR-072) — `{ "byCategory": { "<category id>": ["a@x.co"] }, "updatedAt": "…" | null }` → 200 as #65
+Only the categories sent are replaced (`[]` clears one); duplicates (case-insensitive) dropped. 400 `byCategory: REQUIRED | INVALID`, `byCategory.<id>: CATEGORY_NOT_FOUND | INVALID | INVALID_EMAIL | MAX_ITEMS` (10 per category) · 409 `VERSION_CONFLICT`. A real change is audited: action `update`, entity `repair_option`, id `repair.email_cc`, name `สำเนาอีเมล (CC) ตามหมวดงาน`, `changes: [{ field: "CC · ระบบปรับอากาศ", before: "—", after: "a@x.co" }]`.
+
 **Role create (#2) since repair CR-066:** `copyFromRoleId` = the Superadmin role → 403 `PERMISSION_GUARD` rule `SUPER_ADMIN` for every caller (also Superadmin).
 
 ---

@@ -9,7 +9,7 @@ import { Mascot } from "@/components/shared/mascot";
 
 // CR-047 — S06 hero, ported from the owner draft output/repair-hero/index.html (v2, character animation). Markup and the
 // `.repair-hero` / `.rh-*` styles (globals.css) follow the draft; the sprite sheet lives in the app
-// (/brand/bam-leopard-actions.webp, 4 × 3 poses), so nothing depends on output/. Leads keep `บันทึกงานที่ทีมแก้แล้ว`.
+// (/brand/bam-leopard-actions.webp, 4 × 3 poses), so nothing depends on output/. Leads keep `บันทึกงานโดยทีม BAM` (CR-072; was บันทึกงานที่ทีมแก้แล้ว).
 // The sequence plays once on mount: 12 walk frames while BAM walks in → turn → wave with the speech bubble → present
 // (the report button glows) → attentive pose. Amendment 2: no held beat before the end (the draft held the present
 // pose 1.6s) — the glow overlaps the final pose. Timers pause when the hero is offscreen or the tab hidden. Reduced
@@ -150,7 +150,7 @@ export function RepairHero({ lead }: { lead: boolean }) {
           </Link>
           {lead && <Link href="/repair/new?mode=team" className="rh-team">
             <ClipboardCheck className="rh-icon rh-plus" strokeWidth={1.7} aria-hidden />
-            <span>บันทึกงานที่ทีมแก้แล้ว</span>
+            <span>บันทึกงานโดยทีม BAM</span>
             <ArrowRight className="rh-icon rh-arrow" strokeWidth={1.7} aria-hidden />
           </Link>}
         </div>

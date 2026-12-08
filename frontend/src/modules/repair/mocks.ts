@@ -777,7 +777,8 @@ function withActions(t: TicketDetail, v: Viewer): TicketDetail {
   if (t.status === "in_progress" && can(v, PERM.ticketWork)) {
     allowedActions.push("assess");
     // CR-064: change_repairer once assessed; a CPO job records no result until the repairer is named.
-    if (!t.expectedDoneOn || !t.workBy) blockedActions.resolve = "ASSESSMENT_REQUIRED";
+    if (!t.workBy) blockedActions.resolve = "ASSESSMENT_REQUIRED";
+    else if (!t.expectedDoneOn) blockedActions.resolve = "DATE_REQUIRED"; // CR-072: started without a date
     else { allowedActions.push("change_repairer"); if (t.workBy === "cpo") blockedActions.resolve = "REPAIRER_REQUIRED"; else allowedActions.push("resolve"); }
   }
   if (t.status === "in_progress" && t.expectedDoneOn && can(v, PERM.ticketUpdateProgress)) allowedActions.push("update_progress"); // CR-059

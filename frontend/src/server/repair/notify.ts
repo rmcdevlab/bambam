@@ -6,6 +6,7 @@ import { step as stepOf } from "./repository";
 import { renderTicketEmail, type EmailEvent, type EmailRole, type TicketEmailView, type TicketStep } from "./email-template";
 import { receives, type EmailRelationship } from "@/lib/repair-email-rules";
 import { emailRules } from "./email-rules";
+import { ccFor } from "./email-cc";
 
 // CR-063: one e-mail per person for every action that adds to a ticket's timeline (incl. the report itself).
 // Recipients: reporter, followers, the responsible technician(s) and the Admins (CR-065: the owner Admin → the
@@ -16,6 +17,9 @@ import { emailRules } from "./email-rules";
 // The look and the copy live in `email-template.ts` (pure, previewable with `npm run email:preview`).
 // CR-067: each person gets only the events their relationship is set to receive in settings (`lib/repair-email-rules.ts`,
 // stored by `email-rules.ts`); nothing left → no mail. The CR-065 "every Admin" fallback can be switched to "nobody".
+// CR-072: the category's CC addresses (`email-cc.ts`) ride on ONE message of each action — the first Admin's, else the
+// first one sent — so they get one copy, not one per recipient; addresses already mailed in this action are left out.
+// Transfer mails carry no CC. The 24 h "not started" reminder (`notifyAssessReminder`, maintenance) mails the Admin ผู้ดูแล.
 
 type Role = EmailRole;
 type Recipient = { id: string; email: string; name: string; role: Role };
@@ -46,10 +50,12 @@ function describe(e: Row, history: Row[], t: Row, staff: boolean): Line {
   switch (e.type) {
     case "created": return { ...base, title: "แจ้งงาน", detail: t.details ?? "" };
     case "subscribed": return { ...base, title: "มีผู้ติดตามเพิ่ม", detail: join(`${actor} แจ้งเรื่องเดียวกันและติดตามงานนี้`, e.note) };
-    case "assessed": return { ...base, title: "เริ่มดำเนินการ", detail: join(d.expectedDoneOn && `คาดว่าจะเสร็จ ${day(d.expectedDoneOn)}`, WORK_BY[d.workBy]) };
+    case "assessed": return { ...base, title: "เริ่มดำเนินการ", detail: join(d.expectedDoneOn ? `คาดว่าจะเสร็จ ${day(d.expectedDoneOn)}`
+      : `ยังไม่สามารถระบุวันที่เสร็จได้${d.undatedReason ? ` · เหตุผล: ${d.undatedReason}` : ""}`, WORK_BY[d.workBy]) }; // CR-072
     case "assessment_changed": {
       const earlier = history.filter((h) => h.created_at < e.created_at && (h.type === "assessed" || h.type === "assessment_changed")).at(-1);
       const from = earlier?.data?.expectedDoneOn as string | undefined, to = d.expectedDoneOn as string | undefined;
+      if (!from && to && !Number(t.send_back_count)) return { ...base, title: "ระบุวันที่คาดว่าจะเสร็จ", detail: `คาดว่าจะเสร็จ ${day(to)}` }; // CR-072
       if (from && to && from !== to) return { ...base, title: "เลื่อนวันเสร็จ", detail: join(`จาก ${day(from)} เป็น ${day(to)}`, d.reason && `เหตุผล: ${d.reason}`) };
       // Same date: the repairer change (its own event) or a re-accept after a send back says what happened.
       if (d.repairerChanged) return { ...base, title: "", detail: "", skip: true };
@@ -85,7 +91,7 @@ function view(r: Recipient, t: Row, symptoms: string[], lines: Line[], types: st
       no: t.ticket_no, title: symptoms.join(" · "),
       category: t.category_name ? join(t.category_name, t.category_other) : join("อื่น ๆ", t.category_other),
       place: join(t.building_name, `ชั้น ${t.floor_name}`, t.room_name, t.location_detail),
-      step, expectedDoneOn: t.status === "in_progress" && t.expected_done_on ? day(t.expected_done_on) : null,
+      step, expectedDoneOn: t.status !== "in_progress" ? null : t.expected_done_on ? day(t.expected_done_on) : t.work_by ? "ยังไม่ระบุวัน" : null, // CR-072
       reporter: join(t.reporter_name, t.reporter_department),
       repairer: t.work_by ? repairer({ workBy: t.work_by, contractor: t.contractor_id ? { name: t.contractor_name } : undefined,
         assignee: t.assignee_id ? { name: t.assignee_name } : undefined }, staff) : "",
@@ -162,5 +168,51 @@ async function build(db: DB, ticketId: string, actorId: string | null, eventIds:
     const m = renderTicketEmail(view(r, t, symptoms, lines, theirs.map((e) => e.type as string), link));
     return [{ toUserId: r.id, toEmail: r.email, recipientRole: r.role, subject: m.subject, html: m.html, text: m.text }];
   });
+  if (!transfer) await withCc(db, t.category_id, messages);
   await queueEmails(db, { type: "repair.ticket", id: ticketId, topic: types.join(",") }, messages);
+}
+
+/** CR-072: puts the category's CC addresses on one message (the first Admin's, else the first), minus anyone already mailed. */
+async function withCc(db: DB, categoryId: string, messages: OutgoingEmail[]) {
+  if (!messages.length) return;
+  const mailed = new Set(messages.map((m) => m.toEmail.toLowerCase()));
+  const cc = (await ccFor(db, categoryId)).filter((e) => !mailed.has(e.toLowerCase()));
+  if (!cc.length) return;
+  (messages.find((m) => m.recipientRole === "admin") ?? messages[0]).cc = cc;
+}
+
+/**
+ * CR-072 (2): one reminder per ticket nobody started 24 h after it reached the queue — to the Admin ผู้ดูแล (owner Admin →
+ * category Admins → every Admin, as for every ticket mail) if the settings row `assess_reminder · Admin ผู้ดูแล` is on.
+ * Runs in the maintenance transaction; like `notifyTicket`, a failure here never undoes the run.
+ */
+export async function notifyAssessReminder(db: DB, ticketId: string, now = new Date()) {
+  await db.query("SAVEPOINT assess_reminder_email");
+  try {
+    const rules = await emailRules(db);
+    if (!receives(rules, "assess_reminder", "admin")) { await db.query("RELEASE SAVEPOINT assess_reminder_email"); return; }
+    const t = await one("repair.GetTicket", { id: ticketId, viewer_id: "00000000-0000-0000-0000-000000000000" }, db);
+    const [symptomRows, people] = await Promise.all([
+      rows("repair.ListSymptomsForTickets", { ticket_ids: [ticketId] }, db),
+      rows("repair.ListTicketEmailRecipients", { ticket_id: ticketId, all_admins_fallback: rules.noOwnerFallback === "all_admins" }, db),
+    ]);
+    const symptoms = [...symptomRows.map((r) => r.name as string), ...(t.symptom_other ? [t.symptom_other as string] : [])];
+    const link = `${config().publicUrl}/repair/tickets/${ticketId}`;
+    const line: Line = { type: "assess_reminder", title: "ยังไม่มีผู้เริ่มดำเนินการเกิน 1 วัน", by: "ระบบ", at: dateTime(now),
+      detail: `แจ้งเมื่อ ${dateTime(t.created_at)} · ยังไม่มีผู้กำหนดวันที่คาดว่าจะเสร็จและผู้ดำเนินการซ่อม` };
+    const emails = new Set<string>();
+    const messages: OutgoingEmail[] = people.filter((p) => p.role === "admin").flatMap((p) => {
+      const email = String(p.email).trim();
+      if (emails.has(email.toLowerCase())) return [];
+      emails.add(email.toLowerCase());
+      const m = renderTicketEmail(view({ id: p.id, email, name: p.name, role: "admin" }, t, symptoms, [line], ["assess_reminder"], link));
+      return [{ toUserId: p.id, toEmail: email, recipientRole: "admin", subject: m.subject, html: m.html, text: m.text }];
+    });
+    await withCc(db, t.category_id, messages);
+    await queueEmails(db, { type: "repair.ticket", id: ticketId, topic: "assess_reminder" }, messages, now);
+    await db.query("RELEASE SAVEPOINT assess_reminder_email");
+  } catch {
+    await db.query("ROLLBACK TO SAVEPOINT assess_reminder_email");
+    console.error(JSON.stringify({ event: "email_build_failed", ref: "repair.assess_reminder" }));
+  }
 }
