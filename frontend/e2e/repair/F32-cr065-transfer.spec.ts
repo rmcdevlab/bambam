@@ -100,8 +100,14 @@ test.describe("API", () => {
     expect(outbox(ticket.id, "transfer_requested")[0].subject).toBe(`[BAMBAM] ${ticket.ticketNo} · มีงานโยกมาให้คุณ`);
     expect(to(outbox(ticket.id, "transfer_accepted"))).toEqual([adminId]);
 
-    // BR-F06-5: later ticket e-mail goes to the owner Admin only (not the demo Admin)
-    await assess(technician, ticket.id);
+    // CR-083: the job is the receiver's now — the demo Admin may no longer start it (S07: no เริ่มดำเนินการ, #9 → 403)
+    const blocked = (await (await technician.get(`${API}/tickets/${ticket.id}`)).json()).data;
+    expect(blocked.allowedActions).not.toContain("assess");
+    expect(blocked.blockedActions).toMatchObject({ assess: "NOT_ADMIN_OWNER" });
+    const refused = await technician.post(`${API}/tickets/${ticket.id}/assess`, { data: { expectedDoneOn: null, undatedReason: "x", workBy: "cpo" } });
+    expect([refused.status(), (await refused.json()).error.code]).toEqual([403, "NOT_ADMIN_OWNER"]);
+    // BR-F06-5: later ticket e-mail goes to the owner Admin only (not the demo Admin); Superadmin works every job (CR-083)
+    await assess(await as("super_admin", baseURL), ticket.id);
     const assessed = outbox(ticket.id, "assessed");
     expect(to(assessed)).toEqual([secondId]);
     expect(assessed[0].text_body).toContain("Admin ผู้ดูแลงานนี้");

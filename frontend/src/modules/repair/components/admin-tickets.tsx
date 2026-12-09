@@ -19,7 +19,7 @@ import { CloseTicketDialog, CLOSED_TOAST, HandoverButton, HandoverDialog } from 
 import { autoCloseText } from "./ticket-progress";
 import { useTransferActions } from "./ticket-transfer";
 import { OpenTicketLink, summaryRow, TicketCard, ticketColumns, type TicketRow } from "./ticket-table";
-import { addDays, CLOSED_LABELS, dateTime, dayLabel, listDate, PRIORITY_LABELS, todayBangkok } from "./ticket-presentation";
+import { addDays, CLOSED_LABELS, dateTime, dayLabel, listDate, ownerAdminText, PRIORITY_LABELS, todayBangkok } from "./ticket-presentation";
 
 // S11 งานทั้งหมด (Stage 3 re-spec, CR-005 + CR-015): repair managers (D-050) see every ticket by step, filter by
 // category / building / priority (information only) / closed reason, search by ticket no or place. Open tabs list
@@ -33,6 +33,7 @@ import { addDays, CLOSED_LABELS, dateTime, dayLabel, listDate, PRIORITY_LABELS, 
 // row; open tabs add โยกงาน, or the chip `รอ {B} รับ` while a move waits. The default tab stays รับเรื่อง.
 // CR-075 (owner 2026-12-08): filter `งานที่ดูแล` (Admins only) — only the tickets this Admin looks after (owner Admin of a
 // moved job, else an Admin of its category, set on หมวดงานและอาการ); applies to every tab and its count.
+// CR-083 (owner 2026-12-09): column `Admin ผู้ดูแล` (cards: one meta line) on every tab but รอคุณรับ / ทีมกำลังแก้.
 
 // CR-079: tab `ทีมกำลังแก้` — team jobs opened to close later (team_working); no โยกงาน there (nobody to move it from).
 // CR-081: tab `รอประเมินงาน` — started without an expected date (awaiting_date), between รับเรื่อง and กำลังดำเนินการ.
@@ -142,6 +143,7 @@ type BoardProps = {
 };
 
 function Board({ tabs, tab, q, values, sort, page, allow, filtered, change, reset, toolbar }: BoardProps) {
+  const me = useCurrentUser();
   const key = JSON.stringify({ tab, q, page, sort: sort.sort, ...values });
   const [data, setData] = useState<{ key: string; counts?: TicketCounts; items?: TicketSummary[]; total?: number; error?: unknown }>();
   const [revision, setRevision] = useState(0);
@@ -212,13 +214,17 @@ function Board({ tabs, tab, q, values, sort, page, allow, filtered, change, rese
   const goTo = (p: number) => { change({ page: p > 1 ? String(p) : null }); window.scrollTo({ top: 0, behavior: "smooth" }); };
 
   const toMe = tab === "transfer";
+  // CR-083: column `Admin ผู้ดูแล` — not on รอคุณรับ (the caption names who moved it) or ทีมกำลังแก้ (no Admin works a team job).
+  const owners = !toMe && tab !== "team";
   const columns: Column<Row>[] = [
     // owner 2026-12-02: on รอคุณรับ (no priority column) ไม่รับ · รับงาน · ดูงาน sit on one line — the action column takes the room
-    { ...ticketColumns.title<Row>(), className: toMe ? "w-[23%]" : "w-[26%]" }, { ...ticketColumns.place<Row>(), className: toMe ? "w-[13%]" : "w-[15%]" }, ticketColumns.status<Row>((t) => withTransfer(tab, t.src)),
-    open ? { ...ticketColumns.elapsed<Row>(), ...(toMe ? { className: "w-[14%]" } : {}) }
-      : { key: "closedAt", header: "ปิดเมื่อ", className: "w-[14%]", cell: (t) => <span className="text-sm">{t.src.closedAt ? listDate(t.src.closedAt) : "–"}</span> },
+    { ...ticketColumns.title<Row>(), className: toMe ? "w-[23%]" : owners ? "w-[21%]" : "w-[26%]" }, { ...ticketColumns.place<Row>(), className: toMe ? "w-[13%]" : owners ? "w-[12%]" : "w-[15%]" },
+    { ...ticketColumns.status<Row>((t) => withTransfer(tab, t.src)), ...(owners ? { className: "w-[17%]" } : {}) },
+    open ? { ...ticketColumns.elapsed<Row>(), ...(toMe ? { className: "w-[14%]" } : owners ? { className: "w-[13%]" } : {}) }
+      : { key: "closedAt", header: "ปิดเมื่อ", className: "w-[13%]", cell: (t) => <span className="text-sm">{t.src.closedAt ? listDate(t.src.closedAt) : "–"}</span> },
     ...(tab === "assess" || tab === "repair" ? [ticketColumns.priority<Row>()] : []),
-    ticketColumns.action<Row>((t) => <div className={cn("flex items-center justify-end gap-1", toMe ? "flex-nowrap" : "flex-wrap")}>{actions(t.src, true)}<OpenTicketLink ticket={t} dense /></div>, "จัดการงาน", toMe ? "w-[31%] text-right" : "w-[20%] text-right"),
+    ...(owners ? [{ key: "ownerAdmin", header: "Admin ผู้ดูแล", className: "w-[13%]", cell: (t: Row) => <OwnerAdminCell ticket={t.src} meId={me.id} /> }] : []),
+    ticketColumns.action<Row>((t) => <div className={cn("flex items-center justify-end gap-1", toMe ? "flex-nowrap" : "flex-wrap")}>{actions(t.src, true)}<OpenTicketLink ticket={t} dense /></div>, "จัดการงาน", toMe ? "w-[31%] text-right" : owners ? "w-[14%] text-right" : "w-[20%] text-right"),
   ];
 
   return <>
@@ -235,7 +241,11 @@ function Board({ tabs, tab, q, values, sort, page, allow, filtered, change, rese
             empty={page > 1 ? { hint: "ไม่มีงานในหน้านี้", action: <Button variant="outline" onClick={() => goTo(1)}><RotateCcw aria-hidden />กลับหน้าแรก</Button> }
               : filtered ? { hint: q ? `ไม่พบงานที่ตรงกับ "${q}"` : "ไม่พบงานตามตัวกรองนี้", action: <Button variant="outline" onClick={reset}><RotateCcw aria-hidden />ล้างตัวกรอง</Button> }
               : { hint: TABS[tab].empty }}
-            card={(t) => <TicketCard ticket={t} caption={withTransfer(tab, t.src)} meta={!open && t.src.closedAt ? `ปิดเมื่อ ${listDate(t.src.closedAt)}` : undefined}
+            card={(t) => <TicketCard ticket={t} caption={withTransfer(tab, t.src)}
+              meta={!open && t.src.closedAt || owners && t.src.ownerAdmin ? <>
+                {!open && t.src.closedAt && <span className="block">ปิดเมื่อ {listDate(t.src.closedAt)}</span>}
+                {owners && t.src.ownerAdmin && <span className="block truncate">Admin ผู้ดูแล <span className="font-medium text-foreground">{ownerAdminText(t.src.ownerAdmin, me.id).names}</span></span>}
+              </> : undefined}
               action={<>{actions(t.src, false)}<OpenTicketLink ticket={t} /></>} />} />
           {rows.length > 0 && <ListFooter page={page} pageSize={PAGE_SIZE} total={total} unit="งาน" onPage={goTo} />}
         </>}
@@ -246,6 +256,16 @@ function Board({ tabs, tab, q, values, sort, page, allow, filtered, change, rese
       onDone={() => { setHandingOver(null); toast.success("ส่งต่อให้ช่างแล้ว"); setRevision((r) => r + 1); }}
       onStale={() => { setHandingOver(null); setRevision((r) => r + 1); }} />}
     {transfer.dialogs}
+  </>;
+}
+
+/** CR-083: who looks after the job (owner Admin → category Admins → every Admin), the caller first as `(คุณ)`. */
+function OwnerAdminCell({ ticket, meId }: { ticket: TicketSummary; meId: string }) {
+  if (!ticket.ownerAdmin) return <span className="text-sm text-muted-foreground">–</span>;
+  const { names, source } = ownerAdminText(ticket.ownerAdmin, meId);
+  return <>
+    <span className={cn("block truncate text-sm", ticket.ownerAdmin.kind === "all" ? "text-muted-foreground" : "font-medium")} title={names}>{names}</span>
+    <span className="block truncate text-xs leading-5 text-muted-foreground" title={source}>{source}</span>
   </>;
 }
 

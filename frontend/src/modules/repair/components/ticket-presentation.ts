@@ -1,4 +1,4 @@
-import type { ClosedReason, CostType, Priority, TicketCost, TicketStep, TicketSummary, WorkBy } from "../types";
+import type { ClosedReason, CostType, OwnerAdmin, Priority, TicketCost, TicketStep, TicketSummary, WorkBy } from "../types";
 
 /**
  * Per step (CR-005, wording CR-009 / D-060; CR-081 รอประเมินงาน / ประเมินความพึงพอใจ): แจ้งงาน → รับเรื่อง → (รอประเมินงาน) → กำลังดำเนินการ → (ส่งกลับให้แก้) → เสร็จ →
@@ -108,4 +108,15 @@ const baht = new Intl.NumberFormat("th-TH", { minimumFractionDigits: 2, maximumF
 /** "GA · 12,500.00 บาท" · "CAPEX · 85,000.00 บาท · IO 4500012345" · "ไม่มีค่าใช้จ่าย" (CR-066: IO, was PO). */
 export function costText(cost: TicketCost) {
   return [COST_LABELS[cost.type], cost.budget != null && `${baht.format(cost.budget)} บาท`, cost.poNo && `IO ${cost.poNo}`].filter(Boolean).join(" · ");
+}
+
+/**
+ * CR-065 / CR-083 `Admin ผู้ดูแล` as text: the names (the viewer reads "คุณ") and where they come from —
+ * `ตามหมวดงาน` (category Admins), `รับงานโยก` (owner Admin of a moved job) or nobody set (every Admin).
+ */
+export function ownerAdminText(owner: OwnerAdmin, meId?: string): { names: string; source: string; mine: boolean } {
+  if (owner.kind === "all") return { names: "Admin ทุกคน", source: "หมวดนี้ยังไม่มี Admin ผู้ดูแล", mine: true };
+  const mine = owner.admins.some((a) => a.id === meId);
+  const names = [...owner.admins].sort((a, b) => Number(b.id === meId) - Number(a.id === meId)).map((a) => a.id === meId ? `${a.name} (คุณ)` : a.name).join(", ");
+  return { names, source: owner.kind === "owner" ? "รับงานโยก" : "ตามหมวดงาน", mine };
 }

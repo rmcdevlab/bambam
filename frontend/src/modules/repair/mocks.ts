@@ -46,6 +46,7 @@ import type {
   TicketSummary,
   TimelineEvent,
   UpdateAssetRequest,
+  OwnerAdmin,
 } from "./types";
 import { categoryUsedIn } from "./types";
 
@@ -730,12 +731,22 @@ function canView(t: TicketSummary, v: Viewer) {
   return seesAll(v) || relation(t, v) !== "none";
 }
 
+/** CR-065 / CR-083 mock `Admin ผู้ดูแล`: ระบบปรับอากาศ = the viewer (as the CR-075 filter mock), อาคารและเฟอร์นิเจอร์ =
+ * another Admin (so S07 shows the NOT_ADMIN_OWNER band), the rest nobody set (every Admin). */
+function mockOwnerAdmin(t: TicketSummary, v: Viewer): OwnerAdmin {
+  const me = mockMeByRole[v.role];
+  if (t.category?.name === "ระบบปรับอากาศ") return { kind: "category", admins: [{ id: v.id, name: me?.name ?? "คุณ", department: me?.department ?? null }] };
+  if (t.category?.name === "อาคารและเฟอร์นิเจอร์") return { kind: "category", admins: [mockTransferTargets[0]].map(({ id, name, department }) => ({ id, name, department })) };
+  return { kind: "all", admins: [] };
+}
+
 function decorate<T extends TicketSummary>(t: T, v: Viewer): T {
   return {
     ...t,
     viewerRelation: relation(t, v),
     awaitingMyConfirmation: t.status === "resolved" && t.reporter.id === v.id,
     contractor: seesAll(v) ? t.contractor : null,
+    ownerAdmin: seesAll(v) || can(v, PERM.ticketWork) ? mockOwnerAdmin(t, v) : null,
   };
 }
 
@@ -774,7 +785,11 @@ function assetLine(id: string): TicketDetail["asset"] {
 function withActions(t: TicketDetail, v: Viewer): TicketDetail {
   const allowedActions: TicketDetail["allowedActions"] = [];
   const blockedActions: TicketDetail["blockedActions"] = {};
-  if (t.status === "in_progress" && can(v, PERM.ticketWork)) {
+  // CR-083: only the job's Admin ผู้ดูแล (or Superadmin; anyone while nobody is set) does the technician steps.
+  const owner = t.ownerAdmin;
+  const looksAfter = v.role === "super_admin" || !owner || owner.kind === "all" || owner.admins.some((a) => a.id === v.id);
+  if (t.status === "in_progress" && can(v, PERM.ticketWork) && !looksAfter) blockedActions.assess = "NOT_ADMIN_OWNER";
+  else if (t.status === "in_progress" && can(v, PERM.ticketWork)) {
     allowedActions.push("assess");
     // CR-064: change_repairer once assessed; a CPO job records no result until the repairer is named.
     if (!t.workBy) blockedActions.resolve = "ASSESSMENT_REQUIRED";

@@ -60,7 +60,8 @@ export type TicketAction = "assess" | "resolve" | "confirm" | "send_back" | "han
 
 /** CR-064: `REPAIRER_REQUIRED` = a CPO job; name the repairer (#38) first. */
 /** CR-072: `DATE_REQUIRED` — started without a date ("ยังไม่สามารถระบุวันที่ได้"); set the date first. */
-export type BlockedReason = "ASSESSMENT_REQUIRED" | "REPAIRER_REQUIRED" | "DATE_REQUIRED";
+/** CR-083: `NOT_ADMIN_OWNER` (on `assess`) — the job has its own Admin ผู้ดูแล; only they start / date / re-assign / resolve it. */
+export type BlockedReason = "ASSESSMENT_REQUIRED" | "REPAIRER_REQUIRED" | "DATE_REQUIRED" | "NOT_ADMIN_OWNER";
 
 export type TimelineEventType =
   | "created"
@@ -143,7 +144,8 @@ export type TicketSummary = {
   closedAt: string | null;
   updatedAt: string;
   /** CR-065: staff only (`view_all`); null when nothing waits (absent in older mocks). */
-  pendingTransfer?: TicketTransfer | null;
+  pendingTransfer?: TicketTransfer | null;  /** CR-083: S11 list rows only (`view_all`) — the S11 column `Admin ผู้ดูแล`; the detail (#8) carries its own below. */
+  ownerAdmin?: OwnerAdmin | null;
 };
 
 /** CR-065: a move waiting for the receiver. */
@@ -203,7 +205,7 @@ export type TimelineEvent = {
   data: TimelineEventData;
 };
 
-export type BlockedActions = Partial<Record<"resolve", BlockedReason>>;
+export type BlockedActions = Partial<Record<"resolve" | "assess", BlockedReason>>;
 
 export type TicketDetail = TicketSummary & {
   details: string | null;
@@ -686,6 +688,7 @@ export type RepairErrorCode =
   | "OWN_TICKET_AWAITING_RATING"
   | "CONTRACTOR_NAME_TAKEN"
   | "NOT_TECHNICIAN"
+  | "NOT_ADMIN_OWNER" // CR-083
   | "NOT_REPORTER"
   | "TICKET_CLOSED"
   | "INVALID_STATE"

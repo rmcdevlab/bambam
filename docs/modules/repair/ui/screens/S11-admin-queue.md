@@ -1,5 +1,7 @@
 # S11 — คิวงาน (Admin)
 
+> **CR-083 (2026-12-09, owner):** column **Admin ผู้ดูแล** (after ความเร่งด่วน, before จัดการงาน) on every tab except `รอคุณรับ` and `ทีมกำลังแก้`: the names (the viewer first as `{name} (คุณ)`) over a muted source line `ตามหมวดงาน` / `รับงานโยก`; nobody set → muted `Admin ทุกคน` · `หมวดนี้ยังไม่มี Admin ผู้ดูแล`. Cards (below `lg`): meta line `Admin ผู้ดูแล {names}`. Data: #6 row `ownerAdmin`.
+
 > **CR-081 (2026-12-09, owner):** tab `รอประเมินงาน` (route `tab=date`) between `รับเรื่อง` and `กำลังดำเนินการ` — step `awaiting_date` (started without an expected date), count `awaitingDate`, empty `ไม่มีงานที่รอประเมินงาน · งานที่ช่างเริ่มโดยยังไม่ระบุวันที่คาดว่าจะเสร็จจะขึ้นที่นี่`; `กำลังดำเนินการ` now holds dated jobs only. Tab `รอประเมินความพึงพอใจ` (short `รอประเมิน`).
 
 > **CR-079 (2026-12-09, owner):** tab `ทีมกำลังแก้` (before `ปิดแล้ว`, count `teamWorking`, step `team_working`, empty `ไม่มีงานทีมที่เปิดเคสไว้ · หัวหน้าทีมเปิดเคสไว้ก่อนแล้วปิดงานภายหลังได้`); rows offer `ส่งต่อให้ช่าง` + `ปิดงาน`, never `โยกงาน`.

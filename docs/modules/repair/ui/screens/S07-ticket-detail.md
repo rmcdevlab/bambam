@@ -1,5 +1,7 @@
 # S07 — รายละเอียดงาน
 
+> **CR-083 (2026-12-09, owner):** staff see a chip `Admin ผู้ดูแล {names}` (`UserCog`) beside the status badge in the heading (the info-tab fact stays). Only the job's Admin ผู้ดูแล works it: when `blockedActions.assess = NOT_ADMIN_OWNER` the technician band has no เริ่มดำเนินการ / เลื่อนวันเสร็จ / เปลี่ยนผู้ซ่อม / บันทึกผลซ่อม; `awaiting_assessment` reads `งานใหม่ รอ Admin ผู้ดูแลเริ่มดำเนินการ`, and every in-progress step adds the note `งานนี้อยู่ในความดูแลของ {names} · เฉพาะ Admin ผู้ดูแลเท่านั้นที่เริ่มดำเนินการ เลื่อนวันเสร็จ เปลี่ยนผู้ซ่อม และบันทึกผลซ่อมได้`. Progress panel: `รอ Admin ผู้ดูแลกำหนดวันเสร็จและกดเริ่มดำเนินการ`. โยกงาน / ปิดงาน / อัปเดตความคืบหน้า unchanged.
+
 > **CR-081 (2026-12-09, owner):** step `awaiting_date` = badge `รอประเมินงาน` (violet `--status-awaiting-date`, icon CalendarClock). Technician band `รอประเมินงาน · คุณยังไม่ได้ระบุวันที่คาดว่าจะเสร็จ` + `ระบุวันที่คาดว่าจะเสร็จ` (CR-072 rules unchanged); reporter band `ช่างรับงานแล้ว · รอประเมินงาน`; progress tracker's third stage and the timeline stage read `รอประเมินงาน` until the date is set, then `กำลังดำเนินการ`.
 > **CR-081 (2026-12-09, owner):** every "ประเมินตรวจงาน" now reads "ประเมินความพึงพอใจ" (step `awaiting_rating` = `รอประเมินความพึงพอใจ`, reporter `รอคุณประเมินความพึงพอใจ`).
 

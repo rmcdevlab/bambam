@@ -17,14 +17,14 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { Mascot } from "@/components/shared/mascot";
 import { cn } from "@/lib/utils";
 import { GENERIC_ERROR } from "../errors";
-import type { Photo, TicketDetail, TicketStep } from "../types";
+import type { OwnerAdmin, Photo, TicketDetail, TicketStep } from "../types";
 import { CategoryTile } from "./category-icon";
 import { PhotoLightbox } from "./photo-gallery";
 import { HandoverButton, useTicketActions } from "./ticket-actions";
 import { TransferStrip, useTransferActions } from "./ticket-transfer";
 import { getTicket } from "../api";
 import { ticketReturnHref } from "./ticket-navigation";
-import { categoryName, costText, dateTime, dayLabel, placeLine, PRIORITY_LABELS, RATING_LABELS, shortDate, STEP, stepLabel, ticketTitle, timeOf, workByText } from "./ticket-presentation";
+import { categoryName, costText, dateTime, dayLabel, ownerAdminText, placeLine, PRIORITY_LABELS, RATING_LABELS, shortDate, STEP, stepLabel, ticketTitle, timeOf, workByText } from "./ticket-presentation";
 import { isUndated, storyViewer, ticketStory, undatedReason, type Stage, type Story, type StoryItem, type StoryViewer } from "./ticket-story";
 import { TicketReport } from "./ticket-report";
 import { TicketRoomPlan } from "./ticket-room-plan";
@@ -74,7 +74,7 @@ function TicketBody({ ticket, onChanged, back }: { ticket: TicketDetail; onChang
   const [tab, setTab] = useState<Tab>(() => ticket.step === "awaiting_rating" || (ticket.status === "closed" && ticket.result) ? "result" : "info");
   return <>
     <article aria-labelledby="ticket-title" className="overflow-hidden rounded-xl border bg-card shadow-card print:hidden">
-      <Heading ticket={ticket} back={back} />
+      <Heading ticket={ticket} back={back} meId={me.id} />
       <div className="border-t">
         <TransferStrip ticket={ticket} actions={transfer} />
         {review ? <ReviewBand ticket={ticket} actions={actions} />
@@ -108,7 +108,7 @@ function TicketBody({ ticket, onChanged, back }: { ticket: TicketDetail; onChang
 
 // ---- heading: back / print · number · status · what · when and by whom ----
 
-function Heading({ ticket, back }: { ticket: TicketDetail; back: { href: string; label: string } }) {
+function Heading({ ticket, back, meId }: { ticket: TicketDetail; back: { href: string; label: string }; meId: string }) {
   async function copy() {
     try { await navigator.clipboard.writeText(ticket.ticketNo); toast.success("คัดลอกเลขงานแล้ว"); }
     catch { toast.error(GENERIC_ERROR); }
@@ -123,6 +123,8 @@ function Heading({ ticket, back }: { ticket: TicketDetail; back: { href: string;
         <button type="button" onClick={copy} aria-label="คัดลอกเลขงาน" className="grid size-10 place-items-center rounded-sm outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"><Copy className="size-4" aria-hidden /></button>
       </span>
       <StatusBadge ticket={ticket} />
+      {/* CR-083: staff see who looks after the job right under the number (the info tab keeps the full fact). */}
+      {ticket.ownerAdmin && <OwnerAdminChip owner={ticket.ownerAdmin} meId={meId} />}
     </div>
     <div className="mt-1 flex items-start gap-3.5">
       <CategoryTile icon={ticket.category?.icon} className="mt-1 size-12 rounded-xl" iconClassName="size-6" />
@@ -141,6 +143,14 @@ function savePdf(ticketNo: string) {
   document.title = `รายงานการดำเนินงาน ${ticketNo}`;
   window.addEventListener("afterprint", () => { document.title = title; }, { once: true });
   window.print();
+}
+
+function OwnerAdminChip({ owner, meId }: { owner: OwnerAdmin; meId: string }) {
+  const { names } = ownerAdminText(owner, meId);
+  return <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-[5px] bg-muted px-2 py-px text-[13px] leading-5">
+    <UserCog className="size-3.5 shrink-0 text-muted-foreground" aria-hidden /><span className="text-muted-foreground">Admin ผู้ดูแล</span>
+    <span className={cn("truncate", owner.kind === "all" ? "text-muted-foreground" : "font-semibold")} title={names}>{names}</span>
+  </span>;
 }
 
 function StatusBadge({ ticket }: { ticket: TicketDetail }) {
@@ -226,14 +236,17 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
     const mine = owner?.id === meId;
     // CR-064: a CPO job has nobody named yet — ระบุผู้ซ่อม is the next step; otherwise เปลี่ยนผู้ซ่อม sits beside the date.
     const cpo = ticket.workBy === "cpo";
+    // CR-083: another Admin looks after this job — the technician steps are theirs; say whose instead of "รอคุณ".
+    const notMine = ticket.blockedActions.assess === "NOT_ADMIN_OWNER";
     const repairer = () => { if (actions.allowed.has("change_repairer")) buttons.push(cpo ? primary("ระบุผู้ซ่อม", UserCog, actions.changeRepairer) : outline("เปลี่ยนผู้ซ่อม", UserCog, actions.changeRepairer)); };
     switch (ticket.step) {
       case "team_working":
         title = "ทีมกำลังแก้ไขงานนี้เอง"; desc = "หัวหน้าทีมเปิดเคสไว้และจะปิดงานเอง งานนี้ไม่ต้องให้ช่างดำเนินการ เว้นแต่ทีมส่งต่อให้ช่าง";
         break;
       case "awaiting_assessment":
-        icon = ClipboardList; title = "งานใหม่ รอคุณเริ่มดำเนินการ";
-        desc = `ความเร่งด่วน${PRIORITY_LABELS[ticket.priority]} · กำหนดวันที่คาดว่าจะเสร็จและผู้ดำเนินการซ่อม ผู้แจ้งจะเห็นวันที่ในหน้างานทันที`;
+        icon = ClipboardList; title = notMine ? "งานใหม่ รอ Admin ผู้ดูแลเริ่มดำเนินการ" : "งานใหม่ รอคุณเริ่มดำเนินการ";
+        desc = notMine ? `ความเร่งด่วน${PRIORITY_LABELS[ticket.priority]} · Admin ผู้ดูแลงานนี้จะกำหนดวันที่คาดว่าจะเสร็จและผู้ดำเนินการซ่อม`
+          : `ความเร่งด่วน${PRIORITY_LABELS[ticket.priority]} · กำหนดวันที่คาดว่าจะเสร็จและผู้ดำเนินการซ่อม ผู้แจ้งจะเห็นวันที่ในหน้างานทันที`;
         if (actions.allowed.has("assess")) buttons.push(primary("เริ่มดำเนินการ", Check, actions.assess));
         break;
       case "awaiting_date": // CR-081 (the CR-072 undated start)
@@ -274,6 +287,7 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
         title = "ปิดงานแล้ว"; desc = closedText ? `ผู้แจ้งประเมิน ${closedText}` : closedLine(ticket);
         break;
     }
+    if (notMine && ticket.ownerAdmin) note = `งานนี้อยู่ในความดูแลของ ${ownerAdminText(ticket.ownerAdmin, meId).names} · เฉพาะ Admin ผู้ดูแลเท่านั้นที่เริ่มดำเนินการ เลื่อนวันเสร็จ เปลี่ยนผู้ซ่อม และบันทึกผลซ่อมได้`;
   } else if (viewer === "reporter") {
     switch (ticket.step) {
       case "team_working":

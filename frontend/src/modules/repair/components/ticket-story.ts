@@ -213,7 +213,7 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
 
   // รับเรื่อง happens on send (D-060); the technician then sets the date (เริ่มดำเนินการ).
   stages.push(ticket.step === "awaiting_assessment"
-    ? { key: "received", state: "now", title: "รับเรื่อง", time: dateTime(ticket.createdAt), desc: viewer === "technician" ? "รอคุณกำหนดวันเสร็จและกดเริ่มดำเนินการ" : "รอช่างกำหนดวันที่คาดว่าจะเสร็จ", sub: [...list(of("team_handled", "handed_over")), ...transfersIn("received")].sort(byTime) }
+    ? { key: "received", state: "now", title: "รับเรื่อง", time: dateTime(ticket.createdAt), desc: viewer === "technician" ? ticket.blockedActions?.assess === "NOT_ADMIN_OWNER" ? "รอ Admin ผู้ดูแลกำหนดวันเสร็จและกดเริ่มดำเนินการ" /* CR-083 */ : "รอคุณกำหนดวันเสร็จและกดเริ่มดำเนินการ" : "รอช่างกำหนดวันที่คาดว่าจะเสร็จ", sub: [...list(of("team_handled", "handed_over")), ...transfersIn("received")].sort(byTime) }
     : { key: "received", state: "done", title: "รับเรื่อง", time: dateTime(ticket.createdAt), desc: "งานถึงช่างแล้ว", sub: transfersIn("received") });
 
   const workSub = [...list(of("assessment_changed", "priority_changed", "handed_over", "progress_updated", "repairer_changed").filter((e) => !reaccepts.has(e.id) && (!sentBacks.length || e.at < sentBacks[0].at))), ...transfersIn("work")].sort(byTime);

@@ -75,6 +75,22 @@ JOIN repair.people p ON p.id = ca.user_id
 WHERE t.id = @ticket_id
 ORDER BY 1 DESC, 3, 2;
 
+-- name: TicketAdminOwnersForTickets :many
+-- CR-083: TicketAdminOwners for a page of tickets (S11 column `Admin ผู้ดูแล`); same rows, keyed by ticket.
+SELECT t.id AS ticket_id, 'owner'::text AS kind, p.id, p.name, p.department
+FROM repair.tickets t
+JOIN repair.admins a ON a.id = t.owner_admin_id
+JOIN repair.people p ON p.id = t.owner_admin_id
+WHERE t.id = ANY(@ticket_ids::uuid[])
+UNION ALL
+SELECT t.id, 'category'::text, p.id, p.name, p.department
+FROM repair.tickets t
+JOIN repair.category_admins ca ON ca.category_id = t.category_id
+JOIN repair.admins a ON a.id = ca.user_id
+JOIN repair.people p ON p.id = ca.user_id
+WHERE t.id = ANY(@ticket_ids::uuid[])
+ORDER BY 1, 2 DESC, 4, 3;
+
 -- name: UserEmail :one
 SELECT u.id, u.email, p.name, p.department FROM platform.users u JOIN repair.people p ON p.id = u.id WHERE u.id = @id;
 

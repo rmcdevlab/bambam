@@ -1019,6 +1019,12 @@
       "ticket_id"
     ]
   },
+  "repair.TicketAdminOwnersForTickets": {
+    "sql": "\nSELECT t.id AS ticket_id, 'owner'::text AS kind, p.id, p.name, p.department\nFROM repair.tickets t\nJOIN repair.admins a ON a.id = t.owner_admin_id\nJOIN repair.people p ON p.id = t.owner_admin_id\nWHERE t.id = ANY($1::uuid[])\nUNION ALL\nSELECT t.id, 'category'::text, p.id, p.name, p.department\nFROM repair.tickets t\nJOIN repair.category_admins ca ON ca.category_id = t.category_id\nJOIN repair.admins a ON a.id = ca.user_id\nJOIN repair.people p ON p.id = ca.user_id\nWHERE t.id = ANY($1::uuid[])\nORDER BY 1, 2 DESC, 4, 3;",
+    "params": [
+      "ticket_ids"
+    ]
+  },
   "repair.UserEmail": {
     "sql": "SELECT u.id, u.email, p.name, p.department FROM platform.users u JOIN repair.people p ON p.id = u.id WHERE u.id = $1;",
     "params": [

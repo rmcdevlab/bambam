@@ -51,6 +51,8 @@ export async function tickets(url:URL,u:User,mine=false) {
  const f=filter(url,u,mine),rs=await rows(mine?"repair.ListMyTickets":"repair.ListTickets",f),count=await one("repair.CountTickets",f);
  const data=mine?rs.map(r=>({id:r.id,ticketNo:r.ticket_no,status:r.status,step:repo.step(r),closedReason:r.closed_reason,priority:r.priority,
  category:r.category_id?{...ref(r,"category"),icon:r.category_icon??"wrench"}:null,categoryOther:r.category_other,title:r.title,building:ref(r,"building"),floor:ref(r,"floor"),room:ref(r,"room"),locationDetail:r.location_detail,viewerRelation:r.is_reporter?"reporter":"subscriber",awaitingMyConfirmation:r.is_reporter&&r.status==="resolved",rating:r.rating,sendBackCount:r.send_back_count,expectedDoneOn:r.expected_done_on,assignee:repo.staff(r,"assignee"),autoCloseAt:r.auto_close_at,resolvedAt:r.resolved_at,updatedAt:r.updated_at})):await Promise.all(rs.map(r=>repo.summary(r,u)));
+ // CR-083: S11 column `Admin ผู้ดูแล` (staff, like the contractor name) — one query for the page.
+ if(!mine&&can(u,"repair.ticket.view_all")){const owners=await repo.ownerAdmins(rs.map(r=>r.id));for(const t of data as {id:string;ownerAdmin?:unknown}[])t.ownerAdmin=owners.get(t.id);}
  return list(data,f,Number(count.count));
 }
 export async function counts(url:URL,u:User) {
@@ -165,6 +167,8 @@ export async function action(id:string,action:string,u:User,b:Row) {
   }
   const state=(want:string)=>{if(t.status!==want)fail("INVALID_STATE","conflict");};
   if((action==="assess"||action==="resolve"||action==="repairer")&&!can(u,"repair.ticket.work"))fail("NOT_TECHNICIAN","forbidden");
+  // CR-083: only the job's Admin ผู้ดูแล (or Superadmin; anyone while the job has none) starts / dates / re-assigns / resolves it.
+  if((action==="assess"||action==="resolve"||action==="repairer")&&!repo.looksAfter(u,repo.ownerAdminOf(await rows("repair.TicketAdminOwners",{ticket_id:id},db))))fail("NOT_ADMIN_OWNER","forbidden");
   if(action==="assess"){
    state("in_progress");
    // CR-072 (4): the first assessment may start without a date (`expectedDoneOn` null + `undatedReason`); once started

@@ -9,6 +9,20 @@ export const person=(r:Row,p:string)=>r[`${p}_id`]?{...ref(r,p),department:r[`${
 // CR-072: "awaiting assessment" = nobody started the job (no repairer chosen), not "no date" — a job may start without one.
 // CR-081: started without an expected date → awaiting_date (รอประเมินงาน) until the technician sets one.
 export function step(r:Row) {return r.status==="closed"?"closed":r.status==="resolved"?"awaiting_rating":r.status==="team_working"?"team_working":!r.work_by?"awaiting_assessment":!r.expected_done_on?"awaiting_date":r.send_back_count>0?"reworking":"in_repair";}
+/** CR-065 `Admin ผู้ดูแล` from TicketAdminOwners rows: the owner Admin → the category's Admins → every Admin (nobody set). */
+export function ownerAdminOf(owners:Row[]) {
+ const pick=(kind:string)=>owners.filter(o=>o.kind===kind).map(o=>({id:o.id,name:o.name,department:o.department??null}));
+ const own=pick("owner"),cat=pick("category");
+ return own.length?{kind:"owner",admins:own}:cat.length?{kind:"category",admins:cat}:{kind:"all",admins:[]};
+}
+/** CR-083: `Admin ผู้ดูแล` of many tickets at once (S11 rows). */
+export async function ownerAdmins(ticketIds:string[],db?:DB) {
+ const all=ticketIds.length?await rows("repair.TicketAdminOwnersForTickets",{ticket_ids:ticketIds},db):[];
+ return new Map(ticketIds.map(id=>[id,ownerAdminOf(all.filter(o=>o.ticket_id===id))]));
+}
+/** CR-083: only the job's Admin ผู้ดูแล works it (start, date, repairer, result); Superadmin works every job, and a job
+ * with nobody set (`all`) belongs to every Admin. */
+export const looksAfter=(u:User,owner:{kind:string;admins:{id:string}[]})=>u.role==="super_admin"||owner.kind==="all"||owner.admins.some(a=>a.id===u.id);
 /** CR-065: a pending move as the API shows it (`TicketSummary.pendingTransfer`). */
 export const transferOf=(t:Row|undefined)=>t?{id:t.id,from:person(t,"from"),to:person(t,"to"),reason:t.reason,at:t.created_at}:null;
 export async function summary(r:Row,u:User,db?:DB) {
@@ -44,7 +58,10 @@ export async function detail(id:string,u:User,db?:DB) {
  const events=u.permissions.includes("repair.ticket.transfer")?allEvents:allEvents.filter(e=>!TRANSFER_EVENTS.has(e.type));
  // CR-064: a CPO job (nobody named yet) records no result until the repairer is named; the repairer changes via #38.
  // CR-072: a job started without a date (DATE_REQUIRED) needs the date before anything but the assessment.
- if(r.status==="in_progress"&&u.permissions.includes("repair.ticket.work")){actions.push("assess");
+ // CR-083: the technician's steps (start / date, repairer, result) only for the job's Admin ผู้ดูแล (`looksAfter`).
+ const ownerAdmin=staff?ownerAdminOf(await rows("repair.TicketAdminOwners",{ticket_id:id},db)):null;
+ if(r.status==="in_progress"&&u.permissions.includes("repair.ticket.work")&&ownerAdmin&&!looksAfter(u,ownerAdmin))blocked.assess="NOT_ADMIN_OWNER";
+ else if(r.status==="in_progress"&&u.permissions.includes("repair.ticket.work")){actions.push("assess");
   if(!r.work_by)blocked.resolve="ASSESSMENT_REQUIRED";else if(!r.expected_done_on)blocked.resolve="DATE_REQUIRED";else{actions.push("change_repairer");if(r.work_by==="cpo")blocked.resolve="REPAIRER_REQUIRED";else actions.push("resolve");}}
  // CR-059: progress updates while in repair or reworking (assessed, not yet resolved).
  if(r.status==="in_progress"&&r.expected_done_on&&u.permissions.includes("repair.ticket.update_progress"))actions.push("update_progress");
@@ -56,9 +73,6 @@ export async function detail(id:string,u:User,db?:DB) {
  if(r.status!=="closed"&&r.status!=="team_working"&&!pending&&u.permissions.includes("repair.ticket.transfer"))actions.push("transfer");
  if(pending?.to_id===u.id)actions.push("accept_transfer","decline_transfer");
  if(pending?.from_id===u.id)actions.push("cancel_transfer");
- let ownerAdmin=null;
- if(staff){const owners=await rows("repair.TicketAdminOwners",{ticket_id:id},db),own=owners.filter(o=>o.kind==="owner"),cat=owners.filter(o=>o.kind==="category");
-  ownerAdmin=own.length?{kind:"owner",admins:own.map(o=>({id:o.id,name:o.name,department:o.department??null}))}:cat.length?{kind:"category",admins:cat.map(o=>({id:o.id,name:o.name,department:o.department??null}))}:{kind:"all",admins:[]};}
  // F05 + CR-079: forward a team job (closed by the team, or still open) · close an open one (the lead who opened it, or Admin).
  const teamLead=u.permissions.includes("repair.ticket.handover_any")||(r.reporter_id===u.id&&u.permissions.includes("repair.ticket.team_handle"));
  if(teamLead&&r.status==="team_working")actions.push("team_close");
