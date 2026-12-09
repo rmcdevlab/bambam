@@ -219,9 +219,9 @@ function Kpis({ data }: { data: SlaDashboard }) {
     </Panel>
     <Panel id="kpi-closed" icon={CircleCheck} tone="success" title="งานปิดแล้ว" sub={`งานที่แจ้งใน${gap(data.period.label)} ที่ปิดงานแล้ว`} className="md:col-span-2 xl:col-span-1" end={<GoLink href={`${QUEUE}?tab=closed`} label="ดูงานปิดแล้ว" />}>
       <Metrics cols={3}>
-        <Metric label="จำนวนงาน" value={k.closed} unit="งาน" foot={`ปิดอัตโนมัติ ${k.autoClosed} งาน`} />
+        <Metric label="จำนวนงาน" value={k.closed} unit="งาน" />
         <Metric icon={Target} label="อัตราการปิดงาน" tone="success" value={pctText(k.closed, k.reported)} meter={k.reported ? pctNum(k.closed, k.reported) : undefined} foot={`${k.closed} จาก ${k.reported} งาน`} />
-        <Metric icon={CalendarCheck} label="ปิดงานทันแผน" tone="success" value={pctText(k.resolution.met, k.resolution.measured)}
+        <Metric icon={CalendarCheck} label="ปิดงานตามแผน" tone="success" value={pctText(k.resolution.met, k.resolution.measured)}
           meter={k.resolution.measured ? pctNum(k.resolution.met, k.resolution.measured) : undefined} foot={`เสร็จภายในวันที่คาดว่าจะเสร็จ · ${of(k.resolution)}`} />
       </Metrics>
     </Panel>
@@ -257,9 +257,11 @@ function StatusPanel({ data }: { data: SlaDashboard }) {
   const parts: (DonutPart & { sub: string; dot: string; href: string })[] = [
     { key: "assess", label: "รับเรื่อง", count: s.awaitingAssessment, fill: "fill-status-new", dot: "bg-status-new", href: `${QUEUE}?tab=assess`,
       sub: oldest === null ? "รอช่างเริ่มดำเนินการ" : `รอช่างเริ่มดำเนินการ · เก่าสุด ${oldest < 1 ? "วันนี้" : `${oldest} วัน`}` },
+    { key: "date", label: "รอประเมินงาน", count: s.awaitingDate ?? 0, fill: "fill-status-awaiting-date", dot: "bg-status-awaiting-date", href: `${QUEUE}?tab=date`,
+      sub: "ยังไม่ระบุวันที่คาดว่าจะเสร็จ" }, // CR-081
     { key: "repair", label: "กำลังดำเนินการ", count: s.inRepair + s.reworking, fill: "fill-status-in-progress", dot: "bg-status-in-progress", href: `${QUEUE}?tab=repair`,
       sub: `รวมส่งกลับให้แก้ ${s.reworking} งาน` },
-    { key: "rating", label: "รอประเมินตรวจงาน", count: s.awaitingRating, fill: "fill-status-resolved", dot: "bg-status-resolved", href: `${QUEUE}?tab=rating`,
+    { key: "rating", label: "รอประเมินความพึงพอใจ", count: s.awaitingRating, fill: "fill-status-resolved", dot: "bg-status-resolved", href: `${QUEUE}?tab=rating`,
       sub: close ? `ปิดอัตโนมัติเร็วสุด${close <= data.today ? "วันนี้" : dayLabel(close)}` : "ไม่มีงานรอประเมิน" },
   ];
   const total = parts.reduce((n, p) => n + p.count, 0);
@@ -481,7 +483,7 @@ function exportCsv(d: SlaDashboard) {
     ["งานแจ้งทั้งหมด", k.reported], ["ทีมแก้เอง", k.teamHandled], ["เริ่มดำเนินการใน 24 ชม.", pctText(k.response.met, k.response.measured)],
     ["เวลาเริ่มดำเนินการเฉลี่ย (ชม.)", k.response.averageHours ?? "—"],
     ["งานคงค้าง", k.open], ["เลยวันที่คาดว่าจะเสร็จ", k.overdueOpen], ["งานปิดแล้ว", k.closed], ["ปิดอัตโนมัติ", k.autoClosed],
-    ["อัตราการปิดงาน", pctText(k.closed, k.reported)], ["ปิดงานทันแผน (ภายในวันที่คาดว่าจะเสร็จ)", pctText(k.resolution.met, k.resolution.measured)],
+    ["อัตราการปิดงาน", pctText(k.closed, k.reported)], ["ปิดงานตามแผน (ภายในวันที่คาดว่าจะเสร็จ)", pctText(k.resolution.met, k.resolution.measured)],
     ["คะแนนความพึงพอใจเฉลี่ย", d.rating.average ?? "—"],
     [], ["โซนที่แจ้งซ่อมมากที่สุด"], ["อาคาร", "ชั้น", "จำนวน", "สัดส่วน %", "ห้องที่แจ้งบ่อย"],
     ...d.breakdown.zones.map((z) => [z.building, z.floor, z.count, z.share, z.topRoom ? `${z.topRoom.name} (${z.topRoom.count})` : ""]),

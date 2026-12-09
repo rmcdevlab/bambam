@@ -4,7 +4,7 @@ import { API, as, assess, auth, confirm, myId, report, resolve, secondAdmin, tag
 // repair CR-066 (owner polish round, 2026-12-07). Real API.
 //  1 the transfer bell (Admin): count of transfers waiting for me, a list → S07, rings on every page change
 //  2 one back arrow instead of the page path (none on S06 ติดตามงานซ่อม); S11 / S18 show no visible page title
-//  3 transfer lines under the stage they happened in (รับเรื่อง · กำลังดำเนินการ · ประเมินตรวจงาน), bullets, Admin only
+//  3 transfer lines under the stage they happened in (รับเรื่อง · กำลังดำเนินการ · ประเมินความพึงพอใจ), bullets, Admin only
 //  7 no ธีมสี in the account menu
 //  8 the send-back switch (settings ตั้งค่างานซ่อม): off → the reporter can only rate; 409 SEND_BACK_DISABLED
 // Items 4 (IO) and 6 (no copy from Superadmin) are checked in F21-cr062-resolve-cost and F29-*; item 5 (no technician
@@ -108,13 +108,13 @@ test.describe("Admin", () => {
     await assess(admin, ticket.id);
     await move(second, ticket.id, adminId, "ลองโยกตอนซ่อม");
     expect((await second.post(`${API}/tickets/${ticket.id}/transfer/cancel`)).status()).toBe(200);
-    // ประเมินตรวจงาน: moved while waiting for the rating, then accepted
+    // ประเมินความพึงพอใจ: moved while waiting for the rating, then accepted
     await resolve(admin, ticket.id);
     await move(second, ticket.id, adminId, "ลองโยกตอนรอประเมิน");
     expect((await admin.post(`${API}/tickets/${ticket.id}/transfer/accept`)).status()).toBe(200);
 
     await page.goto(`/repair/tickets/${ticket.id}`);
-    const received = stage(page, "รับเรื่อง"), work = stage(page, "กำลังดำเนินการ"), review = stage(page, /ประเมินตรวจงาน/);
+    const received = stage(page, "รับเรื่อง"), work = stage(page, "กำลังดำเนินการ"), review = stage(page, /ประเมินความพึงพอใจ/);
     await expect(received).toContainText("ลองโยกตอนรับเรื่อง");
     await expect(received).toContainText("ไม่รับงาน");
     await expect(work).toContainText("ลองโยกตอนซ่อม");
@@ -167,7 +167,7 @@ test.describe("item 8: send-back switch", () => {
       await expect(page.getByText("ปิดการส่งกลับให้แก้แล้ว")).toBeVisible();
       await expect(sw).not.toBeChecked();
 
-      // the reporter: only ประเมินตรวจงาน
+      // the reporter: only ประเมินความพึงพอใจ
       const d = (await (await employee.get(`${API}/tickets/${ticket.id}`)).json()).data;
       expect(d.allowedActions).toEqual(["confirm"]);
       const res = await employee.post(`${API}/tickets/${ticket.id}/send-back`, { data: { reason: "ยังไม่หาย", photoIds: [] } });

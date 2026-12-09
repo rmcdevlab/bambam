@@ -83,7 +83,7 @@ test("AC1: report → receipt + Admin; each later step mails everyone involved e
 
   // ซ่อมเสร็จ: the reporter is asked to rate
   await resolve(technician, ticket.id);
-  expect(outbox(ticket.id, "resolved").find((m) => m.to_email === MAIL.employee)!.subject).toBe(`[BAMBAM] ${ticket.ticketNo} · ซ่อมเสร็จแล้ว รอคุณประเมินตรวจงาน`);
+  expect(outbox(ticket.id, "resolved").find((m) => m.to_email === MAIL.employee)!.subject).toBe(`[BAMBAM] ${ticket.ticketNo} · ซ่อมเสร็จแล้ว รอคุณประเมินความพึงพอใจ`);
 
   // The reporter closes it: now the technician (holder) and Admin get it, the reporter does not
   await confirm(employee, ticket.id);

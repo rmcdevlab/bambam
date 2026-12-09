@@ -40,7 +40,7 @@ export function RepairOptionsScreen() {
       title: on ? "เปิดให้ผู้แจ้งส่งกลับให้แก้?" : "ปิดการส่งกลับให้แก้?",
       body: on
         ? "ผู้แจ้งจะกดส่งกลับให้แก้ได้อีกครั้ง เมื่อยังไม่พอใจผลซ่อม"
-        : "ผู้แจ้งจะประเมินตรวจงานได้อย่างเดียว ส่งกลับให้แก้ไม่ได้ งานที่กำลังแก้ไขอยู่ยังดำเนินต่อตามเดิม",
+        : "ผู้แจ้งจะประเมินความพึงพอใจได้อย่างเดียว ส่งกลับให้แก้ไม่ได้ งานที่กำลังแก้ไขอยู่ยังดำเนินต่อตามเดิม",
       confirm: on ? "เปิด" : "ปิด",
       destructive: !on,
       run: async () => {
@@ -66,7 +66,7 @@ export function RepairOptionsScreen() {
               <div className="min-w-0 flex-1">
                 <label htmlFor="send-back-enabled" className="block text-base font-semibold">ผู้แจ้งส่งกลับให้แก้ได้</label>
                 <p id="send-back-hint" className="mt-1 text-sm text-muted-foreground">
-                  เปิดอยู่ ผู้แจ้งเลือกประเมินตรวจงาน หรือส่งกลับให้ช่างแก้ในงานเดิมได้ · ปิดแล้ว ผู้แจ้งจะประเมินตรวจงานได้อย่างเดียว ส่งกลับให้แก้ไม่ได้
+                  เปิดอยู่ ผู้แจ้งเลือกประเมินความพึงพอใจ หรือส่งกลับให้ช่างแก้ในงานเดิมได้ · ปิดแล้ว ผู้แจ้งจะประเมินความพึงพอใจได้อย่างเดียว ส่งกลับให้แก้ไม่ได้
                 </p>
                 {options.updatedBy && options.updatedAt && (
                   <p className="mt-2 text-xs text-muted-foreground">เปลี่ยนล่าสุดโดย {options.updatedBy.name} · {formatDateTime(options.updatedAt)}</p>

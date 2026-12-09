@@ -33,7 +33,7 @@ function DuplicateCases({ tickets, busyId, disabled, onFollow, onVisit }: CasePr
     {[...tickets].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(ticket => {
       const own = ticket.viewerRelation === "reporter";
       const following = ticket.viewerRelation === "subscriber";
-      const label = own ? ticket.status === "resolved" ? "ไปประเมินตรวจงาน" : "ดูงานของคุณ" : following ? "ดูเคสนี้" : "ติดตามเคสนี้";
+      const label = own ? ticket.status === "resolved" ? "ไปประเมินความพึงพอใจ" : "ดูงานของคุณ" : following ? "ดูเคสนี้" : "ติดตามเคสนี้";
       return <article key={ticket.id} className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-3 @lg:flex-row @lg:items-center @lg:gap-4 @lg:p-4">
         <div className="flex min-w-0 flex-1 items-start gap-3 @lg:gap-4">
           {ticket.thumbUrl ? <button type="button" className="size-16 shrink-0 overflow-hidden rounded-lg border outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => setPhoto(ticket)} aria-label={`ขยายรูป ${ticket.ticketNo}`}>
@@ -98,7 +98,7 @@ export function DuplicateDialog({ open, onOpenChange, category, onCancel, onRetr
   const description = `ห้องนี้มีงาน${category}ที่ยังไม่เสร็จ เลือกติดตามเคสเดิม หรือยกเลิกการแจ้ง · ถ้าเป็นคนละจุด ปิดหน้าต่างนี้แล้วระบุ "บอกจุดเพิ่มเติม"`;
   const content = <div className="space-y-4">
     {cases.tickets.length ? <DuplicateCases {...cases} /> : <p role="status" className="py-4 text-center text-muted-foreground">ไม่มีเคสที่ยังเปิดอยู่แล้ว</p>}
-    <p className="text-sm leading-6 text-muted-foreground">ผู้ติดตามเห็นความคืบหน้าทุกขั้น แต่การประเมินตรวจงานเป็นของผู้แจ้งคนแรก</p>
+    <p className="text-sm leading-6 text-muted-foreground">ผู้ติดตามเห็นความคืบหน้าทุกขั้น แต่การประเมินความพึงพอใจเป็นของผู้แจ้งคนแรก</p>
     <div className="flex flex-col gap-2 lg:flex-row lg:justify-end">
       <Button type="button" variant="outline" disabled={cases.disabled || cases.busyId !== null} onClick={onCancel}>ยกเลิกการแจ้ง</Button>
       {!cases.tickets.length && <Button type="button" disabled={cases.disabled} onClick={onRetry}>{submitLabel}</Button>}

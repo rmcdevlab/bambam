@@ -26,7 +26,7 @@ export type EngineEvents = {
 };
 
 /** Open-ticket steps shown on the model (closed tickets are not shown). `in_repair` includes reworking. */
-export type ModelStep = "awaiting_assessment" | "in_repair" | "awaiting_rating";
+export type ModelStep = "awaiting_assessment" | "awaiting_date" | "in_repair" | "awaiting_rating"; // CR-081 awaiting_date
 /** `critical` = a ฉุกเฉิน ticket: a red halo around the pin head (CR-018). */
 export type TicketPin = { id: string; x: number; z: number; step: ModelStep; critical: boolean };
 
@@ -72,6 +72,7 @@ type FitLabel = { roomId: string; full: string; short: string; pickedOnly: boole
 
 const STEP_TOKEN: Record<ModelStep, string> = {
   awaiting_assessment: "--status-new",
+  awaiting_date: "--status-awaiting-date",
   in_repair: "--status-in-progress",
   awaiting_rating: "--status-resolved",
 };
@@ -148,6 +149,7 @@ export class BuildingEngine {
     };
     this.stepColor = {
       awaiting_assessment: vivid(token(STEP_TOKEN.awaiting_assessment)),
+      awaiting_date: vivid(token(STEP_TOKEN.awaiting_date)),
       in_repair: vivid(token(STEP_TOKEN.in_repair)),
       awaiting_rating: vivid(token(STEP_TOKEN.awaiting_rating)),
     };
@@ -313,7 +315,7 @@ export class BuildingEngine {
     return { mode: this.mode, frames: this.frames, calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures };
   }
 
-  /** Floor colours from #27 steps: the earliest step with open tickets (รับเรื่อง → กำลังดำเนินการ → รอประเมินตรวจงาน). */
+  /** Floor colours from #27 steps: the earliest step with open tickets (รับเรื่อง → กำลังดำเนินการ → รอประเมินความพึงพอใจ). */
   setFloorSteps(list: { level: number; step: ModelStep | null }[]) {
     this.floorColors.clear();
     for (const f of list) if (f.step) this.floorColors.set(f.level, this.stepColor[f.step]);

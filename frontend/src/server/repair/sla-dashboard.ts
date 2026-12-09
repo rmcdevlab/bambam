@@ -15,7 +15,7 @@ import { addDays, bangkokDate, daysBetween } from "./sla";
 //    ใกล้ครบกำหนด = T today or tomorrow.
 //  * เริ่มดำเนินการภายใน 24 ชม. = started (`assessed_at`) within 24 h of the report (the CR-072 reminder threshold).
 //    Measured = started, or not started and older than 24 h. Team-handled records are not measured.
-//  * ปิดงานทันแผน = ซ่อมเสร็จ (`resolved_at`, Bangkok date) on or before T. Measured = finished (not reopened) or still
+//  * ปิดงานตามแผน = ซ่อมเสร็จ (`resolved_at`, Bangkok date) on or before T. Measured = finished (not reopened) or still
 //    open after T.
 //  * `source`: all (default) · `technician` (went to a technician) · `team` (team-handled records, F04).
 //  * Breakdowns (reported in the period): zones = building · floor (the system has no other zone), categories, and
@@ -173,8 +173,9 @@ export async function dashboard(u: User, url: URL) {
     }),
     steps: {
       awaitingAssessment: awaiting.length,
-      inRepair: working.filter((t) => t.work_by && !(Number(t.send_back_count) > 0)).length,
-      reworking: working.filter((t) => t.work_by && Number(t.send_back_count) > 0).length,
+      awaitingDate: working.filter((t) => t.work_by && !t.expected_done_on).length, // CR-081 รอประเมินงาน
+      inRepair: working.filter((t) => t.work_by && t.expected_done_on && !(Number(t.send_back_count) > 0)).length,
+      reworking: working.filter((t) => t.work_by && t.expected_done_on && Number(t.send_back_count) > 0).length,
       awaitingRating: open.filter((t) => t.status === "resolved").length,
       oldestAwaitingAssessmentAt: earliest(awaiting, "created_at"),
       nextAutoCloseAt: earliest(open.filter((t) => t.status === "resolved"), "auto_close_at"),

@@ -34,7 +34,7 @@ export function oldestText(c: OverviewCounts, now = Date.now()) {
   return `รอช่างเริ่มดำเนินการ · เก่าสุด ${days < 1 ? "วันนี้" : `${days} วัน`}`;
 }
 
-/** รอประเมินตรวจงาน sub-line: "ปิดอัตโนมัติเร็วสุด{วันนี้ / พรุ่งนี้ / d MMM}". */
+/** รอประเมินความพึงพอใจ sub-line: "ปิดอัตโนมัติเร็วสุด{วันนี้ / พรุ่งนี้ / d MMM}". */
 export function autoCloseSoonest(c: OverviewCounts) {
   if (!c.nextAutoCloseAt) return null;
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date(c.nextAutoCloseAt));
@@ -86,19 +86,21 @@ export function hasWebGL() {
 
 // ---- CR-017: ticket steps on the model (the S11 steps; closed tickets are not shown) ----
 
-export type ModelStepKey = "awaiting_assessment" | "in_repair" | "awaiting_rating";
+export type ModelStepKey = "awaiting_assessment" | "awaiting_date" | "in_repair" | "awaiting_rating";
 
 /** Labels and colours = the app's step tokens (S11 / S06). Order = what needs action first. */
 export const MODEL_STEPS: { key: ModelStepKey; label: string; dot: string; text: string; soft: string }[] = [
   { key: "awaiting_assessment", label: "รับเรื่อง", dot: "bg-status-new", text: "text-status-new", soft: "bg-status-new/10" },
+  { key: "awaiting_date", label: "รอประเมินงาน", dot: "bg-status-awaiting-date", text: "text-status-awaiting-date", soft: "bg-status-awaiting-date/10" }, // CR-081
   { key: "in_repair", label: "กำลังดำเนินการ", dot: "bg-status-in-progress", text: "text-status-in-progress", soft: "bg-status-in-progress/10" },
-  { key: "awaiting_rating", label: "รอประเมินตรวจงาน", dot: "bg-status-resolved", text: "text-status-resolved", soft: "bg-status-resolved/10" },
+  { key: "awaiting_rating", label: "รอประเมินความพึงพอใจ", dot: "bg-status-resolved", text: "text-status-resolved", soft: "bg-status-resolved/10" },
 ];
 export const MODEL_STEP = Object.fromEntries(MODEL_STEPS.map((s) => [s.key, s])) as Record<ModelStepKey, (typeof MODEL_STEPS)[number]>;
 
 /** Ticket step → model step (`reworking` is part of กำลังดำเนินการ); null for closed. */
 export function modelStep(step: TicketStep): ModelStepKey | null {
   if (step === "awaiting_assessment") return "awaiting_assessment";
+  if (step === "awaiting_date") return "awaiting_date";
   if (step === "in_repair" || step === "reworking") return "in_repair";
   if (step === "awaiting_rating") return "awaiting_rating";
   return null;
@@ -107,6 +109,7 @@ export function modelStep(step: TicketStep): ModelStepKey | null {
 /** Per-floor counts in MODEL_STEPS order. */
 export const floorStepCounts = (f: OverviewFloor): [ModelStepKey, number][] => [
   ["awaiting_assessment", f.steps.awaitingAssessment],
+  ["awaiting_date", f.steps.awaitingDate ?? 0],
   ["in_repair", f.steps.inRepair],
   ["awaiting_rating", f.steps.awaitingRating],
 ];

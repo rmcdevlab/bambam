@@ -171,17 +171,17 @@ test("CR-027: อาคาร 2 — drag a type into a traced room of floor 2, t
   const B2 = "section[aria-label='อาคาร 2 แบบ 3 มิติ']";
   const code = `E2E-B${Date.now().toString(36).toUpperCase()}`;
   await openFloor(page, 2, "อาคาร 2");
-  await expect(page.locator(B2)).toContainText("ทีม Marketing and Branding", { timeout: 15_000 }); // model load + plan build
+  await expect(page.locator(B2)).toContainText("Key Account Management2", { timeout: 15_000 }); // model load + plan build (CR-082: merged room)
   const palette = (await page.getByRole("button", { name: "เพิ่มเครื่องปรับอากาศ" }).boundingBox())!;
-  await drag(page, { x: palette.x + palette.width / 2, y: palette.y + palette.height / 2 }, await roomPoint(page, "พื้นที่ทำงาน ชั้น 2", B2));
+  await drag(page, { x: palette.x + palette.width / 2, y: palette.y + palette.height / 2 }, await roomPoint(page, "Key Account Management2", B2));
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("combobox", { name: "ห้อง" })).toContainText("พื้นที่ทำงาน ชั้น 2");
+  await expect(dialog.getByRole("combobox", { name: "ห้อง" })).toContainText("Key Account Management2");
   await dialog.getByLabel(/รหัสอุปกรณ์/).fill(code);
-  await dialog.getByLabel(/ชื่ออุปกรณ์/).fill("แอร์พื้นที่ทำงาน ชั้น 2");
+  await dialog.getByLabel(/ชื่ออุปกรณ์/).fill("แอร์ Key Account Management2");
   await dialog.getByRole("button", { name: "บันทึก" }).click();
   await expect(page.getByText(`เพิ่ม ${code} แล้ว`)).toBeVisible();
   const placed = await assetOnFloor(page, 2, code, 2);
-  expect(placed?.room.name).toBe("พื้นที่ทำงาน ชั้น 2");
+  expect(placed?.room.name).toBe("Key Account Management2");
   expect(placed?.x).not.toBeNull();
   await expect(page.locator(B2).getByRole("button", { name: new RegExp(code) })).toBeVisible();
   expect((await page.request.post(`${API}/assets/${placed!.id}/deactivate`)).status()).toBe(204);

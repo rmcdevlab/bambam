@@ -43,7 +43,7 @@ import { useTicket } from "./use-ticket";
 // รับงาน / ไม่รับ, sender: ยกเลิกการโยก); staff see `Admin ผู้ดูแล` in the info tab and the moves in the timeline.
 
 const STEP_ICON: Record<TicketStep, LucideIcon> = {
-  team_working: UsersRound, awaiting_assessment: Clock, in_repair: Wrench, reworking: RotateCcw, awaiting_rating: Star, closed: FolderCheck,
+  team_working: UsersRound, awaiting_assessment: Clock, awaiting_date: CalendarClock, in_repair: Wrench, reworking: RotateCcw, awaiting_rating: Star, closed: FolderCheck,
 };
 
 export function TicketDetailScreen({ id }: { id: string }) {
@@ -188,7 +188,7 @@ function ReviewBand({ ticket, actions }: { ticket: TicketDetail; actions: Action
     </div>
     <div className="mt-2 flex flex-col gap-1 border-t border-primary-foreground/20 py-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <span className="flex items-start gap-1.5 py-1.5 text-xs leading-5 text-primary-foreground/88"><Clock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-        {autoClose ? `ประเมินภายใน ${autoClose} ก่อนระบบปิดงานอัตโนมัติ` : actions.allowed.has("send_back") ? "ตรวจรูปหลังซ่อม แล้วประเมินหรือส่งกลับให้แก้" : "ตรวจรูปหลังซ่อม แล้วประเมินตรวจงาน"}</span>
+        {autoClose ? `ประเมินภายใน ${autoClose} ก่อนระบบปิดงานอัตโนมัติ` : actions.allowed.has("send_back") ? "ตรวจรูปหลังซ่อม แล้วประเมินหรือส่งกลับให้แก้" : "ตรวจรูปหลังซ่อม แล้วประเมินความพึงพอใจ"}</span>
       {/* CR-045: framed, so it reads as the second choice and not as a footnote. */}
       {actions.allowed.has("send_back") && <button type="button" onClick={actions.sendBack}
         className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 self-start rounded-md border border-primary-foreground/70 px-3.5 text-[13px] font-semibold outline-none transition-colors hover:bg-primary-foreground/12 focus-visible:ring-2 focus-visible:ring-primary-foreground motion-reduce:transition-none max-sm:my-1 sm:self-auto">
@@ -202,7 +202,7 @@ function ReviewBand({ ticket, actions }: { ticket: TicketDetail; actions: Action
 function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTransfer }: { ticket: TicketDetail; viewer: StoryViewer; story: Story; meId: string; actions: Actions; onTransfer: () => void }) {
   // CR-072 (1): a reporter / follower who may also work on the job (Admin, Superadmin) gets the technician band while
   // the job is open (`assess` allowed) — otherwise เริ่มดำเนินการ never shows on a ticket they reported themselves.
-  // From awaiting_rating on, `assess` is gone and the reporter band (ประเมินตรวจงาน) comes back.
+  // From awaiting_rating on, `assess` is gone and the reporter band (ประเมินความพึงพอใจ) comes back.
   const viewer: StoryViewer = (storyViewer === "reporter" || storyViewer === "follower") && actions.allowed.has("assess") ? "technician" : storyViewer;
   const expected = ticket.expectedDoneOn ? dayLabel(ticket.expectedDoneOn, true) : "ยังไม่ระบุวัน";
   // CR-072 (4): started with "ยังไม่สามารถระบุวันที่ได้" — the reason the reporter sees.
@@ -236,10 +236,11 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
         desc = `ความเร่งด่วน${PRIORITY_LABELS[ticket.priority]} · กำหนดวันที่คาดว่าจะเสร็จและผู้ดำเนินการซ่อม ผู้แจ้งจะเห็นวันที่ในหน้างานทันที`;
         if (actions.allowed.has("assess")) buttons.push(primary("เริ่มดำเนินการ", Check, actions.assess));
         break;
+      case "awaiting_date": // CR-081 (the CR-072 undated start)
       case "in_repair":
         if (undated) {
           // CR-072 (4): started without a date — the next update must set one; nothing else until then.
-          icon = CalendarClock; title = `${mine ? "คุณกำลังดำเนินการงานนี้" : `${owner?.name ?? "ช่าง"} กำลังดำเนินการงานนี้`} · ยังไม่ระบุวันที่คาดว่าจะเสร็จ`;
+          icon = CalendarClock; title = `รอประเมินงาน · ${mine ? "คุณยังไม่ได้ระบุวันที่คาดว่าจะเสร็จ" : `${owner?.name ?? "ช่าง"} ยังไม่ได้ระบุวันที่คาดว่าจะเสร็จ`}`;
           desc = `${noDate ? `เหตุผล: ${noDate} · ` : ""}ระบุวันที่คาดว่าจะเสร็จก่อน จึงอัปเดตความคืบหน้า เปลี่ยนผู้ซ่อม หรือบันทึกผลซ่อมได้`;
           if (actions.allowed.has("assess")) buttons.push(primary("ระบุวันที่คาดว่าจะเสร็จ", CalendarClock, actions.assess));
           break;
@@ -266,7 +267,7 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
         }
         break;
       case "awaiting_rating":
-        icon = Hourglass; title = "ส่งผลแล้ว รอผู้แจ้งประเมินตรวจงาน";
+        icon = Hourglass; title = "ส่งผลแล้ว รอผู้แจ้งประเมินความพึงพอใจ";
         desc = autoClose ? `ถ้าผู้แจ้งไม่ได้ตอบ ระบบจะปิดงานให้เองวันที่ ${autoClose}` : "ผู้แจ้งจะตรวจรูปหลังซ่อม แล้วประเมินหรือส่งกลับให้แก้";
         break;
       case "closed":
@@ -282,8 +283,11 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
         break;
       case "awaiting_assessment":
         title = "รับเรื่องแล้ว รอช่างกำหนดวันเสร็จ"; desc = "ตอนนี้คุณยังไม่ต้องทำอะไร เมื่อช่างกำหนดวันที่คาดว่าจะเสร็จ วันที่จะแสดงที่หน้านี้"; break;
+      case "awaiting_date": // CR-081
+        title = "ช่างรับงานแล้ว · รอประเมินงาน"; desc = "ช่างกำลังประเมินงานก่อนกำหนดวันที่คาดว่าจะเสร็จ เมื่อกำหนดแล้ว วันที่จะแสดงที่หน้านี้";
+        note = `ช่างยังไม่สามารถระบุวันที่เสร็จได้${noDate ? ` · เหตุผล: ${noDate}` : ""}`; break;
       case "in_repair":
-        title = ticket.workBy === "cpo" ? "กำลังจัดหาผู้ซ่อมผ่าน CPO" : "ช่างกำลังดำเนินการ"; promise = expected; desc = 'เมื่อซ่อมเสร็จ งานจะขึ้นใน "ติดตามงาน" ให้คุณประเมินตรวจงาน';
+        title = ticket.workBy === "cpo" ? "กำลังจัดหาผู้ซ่อมผ่าน CPO" : "ช่างกำลังดำเนินการ"; promise = expected; desc = 'เมื่อซ่อมเสร็จ งานจะขึ้นใน "ติดตามงาน" ให้คุณประเมินความพึงพอใจ';
         note = undated ? `ช่างยังไม่สามารถระบุวันที่เสร็จได้${noDate ? ` · เหตุผล: ${noDate}` : ""}` : moved; break;
       case "reworking":
         title = story.awaitingReaccept ? "ส่งกลับให้แก้แล้ว" : "ช่างกำลังแก้ไขตามที่คุณส่งกลับ";
@@ -295,9 +299,9 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
         break;
       case "awaiting_rating":
         title = "ซ่อมเสร็จแล้ว รอคุณตรวจงาน";
-        desc = actions.allowed.has("send_back") ? "อ่านผลการซ่อมด้านล่าง แล้วประเมินตรวจงาน หากยังพบปัญหา ส่งกลับให้แก้ได้" : "อ่านผลการซ่อมด้านล่าง แล้วประเมินตรวจงาน"; // CR-066
+        desc = actions.allowed.has("send_back") ? "อ่านผลการซ่อมด้านล่าง แล้วประเมินความพึงพอใจ หากยังพบปัญหา ส่งกลับให้แก้ได้" : "อ่านผลการซ่อมด้านล่าง แล้วประเมินความพึงพอใจ"; // CR-066
         note = autoClose ? `ถ้าไม่ได้ตอบ ระบบจะปิดงานให้เองวันที่ ${autoClose}` : "";
-        if (actions.allowed.has("confirm")) buttons.push(primary("ประเมินตรวจงาน", Star, () => actions.confirm(0)));
+        if (actions.allowed.has("confirm")) buttons.push(primary("ประเมินความพึงพอใจ", Star, () => actions.confirm(0)));
         if (actions.allowed.has("send_back")) buttons.push(outline("ส่งกลับให้แก้", RotateCcw, actions.sendBack));
         break;
       case "closed":
@@ -309,14 +313,15 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
     const line: Record<TicketStep, string> = {
       team_working: "หัวหน้าทีมเปิดเคสไว้ ทีมกำลังแก้ไขเอง",
       awaiting_assessment: "รับเรื่องแล้ว รอช่างกำหนดวันเสร็จ",
+      awaiting_date: "ช่างรับงานแล้ว รอประเมินงานก่อนกำหนดวันที่คาดว่าจะเสร็จ",
       in_repair: `${ticket.workBy === "cpo" ? "กำลังจัดหาผู้ซ่อมผ่าน CPO" : "ช่างกำลังดำเนินการ"} คาดว่าจะเสร็จ ${expected}`,
       reworking: "ผู้แจ้งส่งกลับให้ช่างแก้ไข",
       awaiting_rating: "ซ่อมเสร็จแล้ว รอผู้แจ้งตรวจงาน",
       closed: closedText ? `ปิดงานแล้ว · ผู้แจ้งประเมิน ${closedText}` : `ปิดงานแล้ว · ${closedLine(ticket)}`,
     };
     if (viewer === "follower") {
-      title = line[ticket.step]; desc = 'คุณติดตามงานนี้ ดูความคืบหน้าได้ที่หน้านี้และใน "ติดตามงาน" · ผู้แจ้งเป็นผู้ประเมินตรวจงานหรือส่งกลับให้แก้';
-      note = ticket.step === "in_repair" ? (undated ? `ช่างยังไม่สามารถระบุวันที่เสร็จได้${noDate ? ` · เหตุผล: ${noDate}` : ""}` : moved) : "";
+      title = line[ticket.step]; desc = 'คุณติดตามงานนี้ ดูความคืบหน้าได้ที่หน้านี้และใน "ติดตามงาน" · ผู้แจ้งเป็นผู้ประเมินความพึงพอใจหรือส่งกลับให้แก้';
+      note = ticket.step === "in_repair" || ticket.step === "awaiting_date" ? (undated ? `ช่างยังไม่สามารถระบุวันที่เสร็จได้${noDate ? ` · เหตุผล: ${noDate}` : ""}` : moved) : "";
     } else { title = stepLabel(ticket); desc = line[ticket.step]; }
   }
 
@@ -366,7 +371,7 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
 
 function closedLine(ticket: TicketDetail) {
   switch (ticket.closedReason) {
-    case "auto_closed": return "ระบบปิดงานให้อัตโนมัติ เพราะไม่ได้ประเมินตรวจงานภายใน 3 วัน · ไม่มีคะแนน";
+    case "auto_closed": return "ระบบปิดงานให้อัตโนมัติ เพราะไม่ได้ประเมินความพึงพอใจภายใน 3 วัน · ไม่มีคะแนน";
     case "admin_closed": return "Admin ปิดงานนี้";
     case "team_handled": return "ทีมดำเนินการเองแล้ว";
     default: return "ขอบคุณที่ช่วยดูแลที่ทำงานให้น่าอยู่";

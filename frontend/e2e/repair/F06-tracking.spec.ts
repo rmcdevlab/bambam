@@ -90,7 +90,7 @@ test.describe("employee", () => {
     await expect(stages.nth(2)).toContainText(`${staff.technician.name}`);
     await expect(stages.nth(2)).toContainText("ช่างภายนอก");
     await expect(stages.nth(3)).toContainText("เสร็จ");
-    await expect(stages.nth(4)).toContainText("รอคุณประเมินตรวจงาน");
+    await expect(stages.nth(4)).toContainText("รอคุณประเมินความพึงพอใจ");
     await progress(page).getByRole("button", { name: "ดูประวัติทั้งหมด" }).click();
     const history = page.getByRole("dialog", { name: "ประวัติทั้งหมด" });
     await expect(history).toContainText("เริ่มดำเนินการ");
@@ -113,7 +113,7 @@ test.describe("follower", () => {
     await page.goto(`/repair/tickets/${ticket.id}`);
     await expect(page.getByRole("region", { name: "สิ่งที่เกิดขึ้นตอนนี้" })).toContainText('คุณติดตามงานนี้ ดูความคืบหน้าได้ที่หน้านี้และใน "ติดตามงาน"');
     await expect(page.getByRole("group", { name: "เลือกคะแนนเพื่อเปิดแบบประเมิน" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /ประเมินตรวจงาน|ส่งกลับให้แก้/ })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /ประเมินความพึงพอใจ|ส่งกลับให้แก้/ })).toHaveCount(0);
     await expect(progress(page).getByRole("listitem").first()).toContainText("คุณติดตามงานนี้");
 
     await page.goto(`/repair/my?scope=following&q=${ticket.ticketNo}`);

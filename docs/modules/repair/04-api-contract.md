@@ -131,7 +131,7 @@ S12's floor ticket list reuses #6 (`scope=all&floorId=…&status=in_progress,res
 ```
 
 - `status`: `in_progress` · (CR-079) `team_working` (a team job opened to close later — never at the technician) · `resolved` · `closed` (`new` removed by CR-005). `closedReason`: `confirmed` · `auto_closed` · `team_handled` · `admin_closed` · `null`.
-- `step` (derived, CR-005): (CR-079) `team_working` (= status `team_working`) · `awaiting_assessment` (in progress, no expected date; CR-072: no `workBy` — nobody started it) · `in_repair` · `reworking` (in progress after a send back) · `awaiting_rating` (resolved) · `closed`. Lists, badges and the tracker use `step`.
+- `step` (derived, CR-005): (CR-079) `team_working` (= status `team_working`) · `awaiting_assessment` (in progress, no expected date; CR-072: no `workBy` — nobody started it) · (CR-081) `awaiting_date` (in progress, `workBy` set, no expected date — started undated, CR-072; UI รอประเมินงาน) · `in_repair` (dated) · `reworking` (in progress after a send back) · `awaiting_rating` (resolved) · `closed`. Lists, badges and the tracker use `step`.
 - `priority`: `critical` · `high` · `medium` · `low`.
 - `prioritySource` (CR-008): `symptom` (highest priority of the picked symptoms) · `category` (only "อื่นๆ" symptom → the category's default) · `default` (category "อื่นๆ" → `medium`) · `admin` (removed, CR-015) · `reporter` (tickets created before CR-008).
 - `category` is `null` and `categoryOther` holds the typed category when the reporter picked "อื่นๆ" (CR-008); `symptomOther` = the typed symptom (with or without listed symptoms). Titles join the symptom names, then `symptomOther`.
@@ -283,7 +283,7 @@ Response 201 `{ "data": <TicketDetail> }`.
 | 422 | `CATEGORY_NOT_FOR_BUILDING` | (CR-025) the category is not used in the building type of `buildingId` (BR-F02-8; never for `isOther`) | หมวดงานนี้ไม่มีในอาคารที่เลือก กรุณาเลือกใหม่ |
 | 422 | `PHOTO_NOT_FOUND` | a photo id is unknown, expired or not the caller's | มีรูปที่อัปโหลดไม่สำเร็จ ลองใหม่หรือลบรูปนั้น |
 | 409 | `DUPLICATE_FOUND` | an open ticket matches (BR-F03-1, CR-009, Stage 4) with no extra spot or the same `locationDetail` (CR-020; another spot is allowed); `details.tickets` = those matches (`DuplicateTicket`, all `blocksReport: true`, max 10) | S03 blocking dialog: ติดตามเคสเดิม / ยกเลิกการแจ้ง |
-| 409 | `OWN_TICKET_AWAITING_RATING` | the match is the caller's own ticket waiting for ประเมินตรวจงาน (BR-F03-4, CR-009, Stage 4); `details.ticketId` | คุณแจ้งเรื่องนี้ไว้แล้ว ช่างซ่อมเสร็จแล้ว ไปประเมินตรวจงานที่งานเดิม |
+| 409 | `OWN_TICKET_AWAITING_RATING` | the match is the caller's own ticket waiting for ประเมินความพึงพอใจ (BR-F03-4, CR-009, Stage 4); `details.ticketId` | คุณแจ้งเรื่องนี้ไว้แล้ว ช่างซ่อมเสร็จแล้ว ไปประเมินความพึงพอใจที่งานเดิม |
 | 403 | `TEAM_HANDLED_NOT_ALLOWED` | `teamHandled` sent by a non-lead | คุณไม่มีสิทธิ์ทำรายการนี้ |
 
 ### 6. GET /api/v1/repair/tickets
@@ -329,9 +329,9 @@ The S06 table's own paging endpoint: one page, only the columns S06 shows. Query
 ### 7. GET /api/v1/repair/tickets/counts
 Query: `scope`, `q` and the same filters as #6 except `status`.
 ```json
-{ "data": { "inProgress": 2, "resolved": 1, "closed": 12, "awaitingAssessment": 1, "inRepair": 1, "awaitingMyConfirmation": 1 } }
+{ "data": { "inProgress": 2, "resolved": 1, "closed": 12, "awaitingAssessment": 1, "awaitingDate": 0, "inRepair": 1, "awaitingMyConfirmation": 1 } }
 ```
-`inProgress` = `awaitingAssessment + inRepair` (`inRepair` includes reworking). (CR-065) `transferToMe` = open tickets with a pending transfer to the caller (same filters; `0` for callers without `repair.ticket.transfer`). S06 "กำลังดำเนินการ" = `inProgress`; S09 tabs use `awaitingAssessment`, `inRepair`, `resolved`.
+`inProgress` = `awaitingAssessment + awaitingDate + inRepair` (`inRepair` includes reworking; (CR-081) `awaitingDate` = started without an expected date, no longer in `inRepair`). (CR-065) `transferToMe` = open tickets with a pending transfer to the caller (same filters; `0` for callers without `repair.ticket.transfer`). S06 "กำลังดำเนินการ" = `inProgress`; S09 tabs use `awaitingAssessment`, `inRepair`, `resolved`.
 
 ### 8. GET /api/v1/repair/tickets/{id}
 Response `{ "data": <TicketDetail> }`. Who can see it: reporter, subscribers, the technician (every ticket, CR-005), admin (CR-024).
@@ -399,7 +399,7 @@ Request `{ "reason": "ยังมีน้ำหยดตอนเปิดแ�
 
 Errors: 400 `VALIDATION_FAILED` (`reason` REQUIRED → กรุณาบอกสิ่งที่ยังไม่เรียบร้อย), 403 `NOT_REPORTER`, 409 `TICKET_CLOSED`, 409 `INVALID_STATE`, 422 `PHOTO_NOT_FOUND`.
 
-(CR-066) While the system switch `repair.send_back_enabled` is off (settings #60 / #61): `allowedActions` never has `send_back`, and this call answers 409 `SEND_BACK_DISABLED` (ตอนนี้ระบบปิดการส่งกลับให้แก้ ประเมินตรวจงานได้อย่างเดียว). Jobs already being reworked carry on.
+(CR-066) While the system switch `repair.send_back_enabled` is off (settings #60 / #61): `allowedActions` never has `send_back`, and this call answers 409 `SEND_BACK_DISABLED` (ตอนนี้ระบบปิดการส่งกลับให้แก้ ประเมินความพึงพอใจได้อย่างเดียว). Jobs already being reworked carry on.
 
 (CR-066) #8 timeline: transfer events (`transfer_*`) reach only callers with `repair.ticket.transfer` (was: `view_all` or `work`). S11 (#6 `scope=all`) is also the work list: `/repair/work` redirects there. `CostType` CAPEX shows `เลขที่ IO` / `IO {poNo}` (field name `poNo` unchanged).
 
@@ -641,7 +641,7 @@ Assets live in `platform.assets` (like `platform.rooms`, CR-014) but are served 
 ### 27. GET /api/v1/repair/admin/overview (CR-016 shape, replaces the CR-008 one below)
 ```json
 { "data": {
-  "counts": { "open": 12, "awaitingAssessment": 4, "inRepair": 5, "reworking": 1, "awaitingRating": 3, "overdue": 2, "reportedToday": 3, "closedToday": 2,
+  "counts": { "open": 12, "awaitingAssessment": 4, "awaitingDate": 1, "inRepair": 5, "reworking": 1, "awaitingRating": 3, "overdue": 2, "reportedToday": 3, "closedToday": 2,
               "closedLast7Days": 18, "ratingAvgLast7Days": 4.6, "oldestAwaitingAssessmentAt": "2026-10-17T02:00:00Z", "nextAutoCloseAt": "2026-10-20T03:10:00Z" },
   "buildings": [ { "id": "b1…", "name": "อาคาร 1", "hasModel": true, "floors": [
     { "id": "f1…", "name": "1", "level": 1, "openCount": 3, "highestPriority": "high" } ] } ],
@@ -650,7 +650,7 @@ Assets live in `platform.assets` (like `platform.rooms`, CR-014) but are served 
 ```
 `overdue` = open with `expectedDoneOn` < today (Asia/Bangkok). Every number equals S11 with the same filter (BR-F23-1). 403 for other roles.
 (CR-018) `floors[]` also carry `criticalCount` (open ฉุกเฉิน tickets — the emergency marker on the model).
-(CR-017) `floors[]` also carry `steps: { awaitingAssessment, inRepair, awaitingRating }` (open tickets per S11 step, `inRepair` includes reworking — they colour the model); `buildings[]` carry `widthM` / `depthM` (footprint = the largest floor plan of the building, `null` without a plan) so the model is built from the database.
+(CR-017) `floors[]` also carry `steps: { awaitingAssessment, awaitingDate (CR-081), inRepair, awaitingRating }` (open tickets per S11 step, `inRepair` includes reworking — they colour the model); `buildings[]` carry `widthM` / `depthM` (footprint = the largest floor plan of the building, `null` without a plan) so the model is built from the database.
 (CR-027, D-126, Stage 3D-2) Additive: `buildings[]` carry `modelKey` (`"b1"` / `"b2"` / `null` — which procedural 3D shape draws the building; 3D only when the frontend registry knows the key and `hasModel`), and `data.site` = the S29 site view: `[ { "id", "mapNo": 2, "name": "อาคาร 2", "buildingId": "…" | null, "x": -62.5, "z": 22.2, "rotDeg": 17.1, "widthM": 24, "depthM": 15, "storeys": 4, "side": 1 } ]` ordered by `mapNo` (`side` (CR-028): 1 ฝั่งสำนักงานใหญ่, 2 ฝั่ง Riverside — the site view shows one side) — one block per frame of `Cpac map.png` (`platform.site_blocks`; metres from the centre of อาคาร 1, x east, z south; `rotDeg` clockwise on the map). `buildingId` is set only while that building is active; a linked block is drawn at the building's plan footprint and floor count. Blocks are not buildings: they never appear in #1 / S03 or settings.
 (CR-016, D-083, Stage 3D prepare) Added for the approved S29 sub-lines: `reworking` (part of `inRepair`, S11 กำลังดำเนินการ), `closedLast7Days` + `ratingAvgLast7Days` (closed since Bangkok midnight 6 days ago; average of the reporter ratings, one decimal, `null` without ratings), `oldestAwaitingAssessmentAt` and `nextAutoCloseAt` (`null` when none). `overdue` counts **in-progress** tickets only (a resolved ticket waits for the reporter, not the technician). "Today" starts at Bangkok midnight. `attention` rows are in-progress tickets that are overdue, reworking, or critical / high.
 

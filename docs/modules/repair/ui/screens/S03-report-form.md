@@ -36,9 +36,9 @@ Status: APPROVED (2026-10-14) · desktop layout + location pickers changed by CR
 > - **Validation:** `ห้องหรือจุดที่เกิด` → required → `เลือกห้องหรือจุดที่เกิด`; `บอกจุดเพิ่มเติม` → max 100; room inactive on submit → `MASTER_DATA_CHANGED` alert + reload master. Draft and ที่เคยแจ้ง store / fill the room id.
 > - Loading skeleton matches the 3-step frame.
 
-> **CR-020 (approved 2026-10-24):** the duplicate card follows the spot rule — send the extra spot to #22 and refetch when it changes; any `blocksReport` = duplicate card (`มีคนแจ้งเรื่องนี้ไว้แล้ว`, sending refused), none = similar card (`มีงานคล้ายกันในห้องนี้`, sending allowed). Copy: `../../changes/CR-020.md` "Copy". Own ticket awaiting ประเมินตรวจงาน → `ไปประเมินตรวจงาน` (not `ไปที่งานของคุณ`).
+> **CR-020 (approved 2026-10-24):** the duplicate card follows the spot rule — send the extra spot to #22 and refetch when it changes; any `blocksReport` = duplicate card (`มีคนแจ้งเรื่องนี้ไว้แล้ว`, sending refused), none = similar card (`มีงานคล้ายกันในห้องนี้`, sending allowed). Copy: `../../changes/CR-020.md` "Copy". Own ticket awaiting ประเมินความพึงพอใจ → `ไปประเมินความพึงพอใจ` (not `ไปที่งานของคุณ`).
 
-> **CR-009 (approved 2026-10-18):** leads choose `เรียกช่าง | ทีมแก้เองแล้ว` at the top as soon as the form opens (others never see it; team steps per BR-F04). Duplicate card in สถานที่ once category + floor + spot are known; on submit a match opens a blocking dialog with only `ติดตามเคสเดิม` / `ยกเลิกการแจ้ง`; the reporter's own ticket waiting for ประเมินตรวจงาน → `ไปที่งานของคุณ` (no new ticket). Built in Stage 4. ที่เคยแจ้ง, QR banner and draft restore stay.
+> **CR-009 (approved 2026-10-18):** leads choose `เรียกช่าง | ทีมแก้เองแล้ว` at the top as soon as the form opens (others never see it; team steps per BR-F04). Duplicate card in สถานที่ once category + floor + spot are known; on submit a match opens a blocking dialog with only `ติดตามเคสเดิม` / `ยกเลิกการแจ้ง`; the reporter's own ticket waiting for ประเมินความพึงพอใจ → `ไปที่งานของคุณ` (no new ticket). Built in Stage 4. ที่เคยแจ้ง, QR banner and draft restore stay.
 
 
 > **CR-008 (approved 2026-10-16) — replaces the layout, steps and priority parts of this spec.** Visual source of truth: `../../changes/CR-008/style-and-form.html` (+ `form-wizard.css` / `form-wizard.js`), design demo 06.

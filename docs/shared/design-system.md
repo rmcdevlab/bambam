@@ -51,6 +51,7 @@ Secondary text uses `text-muted-foreground` (`#667085`); never lighter grey for 
   --success: #117653;  --warning: #B54708;  --violet: #7543C5;
   /* step colours (S07 header band, action card, badges) */
   --status-new: #B54708;          /* รอช่างรับเรื่อง */
+  --status-awaiting-date: #6941C6; /* รอประเมินงาน (CR-081): violet, 6.0:1 on white */
   --status-in-progress: #2741FA;  /* กำลังซ่อม */
   --status-rework: #C4320A;       /* กำลังแก้ไขตามที่ส่งกลับ */
   --status-resolved: #6A3FD3;     /* ซ่อมเสร็จ รอให้คะแนน */
@@ -104,7 +105,7 @@ Two themes, chosen per browser in the account menu → `ธีมสี` (stored
 | Floor | row of number buttons (wraps), selected = solid primary | |
 | Step wizard (S03) | progress strip (`ขั้นตอน n จาก m` + segments) + one step panel + sticky footer (ย้อนกลับ · ถัดไป) | Back never loses data |
 | Review | report card: header (icon + category + title) + rows (label · value · แก้ไข) | Always visible before submit |
-| Timeline (S07, CR-009) | 5 stages แจ้งงาน · รับเรื่อง · กำลังดำเนินการ · (ส่งกลับให้แก้) · เสร็จ · ประเมินตรวจงาน; 20px markers (done green check, current violet ring, later grey); `สิ่งที่ต้องทำต่อ` box; full history in a dialog | Sticky right column on desktop |
+| Timeline (S07, CR-009) | 5 stages แจ้งงาน · รับเรื่อง · กำลังดำเนินการ · (ส่งกลับให้แก้) · เสร็จ · ประเมินความพึงพอใจ; 20px markers (done green check, current violet ring, later grey); `สิ่งที่ต้องทำต่อ` box; full history in a dialog | Sticky right column on desktop |
 | Dialog / sheet | `Dialog` desktop, bottom `Sheet` look on phones, `rounded-xl` | |
 | Stars | 5 buttons, empty by default, filled `#E09B0C`-like warning tone via token `--warning`/gold utility | Never preselect a score |
 | Pickers / filters (CR-002) | `ChoiceField`, `Picker`, `FilterPill`, segmented control | Rules below, radius now 8px |

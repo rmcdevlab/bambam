@@ -30,8 +30,9 @@ type Option = { value: string; label: string };
 const STATUSES: (Option & { query?: Pick<MyTicketsQuery, "status" | "step"> })[] = [
   { value: "all", label: "ทุกสถานะ" },
   { value: "new", label: "รับเรื่องแล้ว", query: { step: ["awaiting_assessment"] } },
+  { value: "date", label: "รอประเมินงาน", query: { step: ["awaiting_date"] } }, // CR-081
   { value: "doing", label: "กำลังดำเนินการ", query: { step: ["in_repair", "reworking"] } },
-  { value: "review", label: "รอประเมินตรวจงาน", query: { status: ["resolved"] } },
+  { value: "review", label: "รอประเมินความพึงพอใจ", query: { status: ["resolved"] } },
   { value: "closed", label: "ปิดงานแล้ว", query: { status: ["closed"] } },
 ];
 const SORTS: (Option & { sort?: TicketSort })[] = [
@@ -183,9 +184,10 @@ function statusCaption(ticket: MyTicket): ReactNode {
   switch (ticket.step) {
     case "team_working": return "แก้เสร็จแล้วกด ปิดงานทีม ในรายละเอียด";
     case "awaiting_assessment": return "รอช่างกำหนดวันเสร็จ";
+    case "awaiting_date": return "ช่างยังไม่ระบุวันที่คาดว่าจะเสร็จ";
     case "in_repair": return "ช่างกำลังดำเนินการ";
     case "reworking": return "ช่างแก้ไขตามที่ส่งกลับ";
-    case "awaiting_rating": return ticket.awaitingMyConfirmation ? (ticket.autoCloseAt ? autoCloseText(ticket.autoCloseAt) : "ตรวจผลซ่อมและให้คะแนน") : "รอผู้แจ้งประเมินตรวจงาน";
+    case "awaiting_rating": return ticket.awaitingMyConfirmation ? (ticket.autoCloseAt ? autoCloseText(ticket.autoCloseAt) : "ตรวจผลซ่อมและให้คะแนน") : "รอผู้แจ้งประเมินความพึงพอใจ";
     default:
       // How it closed; the score itself lives on S07 (owner, 2026-10-19).
       if (ticket.closedReason === "confirmed" && ticket.rating) {
@@ -200,6 +202,7 @@ function dueText(ticket: MyTicket): { label: string; value: string; muted: boole
   switch (ticket.step) {
     case "team_working": return { label: "สถานะ", value: "รอปิดงานทีม", muted: true };
     case "awaiting_assessment": return { label: "คาดว่าจะเสร็จ", value: "รอช่างกำหนด", muted: true };
+    case "awaiting_date": return { label: "คาดว่าจะเสร็จ", value: "ยังไม่ระบุวัน", muted: true }; // CR-081
     case "in_repair": return ticket.expectedDoneOn ? { label: "คาดว่าจะเสร็จ", value: dayLabel(ticket.expectedDoneOn, true), muted: false } : { label: "คาดว่าจะเสร็จ", value: "ยังไม่ระบุวัน", muted: true }; // CR-072: in_repair without a date = started undated
     case "reworking": return { label: "คาดว่าจะเสร็จ", value: "ดูวันใหม่ในรายละเอียด", muted: true };
     default: return ticket.resolvedAt ? { label: "ผลซ่อม", value: "ซ่อมเสร็จแล้ว", muted: false } : { label: "สถานะ", value: "ปิดงานแล้ว", muted: false };

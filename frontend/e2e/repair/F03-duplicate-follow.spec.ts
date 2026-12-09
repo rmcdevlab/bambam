@@ -134,7 +134,7 @@ test("API: no spot is a duplicate of every open case in the room; 409 lists bloc
   expect((await same.json()).error.code).toBe("DUPLICATE_FOUND");
 });
 
-test("API: own ticket awaiting ประเมินตรวจงาน → OWN_TICKET_AWAITING_RATING (BR-F03-4)", async ({ baseURL }, info) => {
+test("API: own ticket awaiting ประเมินความพึงพอใจ → OWN_TICKET_AWAITING_RATING (BR-F03-4)", async ({ baseURL }, info) => {
   const employee = await as("employee", baseURL);
   const technician = await as("admin", baseURL);
   const spot = tag(info);

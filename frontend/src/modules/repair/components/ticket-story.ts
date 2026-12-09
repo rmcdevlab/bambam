@@ -4,7 +4,7 @@ import type { PersonRef, Photo, Priority, RepairerSnapshot, TicketDetail, Timeli
 import { CLOSED_LABELS, dateTime, dayLabel, PRIORITY_LABELS, RATING_LABELS } from "./ticket-presentation";
 
 // S07 (CR-009 / D-060) reads the ticket as stages — แจ้งงาน · รับเรื่อง · กำลังดำเนินการ · (ส่งกลับให้แก้) · เสร็จ ·
-// ประเมินตรวจงาน — with the smaller events (follower added, date moved with its reason, send backs, an earlier
+// ประเมินความพึงพอใจ — with the smaller events (follower added, date moved with its reason, send backs, an earlier
 // resolve) nested under the stage they belong to. `history` lists every event (dialog + print report).
 // CR-059: progress updates (technician / Admin, message + photos) nest under the work stage they were posted in —
 // กำลังดำเนินการ, or ส่งกลับให้แก้ during a rework — as `kind: "progress"` items (CR-065: no longer repeated in the band).
@@ -132,11 +132,11 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
         afterSendBack = true; sendBackReason = e.note; dateChange = null;
         break;
       case "confirmed":
-        title = `${you}ประเมินตรวจงานและปิดงาน`;
+        title = `${you}ประเมินความพึงพอใจและปิดงาน`;
         detail = [e.data.rating && `${e.data.rating}/5 · ${RATING_LABELS[e.data.rating]}`, ticket.ratingComment].filter(Boolean).join(" · ");
         break;
       case "auto_closed":
-        title = "ระบบปิดงานอัตโนมัติ"; detail = "ไม่ได้ประเมินตรวจงานภายใน 3 วัน"; break;
+        title = "ระบบปิดงานอัตโนมัติ"; detail = "ไม่ได้ประเมินความพึงพอใจภายใน 3 วัน"; break;
       case "team_handled":
         title = "ทีมดำเนินการเอง"; detail = e.note ?? ""; break;
       case "handed_over":
@@ -185,7 +185,7 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
   const teamOrAdmin = of("admin_closed", "team_handled").at(-1);
 
   // CR-066: each transfer line sits under the main stage that was current when it happened — รับเรื่อง (before work
-  // starts) · กำลังดำเนินการ · ส่งกลับให้แก้ · ประเมินตรวจงาน (after a repair was reported) — and the automatic cancel
+  // starts) · กำลังดำเนินการ · ส่งกลับให้แก้ · ประเมินความพึงพอใจ (after a repair was reported) — and the automatic cancel
   // at closing sits with the closing stage.
   type Phase = "received" | "work" | "rework" | "review" | "closing";
   const firstSentBack = sentBacks[0];
@@ -219,6 +219,10 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
   const workSub = [...list(of("assessment_changed", "priority_changed", "handed_over", "progress_updated", "repairer_changed").filter((e) => !reaccepts.has(e.id) && (!sentBacks.length || e.at < sentBacks[0].at))), ...transfersIn("work")].sort(byTime);
   if (ticket.step === "awaiting_assessment") {
     stages.push({ key: "work", state: "later", title: "กำลังดำเนินการ", desc: "ช่างกำหนดวันเสร็จและผู้ดำเนินการซ่อม แล้วเริ่มซ่อม", sub: [] });
+  } else if (ticket.step === "awaiting_date") {
+    // CR-081: started without a date — รอประเมินงาน until the technician sets one, then กำลังดำเนินการ.
+    const why = undatedReason(ticket);
+    stages.push({ key: "work", state: "now", title: "รอประเมินงาน", desc: ["ยังไม่ระบุวันที่คาดว่าจะเสร็จ", why && `เหตุผล: ${why}`, ticket.technician?.name].filter(Boolean).join(" · "), sub: workSub });
   } else if (ticket.step === "in_repair") {
     stages.push({ key: "work", state: "now", title: "กำลังดำเนินการ", desc: [`คาดว่าจะเสร็จ ${expected}`, ticket.technician?.name].filter(Boolean).join(" · "), sub: workSub });
   } else if (firstAssess || ticket.assessedAt) {
@@ -250,14 +254,14 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
     const desc = ticket.closedReason === "confirmed" && ticket.rating
       ? `${you}ให้ ${ticket.rating} ดาว · ${RATING_LABELS[ticket.rating]}`
       : ticket.closedReason === "auto_closed" ? "ไม่ได้ประเมินภายใน 3 วัน ระบบจึงปิดงานให้" : ticket.closedReason ? CLOSED_LABELS[ticket.closedReason] : "";
-    stages.push({ key: "review", state: "done", title: ticket.closedReason === "team_handled" ? "ปิดงานแล้ว" : ticket.closedReason === "auto_closed" ? "ปิดงานอัตโนมัติ" : "ประเมินตรวจงาน", time: closing ? dateTime(closing.at) : ticket.closedAt ? dateTime(ticket.closedAt) : undefined, desc, sub: closedNoRepair ? [] : transfersIn("review", "closing") });
+    stages.push({ key: "review", state: "done", title: ticket.closedReason === "team_handled" ? "ปิดงานแล้ว" : ticket.closedReason === "auto_closed" ? "ปิดงานอัตโนมัติ" : "ประเมินความพึงพอใจ", time: closing ? dateTime(closing.at) : ticket.closedAt ? dateTime(ticket.closedAt) : undefined, desc, sub: closedNoRepair ? [] : transfersIn("review", "closing") });
   } else if (ticket.step === "awaiting_rating") {
     stages.push({
-      key: "review", state: "now", title: viewer === "reporter" ? "รอคุณประเมินตรวจงาน" : "รอผู้แจ้งประเมินตรวจงาน",
+      key: "review", state: "now", title: viewer === "reporter" ? "รอคุณประเมินความพึงพอใจ" : "รอผู้แจ้งประเมินความพึงพอใจ",
       desc: ticket.autoCloseAt ? `ปิดเองอัตโนมัติ ${dateTime(ticket.autoCloseAt)} ถ้าไม่ได้ตอบ` : "ดูผลซ่อม แล้วประเมินหรือส่งกลับให้แก้", sub: transfersIn("review"),
     });
   } else {
-    stages.push({ key: "review", state: "later", title: "ประเมินตรวจงาน", desc: `${you}ดูผลแล้วให้ 1–5 ดาว งานจึงปิด`, sub: [] });
+    stages.push({ key: "review", state: "later", title: "ประเมินความพึงพอใจ", desc: `${you}ดูผลแล้วให้ 1–5 ดาว งานจึงปิด`, sub: [] });
   }
 
   return {

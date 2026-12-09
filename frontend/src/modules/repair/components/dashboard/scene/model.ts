@@ -17,6 +17,9 @@ export type PlanSpec = {
   core: (level: number) => readonly CoreItem[];
   /** Gap in the front facade of the ground floor. */
   entrance: { x: number; w: number } | null;
+  /** CR-082: more ground-floor door gaps on any outer wall of a boxed plan; `at` runs along x (front / back) or z
+   *  (left = x 0, right = x W). */
+  doors?: readonly { side: "front" | "back" | "left" | "right"; at: number; w: number }[];
   reception: { x: number; z: number; w: number; d: number } | null;
   /** Potted plants (plan coordinates). */
   plants: readonly (readonly [number, number])[];

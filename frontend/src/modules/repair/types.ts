@@ -15,7 +15,8 @@ export const TICKET_STATUSES = ["in_progress", "team_working", "resolved", "clos
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 /** Progress shown to people (CR-005), derived by the server from status + assessment + send backs. */
-export const TICKET_STEPS = ["team_working", "awaiting_assessment", "in_repair", "reworking", "awaiting_rating", "closed"] as const;
+/** CR-081: `awaiting_date` = รอประเมินงาน — started without an expected date, until the technician sets one. */
+export const TICKET_STEPS = ["team_working", "awaiting_assessment", "awaiting_date", "in_repair", "reworking", "awaiting_rating", "closed"] as const;
 export type TicketStep = (typeof TICKET_STEPS)[number];
 
 export const CLOSED_REASONS = ["confirmed", "auto_closed", "team_handled", "admin_closed"] as const;
@@ -371,8 +372,9 @@ export type TicketCounts = {
   closed: number;
   /** CR-079: open team jobs (`team_working`; absent in older mocks). */
   teamWorking?: number;
-  /** inProgress split: not assessed yet / assessed (incl. reworking). */
+  /** inProgress split: not started yet / started without a date (CR-081) / dated (incl. reworking). */
   awaitingAssessment: number;
+  awaitingDate: number;
   inRepair: number;
   awaitingMyConfirmation: number;
   /** CR-065: S11 รอคุณรับ (0 for callers without `repair.ticket.transfer`; absent in older mocks). */
@@ -485,6 +487,8 @@ export type ContractorJobPage = { items: ContractorJob[]; meta: { page: number; 
 export type OverviewCounts = {
   open: number;
   awaitingAssessment: number;
+  /** CR-081: started without an expected date (not in `inRepair`). */
+  awaitingDate: number;
   inRepair: number;
   reworking: number;
   awaitingRating: number;
@@ -501,7 +505,7 @@ export type OverviewCounts = {
 };
 
 /** Open tickets per step on a floor (S11 rules; `inRepair` includes reworking, CR-017). */
-export type StepCounts = { awaitingAssessment: number; inRepair: number; awaitingRating: number };
+export type StepCounts = { awaitingAssessment: number; awaitingDate: number; inRepair: number; awaitingRating: number }; // CR-081 awaitingDate
 
 /** `highestPriority` = information only (CR-015), null when `openCount` is 0; `steps` colour the model (CR-017). */
 export type OverviewFloor = {
@@ -744,12 +748,12 @@ export type SlaDashboard = {
     overdueOpen: number;
     /** Reported in the period and closed. */
     closed: number; autoClosed: number;
-    /** ปิดงานทันแผน: ซ่อมเสร็จ on or before the expected date. */
+    /** ปิดงานตามแผน: ซ่อมเสร็จ on or before the expected date. */
     resolution: { met: number; measured: number };
   };
   /** Last 6 months (YYYY-MM), tickets reported that month and how many of them are closed. */
   trend: { month: string; reported: number; closed: number }[];
-  steps: { awaitingAssessment: number; inRepair: number; reworking: number; awaitingRating: number; oldestAwaitingAssessmentAt: string | null; nextAutoCloseAt: string | null };
+  steps: { awaitingAssessment: number; awaitingDate: number; inRepair: number; reworking: number; awaitingRating: number; oldestAwaitingAssessmentAt: string | null; nextAutoCloseAt: string | null };
   /** Open tickets by age: 0–1 · 2–3 · 4–7 · 8–15 · > 15 days. */
   aging: { label: string; count: number }[];
   /** Overdue first (most days late, then priority), then due today / tomorrow; at most 50. */

@@ -24,7 +24,7 @@ import { addDays, dayLabel, RATING_LABELS, shortDate, ticketLocation, ticketTitl
 
 // S07 dialogs (CR-005, CR-008, wording CR-009). The server decides the actions (`allowedActions`); the S07
 // next-action card opens these: technician → เริ่มดำเนินการ / เลื่อนวันเสร็จ (S17), บันทึกผลซ่อม (S10 sheet)
-//                               reporter   → ประเมินตรวจงาน (S08, empty stars or the star tapped) / ส่งกลับให้แก้
+//                               reporter   → ประเมินความพึงพอใจ (S08, empty stars or the star tapped) / ส่งกลับให้แก้
 //                               admin      → ปิดงาน (F08-B, Stage 3; also on S11)
 // CR-059: technician / Admin → อัปเดตความคืบหน้า (message + photos) while the job is in repair or reworking.
 // CR-064: technician → เปลี่ยนผู้ซ่อม / ระบุผู้ซ่อม (from จัดหาผ่าน CPO) on an assessed open job.
@@ -58,7 +58,7 @@ export function useTicketActions(ticket: TicketDetail, onChanged: (t: TicketDeta
         : !ticket.expectedDoneOn ? "ระบุวันที่คาดว่าจะเสร็จแล้ว ผู้แจ้งเห็นวันที่นี้ในหน้างานแล้ว" : "บันทึกวันใหม่แล้ว ผู้แจ้งจะเห็นวันใหม่ในหน้างาน")} />}
     {allowed.has("resolve") && <ResolveDialog ticket={ticket} open={open?.kind === "resolve"} onOpenChange={close} onDone={(t) => done(t, RESOLVED_TOAST)} />}
     {allowed.has("confirm") && <ConfirmDialog ticket={ticket} open={open?.kind === "confirm"} initial={open?.kind === "confirm" ? open.score : 0} onOpenChange={close}
-      onSendBack={allowed.has("send_back") ? () => setOpen({ kind: "send_back" }) : undefined} onDone={(t) => done(t, "ขอบคุณที่ประเมินตรวจงาน งานนี้ปิดแล้ว")} />}
+      onSendBack={allowed.has("send_back") ? () => setOpen({ kind: "send_back" }) : undefined} onDone={(t) => done(t, "ขอบคุณที่ประเมินความพึงพอใจ งานนี้ปิดแล้ว")} />}
     {allowed.has("send_back") && <SendBackDialog ticket={ticket} open={open?.kind === "send_back"} onOpenChange={close} onDone={(t) => done(t, "ส่งกลับให้ช่างแล้ว")} />}
     {allowed.has("close") && <CloseTicketDialog ticket={ticket} open={open?.kind === "close"} onOpenChange={close} onDone={(t) => done(t, CLOSED_TOAST)} />}
     {allowed.has("handover") && open?.kind === "handover" && <HandoverDialog ticket={ticket} open onOpenChange={close}
@@ -401,7 +401,7 @@ function ResolveDialog({ ticket, open, onOpenChange, onDone }: DialogProps) {
   return <FormDialog open={open} onOpenChange={onOpenChange}>
     <DialogContent className={sheetLike}>
       <DialogHeader><DialogTitle className="text-lg">{rework ? "บันทึกผลการแก้ไข" : "บันทึกผลซ่อม"}</DialogTitle>
-        <DialogDescription>ผู้แจ้งจะเห็นรูปหลังซ่อมต่อจากรูปก่อนซ่อม แล้วประเมินตรวจงานเพื่อปิดงาน</DialogDescription></DialogHeader>
+        <DialogDescription>ผู้แจ้งจะเห็นรูปหลังซ่อมต่อจากรูปก่อนซ่อม แล้วประเมินความพึงพอใจเพื่อปิดงาน</DialogDescription></DialogHeader>
       {open && <ResolveFields ticket={ticket} onDone={onDone} onStale={() => onOpenChange(false)}
         cancel={<DialogClose asChild><Button type="button" variant="outline" className="h-12">ยกเลิก</Button></DialogClose>} />}
     </DialogContent>

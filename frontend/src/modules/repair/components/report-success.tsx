@@ -20,7 +20,7 @@ import { useTicket } from "./use-ticket";
 
 // S05 รับเรื่องแล้ว — CR-008 white success card, CR-009 wording (S05-report-success.md); CR-035 mascot panel on top. Team / follow variants: Stage 4.
 
-const MINI_STEPS = ["แจ้งงาน", "รับเรื่อง", "กำลังดำเนินการ", "เสร็จ", "ประเมินตรวจงาน"];
+const MINI_STEPS = ["แจ้งงาน", "รับเรื่อง", "กำลังดำเนินการ", "เสร็จ", "ประเมินความพึงพอใจ"];
 
 export function ReportSuccessScreen() {
   const me = useCurrentUser();

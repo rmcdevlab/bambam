@@ -9,7 +9,7 @@
 
 /** `transfer` (CR-065): the Admin on the other side of a โยกงาน action (request / cancel → receiver, accept / decline → sender). */
 export type EmailRole = "reporter" | "subscriber" | "technician" | "admin" | "transfer";
-export type TicketStep = "team_working" | "awaiting_assessment" | "in_repair" | "reworking" | "awaiting_rating" | "closed"; // CR-079: team_working
+export type TicketStep = "team_working" | "awaiting_assessment" | "awaiting_date" | "in_repair" | "reworking" | "awaiting_rating" | "closed"; // CR-079: team_working
 
 /** One timeline event of this action, already in the S07 wording (`notify.ts` `describe`). */
 export type EmailEvent = {
@@ -66,8 +66,8 @@ export const emailImage = (file: string) => `cid:${file}@bambam`;
 /** Fits "คุณได้รับอีเมลนี้เพราะเป็น{…}ของงานนี้" — a Latin word keeps a space on both sides. */
 const ROLE_TEXT: Record<EmailRole, string> = { reporter: "ผู้แจ้ง", subscriber: "ผู้ติดตาม", technician: "ช่างผู้รับผิดชอบ", admin: " Admin ผู้ดูแล", transfer: "" };
 const STEP_TEXT: Record<TicketStep, string> = {
-  team_working: "ทีมกำลังแก้ไข", awaiting_assessment: "รับเรื่อง · รอช่างกำหนดวันเสร็จ", in_repair: "กำลังดำเนินการ", reworking: "แก้ไขตามที่ส่งกลับ",
-  awaiting_rating: "เสร็จ · รอผู้แจ้งประเมินตรวจงาน", closed: "ปิดงานแล้ว",
+  team_working: "ทีมกำลังแก้ไข", awaiting_assessment: "รับเรื่อง · รอช่างกำหนดวันเสร็จ", awaiting_date: "รอประเมินงาน", in_repair: "กำลังดำเนินการ", reworking: "แก้ไขตามที่ส่งกลับ",
+  awaiting_rating: "รอผู้แจ้งประเมินความพึงพอใจ", closed: "ปิดงานแล้ว",
 };
 
 /** The subject / heading: what this person needs to know first. */
@@ -76,8 +76,8 @@ function headline(v: TicketEmailView) {
   if (has("assess_reminder")) return "งานรอเริ่มดำเนินการเกิน 1 วัน"; // CR-072
   if (has("team_handled")) return "ทีมดำเนินการเองแล้ว";
   if (has("created")) return v.role === "reporter" ? "ได้รับเรื่องแจ้งซ่อมของคุณแล้ว" : "มีงานแจ้งซ่อมใหม่";
-  if (has("resolved")) return v.role === "reporter" ? "ซ่อมเสร็จแล้ว รอคุณประเมินตรวจงาน" : "ซ่อมเสร็จแล้ว รอผู้แจ้งประเมินตรวจงาน";
-  if (has("confirmed")) return "ผู้แจ้งประเมินตรวจงานแล้ว งานปิดแล้ว";
+  if (has("resolved")) return v.role === "reporter" ? "ซ่อมเสร็จแล้ว รอคุณประเมินความพึงพอใจ" : "ซ่อมเสร็จแล้ว รอผู้แจ้งประเมินความพึงพอใจ";
+  if (has("confirmed")) return "ผู้แจ้งประเมินความพึงพอใจแล้ว งานปิดแล้ว";
   if (has("auto_closed")) return "ระบบปิดงานอัตโนมัติแล้ว";
   if (has("admin_closed")) return "Admin ปิดงานแล้ว";
   if (has("sent_back")) return "ผู้แจ้งส่งกลับให้แก้";
@@ -98,7 +98,7 @@ type Tone = { fg: string; bg: string };
 
 // App step / priority colours (globals.css) with solid tints — e-mail clients need hex, not 10 % alpha.
 const STEP_TONE: Record<TicketStep, Tone> = {
-  team_working: { fg: "#2741FA", bg: "#EFF2FF" }, awaiting_assessment: { fg: "#8C6600", bg: "#F6F1E3" }, in_repair: { fg: "#2741FA", bg: "#EFF2FF" },
+  team_working: { fg: "#2741FA", bg: "#EFF2FF" }, awaiting_assessment: { fg: "#8C6600", bg: "#F6F1E3" }, awaiting_date: { fg: "#6941C6", bg: "#F4F0FC" }, in_repair: { fg: "#2741FA", bg: "#EFF2FF" },
   reworking: { fg: "#B42318", bg: "#FBEBEA" }, awaiting_rating: { fg: "#B93D0A", bg: "#FCEEE7" }, closed: { fg: "#0B7A5E", bg: "#E6F3EF" },
 };
 const PRIORITY_TONE: Record<string, string> = { "ฉุกเฉิน": "#B42318", "สูง": "#B54708", "ปกติ": "#2741FA", "ต่ำ": "#475467" };
@@ -108,7 +108,7 @@ function facts(v: TicketEmailView): Fact[] {
   return [
     { label: "เลขที่งาน", value: t.no, strong: true },
     { label: "เรื่อง", value: t.title || "—", strong: true },
-    { label: "สถานะ", value: t.step === "awaiting_rating" && v.role === "reporter" ? "เสร็จ · รอคุณประเมินตรวจงาน" : STEP_TEXT[t.step], badge: STEP_TONE[t.step] },
+    { label: "สถานะ", value: t.step === "awaiting_rating" && v.role === "reporter" ? "รอคุณประเมินความพึงพอใจ" : STEP_TEXT[t.step], badge: STEP_TONE[t.step] },
     ...(t.expectedDoneOn ? [{ label: "คาดว่าจะเสร็จ", value: t.expectedDoneOn, strong: true }] : []),
     ...(t.priority ? [{ label: "ความเร่งด่วน", value: t.priority, strong: true, tone: PRIORITY_TONE[t.priority] }] : []),
     { label: "หมวดงาน", value: t.category },
@@ -136,7 +136,7 @@ function button(href: string, label: string) {
 
 export function renderTicketEmail(v: TicketEmailView): RenderedEmail {
   const title = headline(v);
-  const action = v.role === "reporter" && v.types.includes("resolved") ? "ดูผลซ่อมและประเมินตรวจงาน" : "เปิดดูงานใน BAMBAM";
+  const action = v.role === "reporter" && v.types.includes("resolved") ? "ดูผลซ่อมและประเมินความพึงพอใจ" : "เปิดดูงานใน BAMBAM";
   const why = `${v.role === "transfer" ? "คุณได้รับอีเมลนี้เพราะเกี่ยวข้องกับการโยกงานนี้" : v.role === "admin" ? "คุณได้รับอีเมลนี้เพราะเป็น Admin ผู้ดูแลงานนี้" : `คุณได้รับอีเมลนี้เพราะเป็น${ROLE_TEXT[v.role]}ของงานนี้`} · ส่งอัตโนมัติจาก BAMBAM โปรดอย่าตอบกลับ`;
   return layout({ subject: `[BAMBAM] ${v.ticket.no} · ${title}`, eyebrow: v.ticket.no, title, eventsLabel: "ความเคลื่อนไหว", events: v.events,
     rowsLabel: "รายละเอียดงาน", rows: facts(v), link: v.link, action, why });

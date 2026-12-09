@@ -53,6 +53,7 @@ test.describe("admin", () => {
     const s11 = (await (await page.request.get(`${API}/tickets/counts?scope=all`)).json()).data;
     expect(overview.counts.awaitingAssessment).toBe(s11.awaitingAssessment);
     expect(overview.counts.inRepair).toBe(s11.inRepair);
+    expect(overview.counts.awaitingDate).toBe(s11.awaitingDate); // CR-081 รอประเมินงาน
     expect(overview.counts.awaitingRating).toBe(s11.resolved);
     expect(overview.counts.open).toBe(s11.inProgress + s11.resolved + (s11.teamWorking ?? 0)); // CR-079: open team jobs are open too
 
@@ -111,7 +112,7 @@ test.describe("admin", () => {
     const card = await openBuilding(page, "อาคาร 1");
     const overview = (await (await api.get(`${API}/admin/overview`)).json()).data;
     const f3 = overview.buildings.find((b: { name: string }) => b.name === "อาคาร 1").floors.find((f: { level: number }) => f.level === 3);
-    expect(f3.steps.awaitingAssessment + f3.steps.inRepair + f3.steps.awaitingRating).toBe(f3.openCount);
+    expect(f3.steps.awaitingAssessment + f3.steps.awaitingDate + f3.steps.inRepair + f3.steps.awaitingRating).toBe(f3.openCount);
     const badge = card.getByRole("button", { name: /^ชั้น 3 งานค้าง \d+:/ });
     await expect(badge).toHaveAccessibleName(new RegExp(`งานค้าง ${f3.openCount}:.*รับเรื่อง ${f3.steps.awaitingAssessment}`));
 
@@ -188,8 +189,8 @@ test.describe("admin", () => {
     await expect(card.getByText(/4 ชั้น · งานค้าง/)).toBeVisible();
     await picker.getByRole("button", { name: /^ชั้น 2 / }).click();
     await expect(card.getByText(/ชั้น 2 · งานค้าง/)).toBeVisible();
-    await expect(card).toContainText("ทีม Marketing and Branding", { timeout: 15_000 }); // model load + lift + plan build
-    await expect(card).toContainText("99 ตร.ม.");
+    await expect(card).toContainText("Key Account Management2", { timeout: 15_000 }); // model load + lift + plan build (CR-082: merged room)
+    await expect(card).toContainText("144 ตร.ม."); // CR-082: Key Account Management2 (24 × 6 m)
     await expect(card).toContainText("พื้นที่ส่วนกลาง");
     await card.getByRole("button", { name: "ภาพอาคาร" }).click();
     await expect(card.getByText(/4 ชั้น · งานค้าง/)).toBeVisible();

@@ -8,7 +8,7 @@ Status: APPROVED (2026-10-14) · team-variant link changed by CR-021 · CR-024 a
 
 > **CR-021 (approved 2026-10-25):** team variant — `แจ้งเรื่องอื่น` opens `/repair/new?mode=team` (team mode is locked per entry point).
 
-> **CR-009 (approved 2026-10-18):** title `รับเรื่องแล้ว` · mini progress 5 steps `แจ้งงาน` (done) · `รับเรื่อง` (current) · `กำลังดำเนินการ` · `เสร็จ` · `ประเมินตรวจงาน` · next box `ช่างจะกำหนดวันที่คาดว่าจะเสร็จ แล้วเริ่มดำเนินการ เราจะแจ้งเตือนคุณที่กระดิ่งทันที`.
+> **CR-009 (approved 2026-10-18):** title `รับเรื่องแล้ว` · mini progress 5 steps `แจ้งงาน` (done) · `รับเรื่อง` (current) · `กำลังดำเนินการ` · `เสร็จ` · `ประเมินความพึงพอใจ` · next box `ช่างจะกำหนดวันที่คาดว่าจะเสร็จ แล้วเริ่มดำเนินการ เราจะแจ้งเตือนคุณที่กระดิ่งทันที`.
 
 
 > **CR-008 (approved 2026-10-16):** white success card in the new style (no gradient): mascot 120px · `ส่งเรื่องถึงช่างแล้ว` · `เลขงานของคุณ` + ticket no + copy · 4-step mini progress (แจ้งซ่อม done, ช่างรับเรื่อง current, ซ่อม, ให้คะแนน) · box `ต่อไป ช่างจะรับเรื่องและกำหนดวันที่คาดว่าจะเสร็จ เราจะแจ้งเตือนคุณที่กระดิ่งทันที` + `ความเร่งด่วนของงานนี้: {ระดับ} · {เหตุผล}` · summary (เรื่อง, สถานที่, รูป) · `ดูงานนี้` (primary) · `แจ้งเรื่องอื่น`. Variants team (`บันทึกงานทีมแล้ว`) and follow (`ติดตามงานแล้ว`) in Stage 4. (CR-020: no follow variant — a follow goes to S07 with a toast; the team variant uses the copy table below.) Mockup: `../../changes/CR-008/style-and-form.html`.

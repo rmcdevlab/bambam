@@ -45,6 +45,7 @@
   --gold: #E09B0C;                   /* rating stars only */
   /* step colours: S07 status band, action card, badges — each ≥ 4.5:1 on its own 10% tint */
   --status-new: #8C6600;             /* รับเรื่อง: deep yellow (CR-018), 5.2:1 on white, 4.6:1 on its tint */
+  --status-awaiting-date: #6941C6;   /* รอประเมินงาน (CR-081): started without an expected date; violet, 6.0:1 on white */
   --status-in-progress: #2741FA;     /* กำลังซ่อม */
   --status-rework: #B42318;          /* กำลังแก้ไขตามที่ส่งกลับ */
   --status-resolved: #B93D0A;        /* ซ่อมเสร็จ รอให้คะแนน */
@@ -109,6 +110,7 @@
   --color-attention: var(--attention);
   --color-gold: var(--gold);
   --color-status-new: var(--status-new);
+  --color-status-awaiting-date: var(--status-awaiting-date);
   --color-status-in-progress: var(--status-in-progress);
   --color-status-rework: var(--status-rework);
   --color-status-resolved: var(--status-resolved);

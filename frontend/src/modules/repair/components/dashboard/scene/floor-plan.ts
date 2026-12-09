@@ -258,16 +258,24 @@ export function buildFloorPlan(
   }
   if (stairs.length) group.add(merged(stairs.map((s) => worldUV(s)), colMat));
 
-  // facade: sill wall + glass, entrance gap on the ground floor
+  // facade: sill wall + glass, entrance / door gaps on the ground floor (CR-082: any side)
   if (boxed) {
-    const ent = isGround ? spec.entrance : null;
-    const front: [number, number][] = ent ? [[0, ent.x], [ent.x + ent.w, W]] : [[0, W]];
-    for (const [a, c] of front) seg(a, D - 0.1, c, D - 0.1, 0.9, 0.2);
-    seg(0, 0.1, W, 0.1, 0.9, 0.2);
-    seg(0.1, 0, 0.1, D, 0.9, 0.2);
-    seg(W - 0.1, 0, W - 0.1, D, 0.9, 0.2);
-    const gl = [bg(W, CUT - 0.9, 0.04, 0, 0.9, PZ(0.1)), bg(0.04, CUT - 0.9, D, PX(0.1), 0.9, 0), bg(0.04, CUT - 0.9, D, PX(W - 0.1), 0.9, 0)];
-    for (const [a, c] of front) gl.push(bg(c - a, CUT - 0.9, 0.04, PX((a + c) / 2), 0.9, PZ(D - 0.1)));
+    const gaps = isGround ? [...(spec.entrance ? [{ side: "front" as const, at: spec.entrance.x, w: spec.entrance.w }] : []), ...(spec.doors ?? [])] : [];
+    const pieces = (side: "front" | "back" | "left" | "right", len: number) => {
+      const out: [number, number][] = [];
+      let a = 0;
+      for (const g of gaps.filter((g) => g.side === side).sort((p, q) => p.at - q.at)) {
+        if (g.at > a) out.push([a, g.at]);
+        a = Math.max(a, g.at + g.w);
+      }
+      if (a < len) out.push([a, len]);
+      return out;
+    };
+    const gl: THREE.BufferGeometry[] = [];
+    for (const [a, c] of pieces("front", W)) { seg(a, D - 0.1, c, D - 0.1, 0.9, 0.2); gl.push(bg(c - a, CUT - 0.9, 0.04, PX((a + c) / 2), 0.9, PZ(D - 0.1))); }
+    for (const [a, c] of pieces("back", W)) { seg(a, 0.1, c, 0.1, 0.9, 0.2); gl.push(bg(c - a, CUT - 0.9, 0.04, PX((a + c) / 2), 0.9, PZ(0.1))); }
+    for (const [a, c] of pieces("left", D)) { seg(0.1, a, 0.1, c, 0.9, 0.2); gl.push(bg(0.04, CUT - 0.9, c - a, PX(0.1), 0.9, PZ((a + c) / 2))); }
+    for (const [a, c] of pieces("right", D)) { seg(W - 0.1, a, W - 0.1, c, 0.9, 0.2); gl.push(bg(0.04, CUT - 0.9, c - a, PX(W - 0.1), 0.9, PZ((a + c) / 2))); }
     group.add(merged(gl, glassMat, false, false));
   } else {
     const gl: THREE.BufferGeometry[] = [];

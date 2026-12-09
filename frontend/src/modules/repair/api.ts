@@ -237,7 +237,7 @@ export function resolveTicket(id: string, req: ResolveRequest): Promise<TicketDe
   return http.post<TicketDetail>(`${ticketPath(id)}/resolve`, req);
 }
 
-/** S08: reporter ประเมินตรวจงาน 1–5 (required) → closed. */
+/** S08: reporter ประเมินความพึงพอใจ 1–5 (required) → closed. */
 export function confirmTicket(id: string, req: ConfirmRequest): Promise<TicketDetail> {
   return http.post<TicketDetail>(`${ticketPath(id)}/confirm`, req);
 }
@@ -546,7 +546,7 @@ function emptyLike(v: unknown): unknown {
     return { items: [], meta: { ...page.meta, total: 0 } };
   }
   if (v && typeof v === "object" && "awaitingMyConfirmation" in v && "inProgress" in v) {
-    return { inProgress: 0, resolved: 0, closed: 0, awaitingAssessment: 0, inRepair: 0, awaitingMyConfirmation: 0 } satisfies TicketCounts;
+    return { inProgress: 0, resolved: 0, closed: 0, awaitingAssessment: 0, awaitingDate: 0, inRepair: 0, awaitingMyConfirmation: 0 } satisfies TicketCounts;
   }
   return undefined;
 }

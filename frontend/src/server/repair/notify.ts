@@ -19,7 +19,9 @@ import { ccFor } from "./email-cc";
 // stored by `email-rules.ts`); nothing left → no mail. The CR-065 "every Admin" fallback can be switched to "nobody".
 // CR-072: the category's CC addresses (`email-cc.ts`) ride on ONE message of each action — the first Admin's, else the
 // first one sent — so they get one copy, not one per recipient; addresses already mailed in this action are left out.
-// Transfer mails carry no CC. The 24 h "not started" reminder (`notifyAssessReminder`, maintenance) mails the Admin ผู้ดูแล.
+// Transfer mails carry no CC. CR-079 (owner 2026-12-09): a team job (open = team_working, or closed by the team) mails
+// nobody responsible — no technician, no Admin ผู้ดูแล, no category CC; the reporter's receipt and followers stay. Once
+// handed over (F05) it is a normal job again and mails as usual. The 24 h "not started" reminder (`notifyAssessReminder`, maintenance) mails the Admin ผู้ดูแล.
 
 type Role = EmailRole;
 type Recipient = { id: string; email: string; name: string; role: Role };
@@ -66,8 +68,8 @@ function describe(e: Row, history: Row[], t: Row, staff: boolean): Line {
     case "progress_updated": return { ...base, title: "อัปเดตความคืบหน้า", detail: e.note ?? "" };
     case "resolved": return { ...base, title: "ช่างบันทึกผลซ่อม", detail: e.note ?? "" };
     case "sent_back": return { ...base, title: "ผู้แจ้งส่งกลับให้แก้", detail: e.note ?? "" };
-    case "confirmed": return { ...base, title: "ประเมินตรวจงานและปิดงาน", detail: join(d.rating && `${d.rating}/5 · ${RATING[d.rating]}`, t.rating_comment) };
-    case "auto_closed": return { ...base, by: "ระบบ", title: "ระบบปิดงานอัตโนมัติ", detail: "ผู้แจ้งไม่ได้ประเมินตรวจงานภายในเวลาที่กำหนด" };
+    case "confirmed": return { ...base, title: "ประเมินความพึงพอใจและปิดงาน", detail: join(d.rating && `${d.rating}/5 · ${RATING[d.rating]}`, t.rating_comment) };
+    case "auto_closed": return { ...base, by: "ระบบ", title: "ระบบปิดงานอัตโนมัติ", detail: "ผู้แจ้งไม่ได้ประเมินความพึงพอใจภายในเวลาที่กำหนด" };
     case "team_handled": return { ...base, title: "ทีมดำเนินการเอง", detail: e.note ?? "" };
     case "handed_over": return { ...base, title: "ส่งต่อให้ช่าง", detail: e.note ?? "" };
     case "admin_closed": return { ...base, title: "Admin ปิดงาน", detail: e.note ?? "" };
@@ -139,8 +141,10 @@ async function build(db: DB, ticketId: string, actorId: string | null, eventIds:
   // CR-065: a transfer action goes to the one Admin on the other side only.
   const transfer = types.every((x) => x.startsWith("transfer_"));
   const rules = await emailRules(db);
+  const team = t.status === "team_working" || (t.status === "closed" && t.closed_reason === "team_handled");
   const people = transfer ? await transferRecipients(db, mine)
-    : await rows("repair.ListTicketEmailRecipients", { ticket_id: ticketId, all_admins_fallback: rules.noOwnerFallback === "all_admins" }, db);
+    : (await rows("repair.ListTicketEmailRecipients", { ticket_id: ticketId, all_admins_fallback: rules.noOwnerFallback === "all_admins" }, db))
+      .filter((p) => !team || p.role === "reporter" || p.role === "subscriber");
   const symptoms = [...symptomRows.map((s) => s.name as string), ...(t.symptom_other ? [t.symptom_other as string] : [])];
 
   // First role per person wins (reporter → subscriber → technician → admin); one mail per address.
@@ -168,7 +172,7 @@ async function build(db: DB, ticketId: string, actorId: string | null, eventIds:
     const m = renderTicketEmail(view(r, t, symptoms, lines, theirs.map((e) => e.type as string), link));
     return [{ toUserId: r.id, toEmail: r.email, recipientRole: r.role, subject: m.subject, html: m.html, text: m.text }];
   });
-  if (!transfer) await withCc(db, t.category_id, messages);
+  if (!transfer && !team) await withCc(db, t.category_id, messages);
   await queueEmails(db, { type: "repair.ticket", id: ticketId, topic: types.join(",") }, messages);
 }
 

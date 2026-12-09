@@ -424,6 +424,12 @@ Frontend only (no API / DB change); Claude builds it (no Codex handoff, D-093). 
 - [x] UI: S03 `ปิดงานเลย | เปิดเคสไว้ก่อน`, S05 open variant, S06 tab ทีมแก้เอง (open + closed), S07 band + ปิดงานทีม dialog + story, S11 tab ทีมกำลังแก้, home count, floor lists
 - [x] e2e: `F04-cr079-team-open.spec.ts` (new) + affected specs
 
+**CR-081 rework (approved 2026-12-09, M — ประเมินความพึงพอใจ wording + step รอประเมินงาน)**
+- [x] Queries: step CASE `awaiting_date` (work_by set, no expected date), `awaiting_date_count` (S11 / overview / floors), `in_repair_count` dated only — no migration
+- [x] Server / FE contract: step enum, `awaitingDate` counts (#7, #27, floors, SLA dashboard), e-mail step text; token `--status-awaiting-date`
+- [x] UI: S11 tab `รอประเมินงาน`, S06 filter, S07 band / progress / timeline, S29 tile + floor lists + 3D colour, SLA dashboard donut slice; wording ประเมินตรวจงาน → ประเมินความพึงพอใจ everywhere
+- [x] e2e: F21-cr072 (step / tab / counts before and after the date), F23 sums + affected wording specs
+
 ## Stage 4P — CR-025 rework: place first, categories by building type (CR-025)
 
 Status: done — accepted 2026-10-29 (tag `repair-stage-4P`). UI built by Claude (owner request). Covers CR-025 and CR-026 (quality + amendment A1). Settings Stage 4P (S20 / S22 admin screens, settings CR-005) follows this stage's backend.

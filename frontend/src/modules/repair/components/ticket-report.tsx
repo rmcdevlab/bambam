@@ -53,7 +53,7 @@ export function workDuration(ticket: Pick<TicketDetail, "createdAt" | "closedAt"
 }
 
 const STEP_PILL: Record<TicketDetail["step"], string> = {
-  team_working: "--status-in-progress", awaiting_assessment: "--status-new", in_repair: "--status-in-progress", reworking: "--status-rework", awaiting_rating: "--status-resolved", closed: "--status-closed",
+  team_working: "--status-in-progress", awaiting_assessment: "--status-new", awaiting_date: "--status-awaiting-date", in_repair: "--status-in-progress", reworking: "--status-rework", awaiting_rating: "--status-resolved", closed: "--status-closed",
 };
 
 type Row = [string, ReactNode] | [string, ReactNode, string, ReactNode];

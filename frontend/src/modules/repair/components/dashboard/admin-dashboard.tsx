@@ -279,8 +279,9 @@ function RepairPanel({ overview }: { overview: Overview | null }) {
   const c = overview?.counts;
   const rows = c ? [
     { href: `${QUEUE}?tab=assess`, n: c.awaitingAssessment, label: "รับเรื่อง", sub: oldestText(c), dot: "bg-status-new" },
+    { href: `${QUEUE}?tab=date`, n: c.awaitingDate ?? 0, label: "รอประเมินงาน", sub: "ยังไม่ระบุวันที่คาดว่าจะเสร็จ", dot: "bg-status-awaiting-date" }, // CR-081
     { href: `${QUEUE}?tab=repair`, n: c.inRepair, label: "กำลังดำเนินการ", sub: `เลยกำหนด ${c.overdue} · ส่งกลับ ${c.reworking}`, dot: "bg-status-in-progress" },
-    { href: `${QUEUE}?tab=rating`, n: c.awaitingRating, label: "รอประเมินตรวจงาน", sub: autoCloseSoonest(c), dot: "bg-status-resolved" },
+    { href: `${QUEUE}?tab=rating`, n: c.awaitingRating, label: "รอประเมินความพึงพอใจ", sub: autoCloseSoonest(c), dot: "bg-status-resolved" },
     { href: `${QUEUE}?tab=closed`, n: c.closedLast7Days, label: "ปิดแล้ว 7 วัน", sub: c.ratingAvgLast7Days !== null ? `คะแนนเฉลี่ย ${c.ratingAvgLast7Days.toFixed(1)}` : "ยังไม่มีคะแนน", dot: "bg-status-closed" },
   ] : [];
   return <Panel title="ภาพรวมงานซ่อม" chip="ทุกอาคาร" labelledBy="repair-title">

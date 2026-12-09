@@ -11,14 +11,14 @@ const progress = (page: Page) => page.getByRole("region", { name: "ความ�
 test.describe("reporter", () => {
   test.use({ storageState: auth("employee") });
 
-  test("AC4 + AC8: the star tapped opens S08 with that score; no score = no submit; 4 stars closes as ประเมินตรวจงานแล้ว", async ({ page, baseURL }, info) => {
+  test("AC4 + AC8: the star tapped opens S08 with that score; no score = no submit; 4 stars closes as ประเมินความพึงพอใจแล้ว", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
     const ticket = await resolvedTicket(baseURL, tag(info));
 
     await page.goto(`/repair/tickets/${ticket.id}`);
     await expect(page.getByRole("tab", { name: "ผลการซ่อม" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByText("ล้างแผงคอยล์เย็น เปลี่ยนท่อน้ำทิ้ง").first()).toBeVisible();
-    await expect(progress(page).locator('[aria-current="step"]')).toContainText("รอคุณประเมินตรวจงาน");
+    await expect(progress(page).locator('[aria-current="step"]')).toContainText("รอคุณประเมินความพึงพอใจ");
 
     // ประเมินพร้อมความคิดเห็น opens with no score; the button waits for a star (BR-F07-2 / BR-F07-7)
     await page.getByRole("button", { name: /ประเมินพร้อมความคิดเห็น/ }).click();
@@ -39,7 +39,7 @@ test.describe("reporter", () => {
     await dialog.getByLabel(/มีอะไรอยากบอกเราเพิ่มเติม/).fill("ช่างมาไว อธิบายสิ่งที่ทำ");
     await dialog.getByRole("button", { name: "ยืนยันผลประเมิน" }).click();
     await confirmPopup(page, "ยืนยันผลประเมิน"); // CR-044
-    await expect(page.getByText("ขอบคุณที่ประเมินตรวจงาน งานนี้ปิดแล้ว")).toBeVisible();
+    await expect(page.getByText("ขอบคุณที่ประเมินความพึงพอใจ งานนี้ปิดแล้ว")).toBeVisible();
     await expect(progress(page)).toContainText("คุณให้ 4 ดาว · ดีมาก");
     await expect(page.getByRole("group", { name: "เลือกคะแนนเพื่อเปิดแบบประเมิน" })).toHaveCount(0);
 
@@ -49,7 +49,7 @@ test.describe("reporter", () => {
 
     // S06 shows how it closed
     await page.goto(`/repair/my?q=${ticket.ticketNo}`);
-    await expect(page.getByText("ประเมินตรวจงานแล้ว · 4/5").filter({ visible: true })).toBeVisible();
+    await expect(page.getByText("ประเมินความพึงพอใจแล้ว · 4/5").filter({ visible: true })).toBeVisible();
   });
 
   test("AC5: ส่งกลับให้แก้ needs a reason → ส่งกลับให้แก้ step with the same technician", async ({ page, baseURL }, info) => {

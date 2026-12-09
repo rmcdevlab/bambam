@@ -61,7 +61,7 @@ export const EMAIL_GROUP_SPEC: Record<EmailGroup, { label: string; hint: string;
   },
   resolved: {
     label: "ซ่อมเสร็จ รอประเมิน", hint: "ช่างบันทึกผลซ่อมแล้ว", events: ["resolved"],
-    cells: { reporter: { kind: "locked", reason: "ผู้แจ้งต้องประเมินตรวจงาน ไม่เช่นนั้นระบบจะปิดงานเอง" }, subscriber: OPTION, technician: OPTION, admin: OPTION },
+    cells: { reporter: { kind: "locked", reason: "ผู้แจ้งต้องประเมินความพึงพอใจ ไม่เช่นนั้นระบบจะปิดงานเอง" }, subscriber: OPTION, technician: OPTION, admin: OPTION },
   },
   sent_back: {
     label: "ส่งกลับให้แก้", hint: "ผู้แจ้งยังไม่พอใจผลซ่อม", events: ["sent_back"],

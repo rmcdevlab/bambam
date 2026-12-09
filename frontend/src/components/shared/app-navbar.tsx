@@ -70,12 +70,6 @@ export function AppNavbar({ me }: { me: Me }) {
             <Home className="size-4.5" aria-hidden />
             หน้าแรก
           </Link>
-          {seesRepairQueue(me) && (
-            <Link href={DASHBOARD} aria-current={within(pathname, DASHBOARD) ? "page" : undefined} className={desktopItem(within(pathname, DASHBOARD))}>
-              <ChartColumn className="size-4.5" aria-hidden />
-              แดชบอร์ด
-            </Link>
-          )}
           {links.map(({ service, href, match }) => {
             const s = SERVICES[service];
             const active = within(pathname, match);
@@ -86,6 +80,13 @@ export function AppNavbar({ me }: { me: Me }) {
               </Link>
             );
           })}
+          {/* CR-082: แดชบอร์ด is the last item */}
+          {seesRepairQueue(me) && (
+            <Link href={DASHBOARD} aria-current={within(pathname, DASHBOARD) ? "page" : undefined} className={desktopItem(within(pathname, DASHBOARD))}>
+              <ChartColumn className="size-4.5" aria-hidden />
+              แดชบอร์ด
+            </Link>
+          )}
         </nav>
 
         <div className="ml-auto flex items-center gap-0.5 lg:gap-1.5">
@@ -120,11 +121,12 @@ export function AppBottomNav({ me }: { me: Me }) {
   const scan = useCanScanInApp() && usesService(me, "repair") && canReport(me);
   const tabs: Tab[] = [
     { key: "home", label: "หน้าแรก", href: "/", icon: Home, active: pathname === "/" },
-    ...(seesRepairQueue(me) ? [{ key: "dashboard", label: "แดชบอร์ด", href: DASHBOARD, icon: ChartColumn, active: within(pathname, DASHBOARD) }] : []),
     ...serviceLinks(me).map(({ service, href, match }) => ({
       key: service, label: SERVICES[service].label, href, icon: SERVICES[service].icon,
       active: within(pathname, match) && !(scan && within(pathname, "/repair/scan")),
     })),
+    // CR-082: แดชบอร์ด last, as on the desktop bar
+    ...(seesRepairQueue(me) ? [{ key: "dashboard", label: "แดชบอร์ด", href: DASHBOARD, icon: ChartColumn, active: within(pathname, DASHBOARD) }] : []),
   ];
   if (scan) tabs.splice(Math.ceil(tabs.length / 2), 0, { key: "scan", label: "สแกน QR", href: "/repair/scan", icon: QrCode, active: within(pathname, "/repair/scan"), raised: true });
   return (

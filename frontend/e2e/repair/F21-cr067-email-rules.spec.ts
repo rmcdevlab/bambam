@@ -55,7 +55,7 @@ test.describe("API", () => {
     const preview = await admin.get(`${SETTINGS}/email-rules/preview?group=resolved&relationship=reporter`);
     expect(preview.status(), await preview.text()).toBe(200);
     const mail = (await preview.json()).data as { subject: string; html: string };
-    expect(mail.subject).toContain("ซ่อมเสร็จแล้ว รอคุณประเมินตรวจงาน");
+    expect(mail.subject).toContain("ซ่อมเสร็จแล้ว รอคุณประเมินความพึงพอใจ");
     expect(mail.html).toContain("cid:bam-logo-white.png@bambam");
     expect(mail.html).toContain("ความเคลื่อนไหว");
     expect((await (await admin.get(`${SETTINGS}/email-rules/preview?group=transfer&relationship=reporter`)).json()).error.fields).toMatchObject({ relationship: "NOT_SENT" });
@@ -124,7 +124,7 @@ test.describe("S: อีเมลแจ้งเตือน (CR-072: settings/e
       // preview of the row, one tab per column
       await section.getByRole("button", { name: "ดูตัวอย่างอีเมล ปิดงาน" }).click();
       const dialog = page.getByRole("dialog", { name: /ตัวอย่างอีเมล · ปิดงาน/ });
-      await expect(dialog.getByText("ผู้แจ้งประเมินตรวจงานแล้ว งานปิดแล้ว")).toBeVisible();
+      await expect(dialog.getByText("ผู้แจ้งประเมินความพึงพอใจแล้ว งานปิดแล้ว")).toBeVisible();
       await dialog.getByRole("radio", { name: "Admin ผู้ดูแล" }).click();
       await expect(dialog.frameLocator("iframe").getByText("ความเร่งด่วน")).toBeVisible();
       await page.keyboard.press("Escape");

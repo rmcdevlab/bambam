@@ -97,7 +97,7 @@ test("AC3 (CR-025): another building type clears the category with a note; the A
   await page.getByRole("button", { name: "ย้อนกลับ" }).click();
   // same type: the category stays
   await pickFloor(page, "5");
-  await pickRoom(page, "RMC Network 1");
+  await pickRoom(page, "Safety and Environment"); // CR-082: RMC Network 1 + ห้องย่อย + บัญชี
   await next(page);
   await expectCategory(page, "ระบบปรับอากาศ");
   await page.getByRole("button", { name: "ย้อนกลับ" }).click();

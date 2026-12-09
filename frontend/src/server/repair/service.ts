@@ -33,7 +33,7 @@ function filter(url:URL,u:User,mine=false,withStatus=true) {
  if(scope)permit(u.permissions,"repair.ticket.view_all");if(mine)report(u);
  const statuses=withStatus?(p.get("status")??"").split(",").filter(Boolean):[],steps=withStatus?(p.get("step")??"").split(",").filter(Boolean):[];
  for(const s of statuses)if(!["in_progress","team_working","resolved","closed"].includes(s))invalid({status:"INVALID"});
- for(const s of steps)if(!["team_working","awaiting_assessment","in_repair","reworking","awaiting_rating","closed"].includes(s))invalid({step:"INVALID"});
+ for(const s of steps)if(!["team_working","awaiting_assessment","awaiting_date","in_repair","reworking","awaiting_rating","closed"].includes(s))invalid({step:"INVALID"});
  // CR-079: `team=true` = team jobs, open (team_working) or closed by the team — the lead tab ทีมแก้เอง.
  if(p.has("team")&&!["true","false"].includes(p.get("team")!))invalid({team:"INVALID"});
  // CR-065: `transfer=to_me` = the S11 รอคุณรับ tab (open tickets moved to the caller, oldest move first).

@@ -28,7 +28,7 @@ const SAMPLES: Record<Exclude<EmailGroup, "category_admin">, Sample> = {
   sent_back: { types: ["sent_back"], step: "reworking", expected: "3 ธ.ค. 2569", repairer: true,
     events: [ev("sent_back", "ผู้แจ้งส่งกลับให้แก้", "ยังมีน้ำหยดตอนเปิดแอร์เกิน 1 ชั่วโมง", REPORTER)] },
   closed: { types: ["confirmed"], step: "closed", expected: null, repairer: true,
-    events: [ev("confirmed", "ประเมินตรวจงานและปิดงาน", "5/5 · ยอดเยี่ยม · ซ่อมเรียบร้อย ช่างอธิบายวิธีดูแลได้ชัดเจน", REPORTER)] },
+    events: [ev("confirmed", "ประเมินความพึงพอใจและปิดงาน", "5/5 · ยอดเยี่ยม · ซ่อมเรียบร้อย ช่างอธิบายวิธีดูแลได้ชัดเจน", REPORTER)] },
   transfer: { types: ["transfer_requested"], step: "in_repair", expected: "3 ธ.ค. 2569", repairer: true,
     events: [ev("transfer_requested", "โยกงาน", `จาก ${ADMIN} ให้ ${ADMIN2} · เหตุผล: งานแอร์อยู่ในหมวดที่คุณดูแล`, ADMIN)] },
 };

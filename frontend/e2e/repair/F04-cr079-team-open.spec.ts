@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { psql } from "../settings/people";
 import { API, as, attachPhoto, attachVia, auth, confirmPopup, fillPlace, placeIds, postTicket, submitReady, tag, uploadPhoto } from "./helpers";
 
 // CR-079 (owner 2026-12-09): a team lead may open the team job first (เปิดเคสไว้ก่อน → `team_working`) and close it
@@ -18,6 +19,11 @@ async function openTeamJob(lead: APIRequestContext, spot: string): Promise<Detai
 }
 
 const detail = async (api: APIRequestContext, id: string): Promise<Detail> => (await (await api.get(`${API}/tickets/${id}`)).json()).data;
+
+type Mail = { to_email: string; recipient_role: string; topic: string; cc: number };
+/** Every queued message about this ticket (any address), with its CC count. */
+const outbox = (ticketId: string): Mail[] => JSON.parse(psql(`SELECT coalesce(json_agg(m ORDER BY m.topic, m.to_email), '[]')::text FROM (
+  SELECT to_email, recipient_role, topic, cardinality(cc_emails) AS cc FROM platform.email_outbox WHERE ref_type = 'repair.ticket' AND ref_id = '${ticketId}') m`) || "[]");
 
 test.describe("housekeeper lead", () => {
   test.use({ storageState: auth("housekeeper_lead") });
@@ -74,6 +80,40 @@ test.describe("housekeeper lead", () => {
     expect(closed.timeline[0].photos).toHaveLength(1);
     expect(closed.allowedActions).toContain("handover");
     expect(closed.allowedActions).not.toContain("team_close");
+  });
+});
+
+test.describe("e-mail", () => {
+  test("owner 2026-12-09: a team job mails nobody responsible (no technician, Admin or CC) — only the opener's receipt", async ({ baseURL }, info) => {
+    const lead = await as("housekeeper_lead", baseURL), admin = await as("admin", baseURL);
+    const me = (await (await lead.get("/api/v1/me")).json()).data as { id: string };
+    const mail = `cr079-lead-${info.project.name}@e2e.bambam.test`.toLowerCase();
+    const before = psql(`SELECT coalesce(email, '') FROM platform.users WHERE id = '${me.id}'`);
+    psql(`UPDATE platform.users SET email = '${mail}' WHERE id = '${me.id}'`);
+    try {
+      // control: a normal report from the same lead and place still reaches the Admin ผู้ดูแล
+      const normal = await postTicket(lead, tag(info));
+      expect(normal.status(), await normal.text()).toBe(201);
+      expect(outbox((await normal.json()).data.id).some((m) => m.recipient_role === "admin")).toBe(true);
+
+      // open → close later: nothing to an Admin / technician, no CC; the opener gets the receipt of the report
+      const job = await openTeamJob(lead, tag(info));
+      const closed = await admin.post(`${API}/tickets/${job.id}/team-close`, { data: { note: "ทีมเช็ดเรียบร้อย", photoIds: [await uploadPhoto(admin)] } });
+      expect(closed.status(), await closed.text()).toBe(200);
+      const mails = outbox(job.id);
+      expect(mails.filter((m) => m.recipient_role !== "reporter" && m.recipient_role !== "subscriber")).toEqual([]);
+      expect(mails.filter((m) => m.cc > 0)).toEqual([]);
+      expect(mails.filter((m) => m.to_email === mail).map((m) => m.topic)).toContain("created");
+
+      // ปิดงานเลย (close at once): the same
+      const ids = await placeIds(lead);
+      const now = await lead.post(`${API}/tickets`, { data: { categoryId: ids.categoryId, symptomIds: [ids.symptomId], buildingId: ids.buildingId, floorId: ids.floorId,
+        roomId: ids.roomId, locationDetail: tag(info), photoIds: [await uploadPhoto(lead)], teamHandled: { note: "แก้แล้ว", photoIds: [await uploadPhoto(lead)] } } });
+      expect(now.status(), await now.text()).toBe(201);
+      expect(outbox((await now.json()).data.id).filter((m) => m.recipient_role !== "reporter" && m.recipient_role !== "subscriber" || m.cc > 0)).toEqual([]);
+    } finally {
+      psql(`UPDATE platform.users SET email = ${before ? `'${before}'` : "NULL"} WHERE id = '${me.id}'`);
+    }
   });
 });
 

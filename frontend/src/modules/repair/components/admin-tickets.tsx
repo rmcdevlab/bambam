@@ -35,13 +35,15 @@ import { addDays, CLOSED_LABELS, dateTime, dayLabel, listDate, PRIORITY_LABELS, 
 // moved job, else an Admin of its category, set on หมวดงานและอาการ); applies to every tab and its count.
 
 // CR-079: tab `ทีมกำลังแก้` — team jobs opened to close later (team_working); no โยกงาน there (nobody to move it from).
-type Tab = "transfer" | "assess" | "repair" | "rating" | "team" | "closed";
-const OPEN_STEPS: TicketStep[] = ["awaiting_assessment", "in_repair", "reworking", "awaiting_rating"];
+// CR-081: tab `รอประเมินงาน` — started without an expected date (awaiting_date), between รับเรื่อง and กำลังดำเนินการ.
+type Tab = "transfer" | "assess" | "date" | "repair" | "rating" | "team" | "closed";
+const OPEN_STEPS: TicketStep[] = ["awaiting_assessment", "awaiting_date", "in_repair", "reworking", "awaiting_rating"];
 const TABS: Record<Tab, { label: string; short?: string; steps: TicketStep[]; count: (c: TicketCounts) => number; empty: string }> = {
   transfer: { label: "รอคุณรับ", steps: OPEN_STEPS, count: (c) => c.transferToMe ?? 0, empty: "ไม่มีงานที่โยกมาให้คุณ · เมื่อ Admin คนอื่นโยกงานมาให้ งานจะขึ้นที่นี่" },
   assess: { label: "รับเรื่อง", steps: ["awaiting_assessment"], count: (c) => c.awaitingAssessment, empty: "ไม่มีงานที่รอช่างเริ่มดำเนินการ" },
+  date: { label: "รอประเมินงาน", steps: ["awaiting_date"], count: (c) => c.awaitingDate ?? 0, empty: "ไม่มีงานที่รอประเมินงาน · งานที่ช่างเริ่มโดยยังไม่ระบุวันที่คาดว่าจะเสร็จจะขึ้นที่นี่" },
   repair: { label: "กำลังดำเนินการ", short: "กำลังซ่อม", steps: ["in_repair", "reworking"], count: (c) => c.inRepair, empty: "ไม่มีงานที่ช่างกำลังดำเนินการ" },
-  rating: { label: "รอประเมินตรวจงาน", short: "รอตรวจงาน", steps: ["awaiting_rating"], count: (c) => c.resolved, empty: "ไม่มีงานที่รอผู้แจ้งประเมินตรวจงาน" },
+  rating: { label: "รอประเมินความพึงพอใจ", short: "รอประเมิน", steps: ["awaiting_rating"], count: (c) => c.resolved, empty: "ไม่มีงานที่รอผู้แจ้งประเมินความพึงพอใจ" },
   team: { label: "ทีมกำลังแก้", steps: ["team_working"], count: (c) => c.teamWorking ?? 0, empty: "ไม่มีงานทีมที่เปิดเคสไว้ · หัวหน้าทีมเปิดเคสไว้ก่อนแล้วปิดงานภายหลังได้" },
   closed: { label: "ปิดแล้ว", steps: ["closed"], count: (c) => c.closed, empty: "ยังไม่มีงานที่ปิดแล้ว" },
 };

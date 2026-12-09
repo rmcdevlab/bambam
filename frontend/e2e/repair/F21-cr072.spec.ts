@@ -8,6 +8,7 @@ import { API, as, auth, bangkokDay, myId, PLACE, report, tag } from "./helpers";
 //  (4) เริ่มดำเนินการ may start without a date ("ยังไม่สามารถระบุวันที่ได้" + reason); the next update must give the date;
 //  (3) CC addresses per category ride on one message of each action;
 //  (2) a job nobody started 24 h after the report reminds its Admin ผู้ดูแล once (maintenance).
+// CR-081: an undated start is the step `awaiting_date` (รอประเมินงาน, own S11 tab / count) until the date is set → in_repair.
 // CC is a global setting: only the desktop project changes it, and it is cleared in `finally`.
 
 const SETTINGS = "/api/v1/settings";
@@ -29,16 +30,20 @@ test.describe("API", () => {
     const started = await assess({ expectedDoneOn: null, undatedReason: "รอช่างภายนอกเข้าสำรวจหน้างาน" });
     expect(started.status(), await started.text()).toBe(200);
     let d = (await started.json()).data;
-    expect(d.step).toBe("in_repair");
+    expect(d.step).toBe("awaiting_date"); // CR-081 รอประเมินงาน
     expect(d.expectedDoneOn).toBeNull();
     expect(d.allowedActions).toContain("assess");
     for (const a of ["resolve", "change_repairer", "update_progress"]) expect(d.allowedActions).not.toContain(a);
     expect(d.blockedActions).toEqual({ resolve: "DATE_REQUIRED" });
     expect(d.timeline[0]).toMatchObject({ type: "assessed", data: { expectedDoneOn: null, undatedReason: "รอช่างภายนอกเข้าสำรวจหน้างาน" } });
 
-    // the reporter sees it among the jobs in progress
-    const mine = (await (await employee.get(`${API}/tickets/mine?step=in_repair&pageSize=100`)).json()).data;
-    expect(mine.some((t: { id: string }) => t.id === ticket.id)).toBe(true);
+    // CR-081: the reporter finds it under รอประเมินงาน, not กำลังดำเนินการ; S11 counts it on its own
+    const mine = async (step: string) => ((await (await employee.get(`${API}/tickets/mine?step=${step}&pageSize=100`)).json()).data as { id: string }[]).some((t) => t.id === ticket.id);
+    expect([await mine("awaiting_date"), await mine("in_repair")]).toEqual([true, false]);
+    const counts = async () => (await (await admin.get(`${API}/tickets/counts?scope=all&q=${ticket.ticketNo}`)).json()).data;
+    expect(await counts()).toMatchObject({ awaitingDate: 1, inRepair: 0, awaitingAssessment: 0, inProgress: 1 });
+    const tab = (await (await admin.get(`${API}/tickets?scope=all&step=awaiting_date&q=${ticket.ticketNo}`)).json()).data;
+    expect(tab.map((t: { id: string }) => t.id)).toEqual([ticket.id]);
 
     // nothing else until the date is given
     const progress = await admin.post(`${API}/tickets/${ticket.id}/progress`, { data: { note: "ทดสอบ", photoIds: [] } });
@@ -51,6 +56,9 @@ test.describe("API", () => {
     expect(dated.status(), await dated.text()).toBe(200);
     d = (await dated.json()).data;
     expect(d.expectedDoneOn).toBe(bangkokDay(2));
+    expect(d.step).toBe("in_repair"); // CR-081: กำลังดำเนินการ once dated
+    expect(await counts()).toMatchObject({ awaitingDate: 0, inRepair: 1 });
+    expect([await mine("awaiting_date"), await mine("in_repair")]).toEqual([false, true]);
     expect(d.allowedActions).toEqual(expect.arrayContaining(["resolve", "change_repairer", "update_progress"]));
     expect(d.timeline[0]).toMatchObject({ type: "assessment_changed", data: { expectedDoneOn: bangkokDay(2) } });
 
@@ -155,6 +163,7 @@ test.describe("S07", () => {
     await page.getByRole("alertdialog", { name: "เริ่มดำเนินการงานนี้?" }).getByRole("button", { name: "เริ่มดำเนินการ" }).click();
 
     await expect(page.getByRole("button", { name: "ระบุวันที่คาดว่าจะเสร็จ" })).toBeVisible();
+    await expect(page.getByText("รอประเมินงาน", { exact: true }).first()).toBeVisible(); // CR-081 status badge
     await expect(page.getByText("เหตุผล: รออะไหล่จากผู้ผลิต ยังไม่ทราบวันส่ง").first()).toBeVisible();
     await expect(page.getByRole("button", { name: "บันทึกผลซ่อม" })).toHaveCount(0);
 
@@ -165,6 +174,8 @@ test.describe("S07", () => {
     await dating.getByRole("button", { name: "บันทึกวันที่" }).click();
     await page.getByRole("alertdialog", { name: "บันทึกวันที่คาดว่าจะเสร็จ?" }).getByRole("button", { name: "บันทึกวันที่" }).click();
     await expect(page.getByRole("button", { name: "บันทึกผลซ่อม" })).toBeVisible();
+    await expect(page.getByText("กำลังดำเนินการ", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("รอประเมินงาน", { exact: true })).toHaveCount(0);
     expect((await detail(admin, ticket.id)).expectedDoneOn).toBe(bangkokDay(1));
   });
 });

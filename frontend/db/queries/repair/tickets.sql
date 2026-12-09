@@ -1,6 +1,7 @@
 -- Step (CR-005) = the progress shown to people, derived from the row:
 --   closed → closed · resolved → awaiting_rating · team_working → team_working (CR-079) · in_progress without work_by → awaiting_assessment (CR-072: a job may
 --   start without a date, so the repairer choice marks the start)
+--   · CR-081: in_progress started without an expected date → awaiting_date (รอประเมินงาน)
 --   · in_progress after a send back → reworking · else in_repair.
 -- The same CASE is repeated in the list / count queries; keep them identical.
 
@@ -96,6 +97,7 @@ WHERE (@scope_all::boolean OR (
         WHEN t.status = 'resolved' THEN 'awaiting_rating'
         WHEN t.status = 'team_working' THEN 'team_working'
         WHEN t.work_by IS NULL THEN 'awaiting_assessment'
+        WHEN t.expected_done_on IS NULL THEN 'awaiting_date'
         WHEN t.send_back_count > 0 THEN 'reworking'
         ELSE 'in_repair' END) = ANY(@steps::text[]))
   AND (sqlc.narg('closed_reason')::text IS NULL OR t.closed_reason = sqlc.narg('closed_reason')::text)
@@ -165,6 +167,7 @@ WHERE ((@relation::text IN ('all', 'reported') AND t.reporter_id = @viewer_id)
         WHEN t.status = 'resolved' THEN 'awaiting_rating'
         WHEN t.status = 'team_working' THEN 'team_working'
         WHEN t.work_by IS NULL THEN 'awaiting_assessment'
+        WHEN t.expected_done_on IS NULL THEN 'awaiting_date'
         WHEN t.send_back_count > 0 THEN 'reworking'
         ELSE 'in_repair' END) = ANY(@steps::text[]))
   AND (sqlc.narg('closed_reason')::text IS NULL OR t.closed_reason = sqlc.narg('closed_reason')::text)
@@ -195,6 +198,7 @@ WHERE (@scope_all::boolean OR (
         WHEN t.status = 'resolved' THEN 'awaiting_rating'
         WHEN t.status = 'team_working' THEN 'team_working'
         WHEN t.work_by IS NULL THEN 'awaiting_assessment'
+        WHEN t.expected_done_on IS NULL THEN 'awaiting_date'
         WHEN t.send_back_count > 0 THEN 'reworking'
         ELSE 'in_repair' END) = ANY(@steps::text[]))
   AND (sqlc.narg('closed_reason')::text IS NULL OR t.closed_reason = sqlc.narg('closed_reason')::text)
@@ -226,7 +230,8 @@ SELECT
     count(*) FILTER (WHERE t.status = 'closed') AS closed_count,
     count(*) FILTER (WHERE t.status = 'team_working') AS team_working_count,
     count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NULL) AS awaiting_assessment_count,
-    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL) AS in_repair_count,
+    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL AND t.expected_done_on IS NULL) AS awaiting_date_count, -- CR-081 รอประเมินงาน
+    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL AND t.expected_done_on IS NOT NULL) AS in_repair_count,
     count(*) FILTER (WHERE t.status = 'resolved' AND t.reporter_id = @viewer_id) AS awaiting_my_confirmation_count,
     -- CR-065: S11 รอคุณรับ
     count(*) FILTER (WHERE t.status <> 'closed' AND EXISTS (

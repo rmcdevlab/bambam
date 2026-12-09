@@ -237,9 +237,7 @@ const B1_ROOMS: Record<number, [string, AreaType, number, PlanShape][]> = {
     ["พื้นที่ส่วนกลางชั้น 4", "common_area", 99, [[12, 0], [20, 0], [20, 6], [32, 6], [32, 9], [8, 9], [8, 6], [12, 6]]],
   ],
   5: [
-    ["RMC Network 1", "office", 1, [[0, 0], [6, 0], [6, 6], [0, 6]]],
-    ["ห้องย่อย", "other", 2, [[6, 0], [8, 0], [8, 6], [6, 6]]],
-    ["บัญชี", "office", 3, [[8, 0], [12, 0], [12, 6], [8, 6]]],
+    ["Safety and Environment", "office", 1, [[0, 0], [12, 0], [12, 6], [0, 6]]], // CR-082: RMC Network 1 + ห้องย่อย + บัญชี
     ["Legal & GRC ห้องเอกสาร", "office", 4, [[20, 0], [24, 0], [24, 6], [20, 6]]],
     ["License", "office", 5, [[24, 0], [28, 0], [28, 3], [24, 3]]],
     ["UMO", "office", 6, [[24, 3], [28, 3], [28, 6], [24, 6]]],
@@ -502,7 +500,7 @@ function build(s: Seed): TicketDetail {
     id: ticketId(s.n),
     ticketNo: s.ticketNo ?? `RP-2569-000${s.n}`,
     status: s.status,
-    step: stepOf(s.status, !!assessedAt, s.sendBackCount ?? 0),
+    step: stepOf(s.status, !!assessedAt, s.sendBackCount ?? 0, !!expectedDoneOn),
     closedReason: s.closedReason ?? null,
     priority: s.priority,
     prioritySource: s.prioritySource ?? (s.categoryOther ? "default" : "symptom"),
@@ -547,10 +545,11 @@ function build(s: Seed): TicketDetail {
   };
 }
 
-function stepOf(status: TicketStatus, assessed: boolean, sendBacks: number): TicketStep {
+function stepOf(status: TicketStatus, assessed: boolean, sendBacks: number, dated = true): TicketStep {
   if (status === "closed") return "closed";
   if (status === "resolved") return "awaiting_rating";
   if (!assessed) return "awaiting_assessment";
+  if (!dated) return "awaiting_date"; // CR-081
   return sendBacks > 0 ? "reworking" : "in_repair";
 }
 
@@ -565,8 +564,8 @@ const seeds: Seed[] = [
   },
   {
     n: 161, status: "in_progress", priority: "medium", category: 1, symptoms: [1], building: 4, floor: 5,
-    room: "บัญชี", reporter: P.wanna, technician: P.thanakorn, sendBackCount: 1,
-    createdAgo: 3 * DAY, assessedAgo: 2 * DAY + 20 * HOUR, photos: [mockPhoto(HUE.electric, "ไฟฝ่ายบัญชี")],
+    room: "Safety and Environment", reporter: P.wanna, technician: P.thanakorn, sendBackCount: 1,
+    createdAgo: 3 * DAY, assessedAgo: 2 * DAY + 20 * HOUR, photos: [mockPhoto(HUE.electric, "ไฟห้อง Safety and Environment")],
     extraEvents: [
       ev("resolved", P.thanakorn, ago(2 * DAY)),
       ev("sent_back", P.wanna, ago(DAY + 20 * HOUR), { note: "ยังกะพริบอยู่ 1 ดวงค่ะ", photos: [] }),
@@ -914,6 +913,7 @@ export function mockTicketCounts(q: TicketCountsQuery, v: Viewer): TicketCounts 
     closed: count("closed"),
     teamWorking: count("team_working"),
     awaitingAssessment: list.filter((t) => t.step === "awaiting_assessment").length,
+    awaitingDate: list.filter((t) => t.step === "awaiting_date").length,
     inRepair: list.filter((t) => t.step === "in_repair" || t.step === "reworking").length,
     awaitingMyConfirmation: list.filter((t) => t.status === "resolved" && t.reporter.id === v.id).length,
   };
@@ -1197,6 +1197,7 @@ export function mockOverview(v: Viewer): Overview {
   const counts: OverviewCounts = {
     open: all.filter(isOpen).length,
     awaitingAssessment: step("awaiting_assessment").length,
+    awaitingDate: step("awaiting_date").length,
     inRepair: step("in_repair").length + step("reworking").length,
     reworking: step("reworking").length,
     awaitingRating: step("awaiting_rating").length,
@@ -1221,7 +1222,7 @@ export function mockOverview(v: Viewer): Overview {
       const n = (...steps: TicketStep[]) => open.filter((t) => steps.includes(t.step)).length;
       return {
         id: f.id, name: f.name, level: f.level, openCount: open.length, highestPriority: highest(open),
-        steps: { awaitingAssessment: n("awaiting_assessment"), inRepair: n("in_repair", "reworking"), awaitingRating: n("awaiting_rating") },
+        steps: { awaitingAssessment: n("awaiting_assessment"), awaitingDate: n("awaiting_date"), inRepair: n("in_repair", "reworking"), awaitingRating: n("awaiting_rating") },
         criticalCount: open.filter((t) => t.priority === "critical").length,
       };
     }),
@@ -1494,7 +1495,7 @@ export function mockSlaDashboard(q: import("./types").DashboardQuery = {}): impo
     kpis: { reported: q.source === "team" ? 41 : 312, reportedPrev: 294, teamHandled: q.source === "technician" ? 0 : 41, response: { met: 251, measured: 271, averageHours: 6.4 }, open: 90, oldestOpenDays: 21, overdueOpen: 6,
       closed: 222, autoClosed: 18, resolution: { met: 205, measured: 212 } },
     trend: [[268, 257], [290, 276], [275, 259], [301, 280], [318, 261], [86, 49]].map(([reported, closed], i) => ({ month: month(i - 5), reported, closed })),
-    steps: { awaitingAssessment: 28, inRepair: 37, reworking: 5, awaitingRating: 20, oldestAwaitingAssessmentAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), nextAutoCloseAt: new Date(Date.now() + 86_400_000).toISOString() },
+    steps: { awaitingAssessment: 28, awaitingDate: 4, inRepair: 33, reworking: 5, awaitingRating: 20, oldestAwaitingAssessmentAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), nextAutoCloseAt: new Date(Date.now() + 86_400_000).toISOString() },
     aging: [["0–1 วัน", 21], ["2–3 วัน", 27], ["4–7 วัน", 18], ["8–15 วัน", 16], ["มากกว่า 15 วัน", 8]].map(([label, count]) => ({ label: label as string, count: count as number })),
     watch: { overdue: 6, soon: 3, items },
     rating: { average: 4.8, distribution: [[5, 178], [4, 28], [3, 4], [2, 1], [1, 1]].map(([stars, count]) => ({ stars, count })), rated: 212, closed: 222 },

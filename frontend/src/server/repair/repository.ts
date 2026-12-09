@@ -7,7 +7,8 @@ export const photo = (id:string)=>({id,thumbUrl:appPath(`/api/v1/repair/photos/$
 export const staff=(r:Row,p:string)=>r[`${p}_id`]?{...ref(r,p),roleName:r[`${p}_role_name`]}:null;
 export const person=(r:Row,p:string)=>r[`${p}_id`]?{...ref(r,p),department:r[`${p}_department`]??null}:null;
 // CR-072: "awaiting assessment" = nobody started the job (no repairer chosen), not "no date" — a job may start without one.
-export function step(r:Row) {return r.status==="closed"?"closed":r.status==="resolved"?"awaiting_rating":r.status==="team_working"?"team_working":!r.work_by?"awaiting_assessment":r.send_back_count>0?"reworking":"in_repair";}
+// CR-081: started without an expected date → awaiting_date (รอประเมินงาน) until the technician sets one.
+export function step(r:Row) {return r.status==="closed"?"closed":r.status==="resolved"?"awaiting_rating":r.status==="team_working"?"team_working":!r.work_by?"awaiting_assessment":!r.expected_done_on?"awaiting_date":r.send_back_count>0?"reworking":"in_repair";}
 /** CR-065: a pending move as the API shows it (`TicketSummary.pendingTransfer`). */
 export const transferOf=(t:Row|undefined)=>t?{id:t.id,from:person(t,"from"),to:person(t,"to"),reason:t.reason,at:t.created_at}:null;
 export async function summary(r:Row,u:User,db?:DB) {

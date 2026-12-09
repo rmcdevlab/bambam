@@ -17,7 +17,7 @@ import { dateTime, ticketHref, ticketTitle } from "./ticket-presentation";
 // is waiting, the bell rings and the badge pulses on every page change (owner 2026-12-07; was once per session; no
 // motion with prefers-reduced-motion). Refreshes on page change, tab focus, every minute and after a transfer action.
 
-const OPEN_STEPS = ["awaiting_assessment", "in_repair", "reworking", "awaiting_rating"] as const;
+const OPEN_STEPS = ["awaiting_assessment", "awaiting_date", "in_repair", "reworking", "awaiting_rating"] as const;
 const SHOWN = 5;
 const QUEUE_HREF = "/repair/admin/queue?tab=transfer";
 
