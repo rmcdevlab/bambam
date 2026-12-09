@@ -57,6 +57,8 @@ const schema = z.object({
   MAIL_FROM_NAME: z.string().optional(),
   EMAIL_SEND_INTERVAL: z.string().default("30s"),
   EMAIL_EXPIRE_AFTER: z.string().default("24h"),
+  // CR-078: sent / failed / expired messages older than this are deleted by maintenance (90 days).
+  EMAIL_RETENTION: z.string().default("2160h"),
   // Base URL of links in e-mails, incl. the base path. Owner 2026-12-01: mails always link to the production app.
   APP_PUBLIC_URL: z.string().url().default("https://rmc.cipcloud.net/bambam"),
 });
@@ -91,11 +93,13 @@ export function parseConfig(source: Record<string, string | undefined>) {
   if (smtpHost && !mailFrom) throw new Error("MAIL_FROM (or MAIL_FROM_ADDRESS) is required with SMTP_HOST / MAIL_HOST");
   if (smtpHost && smtpUser && !smtpPassword) throw new Error("SMTP_PASSWORD is required with SMTP_USER");
   if (!(smtpPort >= 1 && smtpPort <= 65535)) throw new Error("Invalid SMTP_PORT");
-  const emailSendInterval = duration(c.EMAIL_SEND_INTERVAL), emailExpire = duration(c.EMAIL_EXPIRE_AFTER);
+  const emailSendInterval = duration(c.EMAIL_SEND_INTERVAL), emailExpire = duration(c.EMAIL_EXPIRE_AFTER), emailRetention = duration(c.EMAIL_RETENTION);
   if (emailSendInterval < 5 || emailSendInterval > 3600 || emailExpire < 60) throw new Error("Invalid EMAIL_SEND_INTERVAL or EMAIL_EXPIRE_AFTER");
+  if (emailRetention < 3600) throw new Error("Invalid EMAIL_RETENTION");
   return { ...c, sessionTTL, clockSkew,
     email: smtpHost ? { host: smtpHost, port: smtpPort, secure: smtpSecure, user: smtpUser || undefined, password: smtpPassword || undefined, from: mailFrom! } : null,
     emailSendIntervalMs: Math.round(emailSendInterval * 1000), emailExpireMs: Math.round(emailExpire * 1000),
+    emailRetentionMs: Math.round(emailRetention * 1000),
     publicUrl: c.APP_PUBLIC_URL.replace(/\/+$/, ""),
     roleSwitcher: c.APP_ENV !== "production" && c.ROLE_SWITCHER_ENABLED === "true",
     maintenanceIntervalMs: Math.round(maintenanceInterval * 1000),

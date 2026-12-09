@@ -130,6 +130,10 @@ export function startMailer() {
 }
 
 /** Maintenance: queued messages nobody could send in time (e.g. SMTP not configured yet) are never sent later. */
+/** CR-078: deletes finished messages older than EMAIL_RETENTION (90 days); returns how many. */
+export async function deleteOldEmails(db?: DB) {
+  return (await query("platform.DeleteOldEmails", { before: new Date(Date.now() - config().emailRetentionMs) }, db)).rowCount ?? 0;
+}
 export async function expireStaleEmails(db?: DB) {
   return (await query("platform.ExpireStaleEmails", { now: new Date(), not_before: new Date(Date.now() - config().emailExpireMs) }, db)).rowCount ?? 0;
 }

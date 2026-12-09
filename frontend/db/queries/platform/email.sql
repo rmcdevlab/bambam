@@ -35,6 +35,13 @@ UPDATE platform.email_outbox
 SET status = @status, next_attempt_at = @next_attempt_at, last_error = @last_error, updated_at = @now
 WHERE id = @id;
 
+-- name: DeleteOldEmails :execrows
+-- CR-078 (owner 2026-12-09): finished messages (sent / failed / expired) are kept EMAIL_RETENTION (90 days), then
+-- deleted by maintenance, so the outbox stays small. Pending ones are never deleted here (they expire first). At most
+-- 5000 rows a run so a first clean-up of a big table stays short; the next run takes the rest.
+DELETE FROM platform.email_outbox
+WHERE id IN (SELECT id FROM platform.email_outbox WHERE status <> 'pending' AND created_at < @before LIMIT 5000);
+
 -- name: ExpireStaleEmails :execrows
 UPDATE platform.email_outbox SET status = 'expired', updated_at = @now
 WHERE status = 'pending' AND created_at <= @not_before;

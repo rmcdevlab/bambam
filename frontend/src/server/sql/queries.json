@@ -1270,6 +1270,12 @@
       "id"
     ]
   },
+  "platform.DeleteOldEmails": {
+    "sql": "\n\n\nDELETE FROM platform.email_outbox\r\nWHERE id IN (SELECT id FROM platform.email_outbox WHERE status <> 'pending' AND created_at < $1 LIMIT 5000);",
+    "params": [
+      "before"
+    ]
+  },
   "platform.ExpireStaleEmails": {
     "sql": "UPDATE platform.email_outbox SET status = 'expired', updated_at = $1\r\nWHERE status = 'pending' AND created_at <= $2;",
     "params": [

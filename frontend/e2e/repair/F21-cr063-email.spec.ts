@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import stack from "../test-stack.cjs";
 import { psql } from "../settings/people";
 import { API, as, assess, confirm, report, resolve, tag, secondAdmin } from "./helpers";
 
@@ -22,6 +23,26 @@ test.beforeAll(() => {
   // Demo users have no e-mail by default (D-005); give the three this spec uses one on the test database only.
   psql(`UPDATE platform.users SET email = CASE employee_code WHEN 'DEMO-EMPLOYEE' THEN '${MAIL.employee}' ELSE '${MAIL.admin}' END
     WHERE is_demo AND employee_code IN ('DEMO-EMPLOYEE', 'DEMO-ADMIN')`);
+});
+
+test("CR-078: sent / failed / expired mail older than 90 days is deleted by maintenance; newer mail stays", async ({ baseURL }, info) => {
+  const ref = "00000000-0000-4000-8000-0000000c0780", kind = `e2e.cr078.${info.project.name}`; // one set per project (they run side by side)
+  const row = (status: string, days: number) => `('${kind}', '${ref}', '${status}-${days}', 'cr078@e2e.bambam.test', 'test', 'cr078', '<p>x</p>', 'x',
+    '${status}', now() - interval '${days} days', now() - interval '${days} days', now() - interval '${days} days')`;
+  psql(`DELETE FROM platform.email_outbox WHERE ref_type = '${kind}'`);
+  psql(`INSERT INTO platform.email_outbox (ref_type, ref_id, topic, to_email, recipient_role, subject, html_body, text_body, status, next_attempt_at, created_at, updated_at)
+    VALUES ${[row("sent", 91), row("failed", 91), row("expired", 91), row("sent", 89)].join(", ")}`);
+  const ctx = await (await import("@playwright/test")).request.newContext({ baseURL });
+  try {
+    for (let attempt = 0; ; attempt++) { // another spec's run may hold the maintenance lock
+      const res = await ctx.post("/api/internal/maintenance", { headers: { authorization: `Bearer ${stack.apiEnv.APP_SESSION_SECRET}` } });
+      expect(res.status(), await res.text()).toBe(200);
+      if (!(await res.json()).data.skipped || attempt >= 20) break;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  } finally { await ctx.dispose(); }
+  expect(psql(`SELECT string_agg(topic, ',' ORDER BY topic) FROM platform.email_outbox WHERE ref_type = '${kind}'`)).toBe("sent-89");
+  psql(`DELETE FROM platform.email_outbox WHERE ref_type = '${kind}'`);
 });
 
 test("AC1: report → receipt + Admin; each later step mails everyone involved except who acted", async ({ baseURL }, info) => {
