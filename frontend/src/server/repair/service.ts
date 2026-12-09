@@ -32,8 +32,10 @@ function filter(url:URL,u:User,mine=false,withStatus=true) {
  for(const key of ["createdFrom","createdTo"])if(p.has(key)&&(!/^\d{4}-\d{2}-\d{2}T/.test(p.get(key)!)||!Number.isFinite(Date.parse(p.get(key)!))))invalid({[key]:"INVALID"});
  if(scope)permit(u.permissions,"repair.ticket.view_all");if(mine)report(u);
  const statuses=withStatus?(p.get("status")??"").split(",").filter(Boolean):[],steps=withStatus?(p.get("step")??"").split(",").filter(Boolean):[];
- for(const s of statuses)if(!["in_progress","resolved","closed"].includes(s))invalid({status:"INVALID"});
- for(const s of steps)if(!["awaiting_assessment","in_repair","reworking","awaiting_rating","closed"].includes(s))invalid({step:"INVALID"});
+ for(const s of statuses)if(!["in_progress","team_working","resolved","closed"].includes(s))invalid({status:"INVALID"});
+ for(const s of steps)if(!["team_working","awaiting_assessment","in_repair","reworking","awaiting_rating","closed"].includes(s))invalid({step:"INVALID"});
+ // CR-079: `team=true` = team jobs, open (team_working) or closed by the team — the lead tab ทีมแก้เอง.
+ if(p.has("team")&&!["true","false"].includes(p.get("team")!))invalid({team:"INVALID"});
  // CR-065: `transfer=to_me` = the S11 รอคุณรับ tab (open tickets moved to the caller, oldest move first).
  if(p.has("transfer")&&p.get("transfer")!=="to_me")invalid({transfer:"INVALID"});
  const toMe=p.get("transfer")==="to_me";if(toMe)permit(u.permissions,"repair.ticket.transfer");
@@ -41,7 +43,7 @@ function filter(url:URL,u:User,mine=false,withStatus=true) {
  if(p.has("adminOwner")&&p.get("adminOwner")!=="me")invalid({adminOwner:"INVALID"});
  let sort=p.get("sort")??(toMe?"transferAt:asc":statuses.length===1&&statuses[0]==="closed"?"closedAt:desc":"updatedAt:desc");if(!["createdAt:asc","createdAt:desc","closedAt:desc","updatedAt:desc","transferAt:asc"].includes(sort))invalid({sort:"INVALID"});
  if(mine&&sort==="updatedAt:desc")sort="updatedAt:desc";
- return {...page(url),viewer_id:u.id,scope_all:scope,relation:p.get("relation")??"all",statuses,steps,closed_reason:p.get("closedReason"),q:p.get("q")?escapeLike(p.get("q")!):null,
+ return {...page(url),viewer_id:u.id,scope_all:scope,relation:p.get("relation")??"all",statuses,steps,closed_reason:p.get("closedReason"),team:p.get("team")==="true",q:p.get("q")?escapeLike(p.get("q")!):null,
  category_id:p.get("categoryId")?uuid(p.get("categoryId"),"categoryId"):null,building_ids:(p.get("buildingId")??"").split(",").filter(Boolean).map(id=>uuid(id,"buildingId")),floor_id:p.get("floorId")?uuid(p.get("floorId"),"floorId"):null,
  priority:p.get("priority"),created_from:p.get("createdFrom"),created_to:p.get("createdTo"),awaiting_first:!scope,sort,transfer_to:toMe?u.id:null,admin_owner:p.get("adminOwner")==="me"?u.id:null};
 }
@@ -111,7 +113,11 @@ export async function create(u:User,b:Row) {
  const categoryId=uuid(b.categoryId,"categoryId"),floorId=uuid(b.floorId,"floorId"),buildingId=uuid(b.buildingId,"buildingId"),roomId=uuid(b.roomId,"roomId");
  const symptoms=ids(b.symptomIds,"symptomIds"),photos=ids(b.photoIds,"photoIds",1,5),symptomOther=text(b.symptomOther,"symptomOther",100),categoryOther=text(b.categoryOther,"categoryOther",100),location=text(b.locationDetail,"locationDetail",100),details=text(b.details,"details",500),assetCode=text(b.assetCode,"assetCode",50);
  if(!symptoms.length&&!symptomOther)invalid({symptomIds:"MIN_ITEMS"});
- const teamPhotos=team?ids(team.photoIds,"teamHandled.photoIds",1,5):[],teamNote=team?text(team.note,"teamHandled.note",500,true):"";
+ // CR-079: `mode: "open"` opens the team job to close later (no note / after photos yet); `close` (default) = the F04 record.
+ const mode=team?team.mode??"close":null;if(team&&mode!=="open"&&mode!=="close")invalid({"teamHandled.mode":"INVALID"});
+ const closing=mode==="close",opening=mode==="open";
+ if(opening&&((team.note!=null&&team.note!=="")||(Array.isArray(team.photoIds)&&team.photoIds.length)))invalid({"teamHandled.mode":"OPEN_HAS_RESULT"});
+ const teamPhotos=closing?ids(team.photoIds,"teamHandled.photoIds",1,5):[],teamNote=closing?text(team.note,"teamHandled.note",500,true):"";
  if(teamPhotos.some(id=>photos.includes(id)))invalid({"teamHandled.photoIds":"INVALID"});
  const id=randomUUID();
  await transaction(async db=>{added.delete(db);
@@ -128,10 +134,10 @@ export async function create(u:User,b:Row) {
   const ticketNo=`${fmt.ticket_prefix}-${fmt.ticket_year_format==="be"?year+543:year}-${String(counter.last_no).padStart(fmt.ticket_digits,"0")}`;
   const rank=["critical","high","medium","low"],priority=priorities.length?priorities.map(p=>p.priority).sort((a,b)=>rank.indexOf(a)-rank.indexOf(b))[0]:cat.default_priority;
   const assets=assetCode?await rows("repair.ActiveAssetIDByCode",{code:assetCode},db):[];
-  await query("repair.InsertTicket",{id,ticket_no:ticketNo,status:team?"closed":"in_progress",closed_reason:team?"team_handled":null,closed_at:team?new Date():null,priority,priority_source:priorities.length?"symptom":"category",category_id:categoryId,category_other:nullable(categoryOther),symptom_other:nullable(symptomOther),building_id:buildingId,floor_id:floorId,room_id:roomId,location_detail:nullable(location),details:nullable(details),asset_code:nullable(assetCode),asset_id:assets[0]?.id??null,reporter_id:u.id,created_at:new Date()},db);
+  await query("repair.InsertTicket",{id,ticket_no:ticketNo,status:closing?"closed":opening?"team_working":"in_progress",closed_reason:closing?"team_handled":null,closed_at:closing?new Date():null,priority,priority_source:priorities.length?"symptom":"category",category_id:categoryId,category_other:nullable(categoryOther),symptom_other:nullable(symptomOther),building_id:buildingId,floor_id:floorId,room_id:roomId,location_detail:nullable(location),details:nullable(details),asset_code:nullable(assetCode),asset_id:assets[0]?.id??null,reporter_id:u.id,created_at:new Date()},db);
   await query("repair.InsertTicketSymptoms",{ticket_id:id,symptom_ids:symptoms},db);
   await event(db,id,u,"created");await attach(db,id,u,photos,"report",null);
-  if(team)await event(db,id,u,"team_handled",teamNote,{},teamPhotos,"team");
+  if(closing)await event(db,id,u,"team_handled",teamNote,{},teamPhotos,"team");
   await mail(db,id,u);
  });kickEmails();return repo.detail(id,u);
 }
@@ -140,15 +146,23 @@ export async function action(id:string,action:string,u:User,b:Row) {
  if(action==="follow")report(u);
  if(action==="close")permit(u.permissions,"repair.ticket.close_any");
  if(action==="progress")permit(u.permissions,"repair.ticket.update_progress");
- if(action==="handover")permit(u.permissions,"repair.ticket.handover_any","repair.ticket.team_handle");
+ if(action==="handover"||action==="team-close")permit(u.permissions,"repair.ticket.handover_any","repair.ticket.team_handle");
  await transaction(async db=>{added.delete(db);
   const t=await one("repair.LockTicket",{id},db,"TICKET_NOT_FOUND"),now=new Date();
   if(action==="handover"){
-   if(t.status!=="closed"||t.closed_reason!=="team_handled")fail("NOT_TEAM_HANDLED");
+   // CR-079: also while the team job is still open (team_working).
+   if(t.status!=="team_working"&&(t.status!=="closed"||t.closed_reason!=="team_handled"))fail("NOT_TEAM_HANDLED");
    if(!can(u,"repair.ticket.handover_any")&&!(t.reporter_id===u.id&&can(u,"repair.ticket.team_handle")))fail("FORBIDDEN","forbidden");
    const reason=text(b.reason,"reason",500,true);await query("repair.HandOverTicket",{id,now},db);await event(db,id,u,"handed_over",reason);await mail(db,id,u);return;
   }
   if(t.status==="closed")fail("TICKET_CLOSED","conflict");
+  if(action==="team-close"){
+   // CR-079: the lead who opened the team job (or an Admin - same people as F05) closes it: what the team did + 1-5 after photos (BR-F04-2).
+   if(t.status!=="team_working")fail("NOT_TEAM_WORKING","conflict");
+   if(!can(u,"repair.ticket.handover_any")&&!(t.reporter_id===u.id&&can(u,"repair.ticket.team_handle")))fail("FORBIDDEN","forbidden");
+   const note=text(b.note,"note",500,true),photos=ids(b.photoIds,"photoIds",1,5);
+   await query("repair.TeamCloseTicket",{id,now},db);await event(db,id,u,"team_handled",note,{},photos,"team",now);await mail(db,id,u);return;
+  }
   const state=(want:string)=>{if(t.status!==want)fail("INVALID_STATE","conflict");};
   if((action==="assess"||action==="resolve"||action==="repairer")&&!can(u,"repair.ticket.work"))fail("NOT_TECHNICIAN","forbidden");
   if(action==="assess"){

@@ -37,6 +37,7 @@ const messages: Partial<Record<RepairErrorCode, string>> = {
   CONTRACTOR_NAME_TAKEN: "มีช่างภายนอกชื่อนี้แล้ว",
   ALREADY_FOLLOWING: "คุณติดตามเคสนี้อยู่แล้ว",
   NOT_TEAM_HANDLED: "งานนี้มีการเปลี่ยนแปลง โหลดข้อมูลล่าสุดให้แล้ว",
+  NOT_TEAM_WORKING: "งานนี้มีการเปลี่ยนแปลง โหลดข้อมูลล่าสุดให้แล้ว",
   ASSET_NOT_FOUND: "ไม่พบอุปกรณ์นี้",
   ASSET_CODE_TAKEN: "รหัสนี้มีอุปกรณ์อื่นใช้แล้ว",
   ASSET_CODE_LOCKED: "พิมพ์ป้าย QR ของอุปกรณ์นี้แล้ว จึงเปลี่ยนรหัสไม่ได้", // CR-036 (#32, BR-F13A-5)
@@ -184,6 +185,12 @@ export const followFieldMessages: FieldMessages = {
 export const progressFieldMessages: FieldMessages = {
   note: { REQUIRED: "กรุณาเขียนความคืบหน้า", TOO_LONG: "ไม่เกิน 500 ตัวอักษร" },
   photoIds: { MAX_ITEMS: "แนบได้สูงสุด 5 รูป", INVALID: "มีรูปที่อัปโหลดไม่สำเร็จ ลองใหม่หรือลบรูปนั้น" },
+};
+
+/** #44 ปิดงานทีม (CR-079). */
+export const teamCloseFieldMessages: FieldMessages = {
+  note: { REQUIRED: "กรุณาบอกสิ่งที่ทีมทำ", TOO_LONG: "ไม่เกิน 500 ตัวอักษร" },
+  photoIds: { MIN_ITEMS: "แนบรูปหลังทำอย่างน้อย 1 รูป", MAX_ITEMS: "แนบได้สูงสุด 5 รูป", INVALID: "มีรูปที่อัปโหลดไม่สำเร็จ ลองใหม่หรือลบรูปนั้น" },
 };
 
 export const handoverFieldMessages: FieldMessages = {

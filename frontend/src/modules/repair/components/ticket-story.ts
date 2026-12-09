@@ -204,6 +204,13 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
     desc: `${reporterName} ส่งรายละเอียดและรูป ${ticket.photos.length} รูป`, sub: list(of("subscribed")),
   }];
 
+  // CR-079: a team job opened to close later — the team works on it, then the lead closes it (what was done + after photos).
+  if (ticket.step === "team_working") {
+    stages.push({ key: "work", state: "now", title: "ทีมกำลังแก้ไข", time: dateTime(ticket.createdAt), desc: "หัวหน้าทีมเปิดเคสไว้ แก้เสร็จแล้วบันทึกสิ่งที่ทีมทำและแนบรูปหลังทำเพื่อปิดงาน", sub: transfersIn("received") });
+    stages.push({ key: "review", state: "later", title: "ปิดงาน", desc: "สิ่งที่ทีมทำและรูปหลังทำ · งานนับเป็นผลงานของทีม", sub: [] });
+    return { stages, history: list(events), awaitingReaccept: false, sendBackReason, dateChange: null };
+  }
+
   // รับเรื่อง happens on send (D-060); the technician then sets the date (เริ่มดำเนินการ).
   stages.push(ticket.step === "awaiting_assessment"
     ? { key: "received", state: "now", title: "รับเรื่อง", time: dateTime(ticket.createdAt), desc: viewer === "technician" ? "รอคุณกำหนดวันเสร็จและกดเริ่มดำเนินการ" : "รอช่างกำหนดวันที่คาดว่าจะเสร็จ", sub: [...list(of("team_handled", "handed_over")), ...transfersIn("received")].sort(byTime) }

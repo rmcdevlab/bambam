@@ -34,13 +34,15 @@ import { addDays, CLOSED_LABELS, dateTime, dayLabel, listDate, PRIORITY_LABELS, 
 // CR-075 (owner 2026-12-08): filter `งานที่ดูแล` (Admins only) — only the tickets this Admin looks after (owner Admin of a
 // moved job, else an Admin of its category, set on หมวดงานและอาการ); applies to every tab and its count.
 
-type Tab = "transfer" | "assess" | "repair" | "rating" | "closed";
+// CR-079: tab `ทีมกำลังแก้` — team jobs opened to close later (team_working); no โยกงาน there (nobody to move it from).
+type Tab = "transfer" | "assess" | "repair" | "rating" | "team" | "closed";
 const OPEN_STEPS: TicketStep[] = ["awaiting_assessment", "in_repair", "reworking", "awaiting_rating"];
 const TABS: Record<Tab, { label: string; short?: string; steps: TicketStep[]; count: (c: TicketCounts) => number; empty: string }> = {
   transfer: { label: "รอคุณรับ", steps: OPEN_STEPS, count: (c) => c.transferToMe ?? 0, empty: "ไม่มีงานที่โยกมาให้คุณ · เมื่อ Admin คนอื่นโยกงานมาให้ งานจะขึ้นที่นี่" },
   assess: { label: "รับเรื่อง", steps: ["awaiting_assessment"], count: (c) => c.awaitingAssessment, empty: "ไม่มีงานที่รอช่างเริ่มดำเนินการ" },
   repair: { label: "กำลังดำเนินการ", short: "กำลังซ่อม", steps: ["in_repair", "reworking"], count: (c) => c.inRepair, empty: "ไม่มีงานที่ช่างกำลังดำเนินการ" },
   rating: { label: "รอประเมินตรวจงาน", short: "รอตรวจงาน", steps: ["awaiting_rating"], count: (c) => c.resolved, empty: "ไม่มีงานที่รอผู้แจ้งประเมินตรวจงาน" },
+  team: { label: "ทีมกำลังแก้", steps: ["team_working"], count: (c) => c.teamWorking ?? 0, empty: "ไม่มีงานทีมที่เปิดเคสไว้ · หัวหน้าทีมเปิดเคสไว้ก่อนแล้วปิดงานภายหลังได้" },
   closed: { label: "ปิดแล้ว", steps: ["closed"], count: (c) => c.closed, empty: "ยังไม่มีงานที่ปิดแล้ว" },
 };
 const TAB_KEYS = Object.keys(TABS) as Tab[];
@@ -191,7 +193,7 @@ function Board({ tabs, tab, q, values, sort, page, allow, filtered, change, rese
       <Button type="button" size={size(dense)} className={cn(!dense && "h-11")} disabled={transfer.busy} onClick={() => transfer.accept(t)} aria-label={`รับงาน ${t.ticketNo}`}><Check aria-hidden />รับงาน</Button>
     </>}
     {/* owner 2026-12-02: in the table it is an icon with a tooltip, so the action column never spills over ความเร่งด่วน */}
-    {tab !== "transfer" && tab !== "closed" && allow.transfer && !t.pendingTransfer && (dense
+    {tab !== "transfer" && tab !== "closed" && tab !== "team" && allow.transfer && !t.pendingTransfer && (dense
       ? <Tooltip><TooltipTrigger asChild>
           <Button type="button" variant="ghost" size="icon-lg" onClick={() => transfer.send(t)} aria-label={`โยกงาน ${t.ticketNo}`}><ArrowLeftRight aria-hidden /></Button>
         </TooltipTrigger><TooltipContent>โยกงาน</TooltipContent></Tooltip>
@@ -203,7 +205,7 @@ function Board({ tabs, tab, q, values, sort, page, allow, filtered, change, rese
         </TooltipTrigger><TooltipContent>ปิดงาน</TooltipContent></Tooltip>
       : <Button type="button" variant="ghost" onClick={() => setClosing(t)} aria-label={`ปิดงาน ${t.ticketNo}`}
           className="h-11 text-destructive hover:bg-destructive/5 hover:text-destructive"><CircleX aria-hidden />ปิดงาน</Button>)}
-    {allow.handover && t.closedReason === "team_handled" && <HandoverButton size={dense ? "sm" : "default"} className={cn(!dense && "h-11")} onClick={() => setHandingOver(t)} />}
+    {allow.handover && (t.closedReason === "team_handled" || t.status === "team_working") && <HandoverButton size={dense ? "sm" : "default"} className={cn(!dense && "h-11")} onClick={() => setHandingOver(t)} />}
   </>;
   const goTo = (p: number) => { change({ page: p > 1 ? String(p) : null }); window.scrollTo({ top: 0, behavior: "smooth" }); };
 

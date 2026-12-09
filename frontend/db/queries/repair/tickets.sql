@@ -1,11 +1,12 @@
 -- Step (CR-005) = the progress shown to people, derived from the row:
---   closed → closed · resolved → awaiting_rating · in_progress without work_by → awaiting_assessment (CR-072: a job may
+--   closed → closed · resolved → awaiting_rating · team_working → team_working (CR-079) · in_progress without work_by → awaiting_assessment (CR-072: a job may
 --   start without a date, so the repairer choice marks the start)
 --   · in_progress after a send back → reworking · else in_repair.
 -- The same CASE is repeated in the list / count queries; keep them identical.
 
 -- name: InsertTicket :exec
--- A team-handled record (F04) is created `closed` / `team_handled`; every other ticket `in_progress`.
+-- A team-handled record (F04) is created `closed` / `team_handled`, or `team_working` when the lead opens it to close later
+-- (CR-079); every other ticket `in_progress`.
 INSERT INTO repair.tickets (
     id, ticket_no, status, closed_reason, closed_at, priority, priority_source, category_id, category_other, symptom_other,
     building_id, floor_id, room_id, location_detail, details, asset_code, asset_id, reporter_id, created_at, updated_at
@@ -93,10 +94,13 @@ WHERE (@scope_all::boolean OR (
   AND (cardinality(@steps::text[]) = 0 OR (CASE
         WHEN t.status = 'closed' THEN 'closed'
         WHEN t.status = 'resolved' THEN 'awaiting_rating'
+        WHEN t.status = 'team_working' THEN 'team_working'
         WHEN t.work_by IS NULL THEN 'awaiting_assessment'
         WHEN t.send_back_count > 0 THEN 'reworking'
         ELSE 'in_repair' END) = ANY(@steps::text[]))
   AND (sqlc.narg('closed_reason')::text IS NULL OR t.closed_reason = sqlc.narg('closed_reason')::text)
+  -- CR-079: the lead tab ทีมแก้เอง = team jobs still open (team_working) or closed by the team
+  AND (NOT @team::boolean OR t.status = 'team_working' OR t.closed_reason = 'team_handled')
   AND (sqlc.narg('q')::text IS NULL OR t.ticket_no ILIKE '%' || sqlc.narg('q')::text || '%'
        OR t.location_detail ILIKE '%' || sqlc.narg('q')::text || '%'
        OR rm.name ILIKE '%' || sqlc.narg('q')::text || '%')
@@ -159,10 +163,13 @@ WHERE ((@relation::text IN ('all', 'reported') AND t.reporter_id = @viewer_id)
   AND (cardinality(@steps::text[]) = 0 OR (CASE
         WHEN t.status = 'closed' THEN 'closed'
         WHEN t.status = 'resolved' THEN 'awaiting_rating'
+        WHEN t.status = 'team_working' THEN 'team_working'
         WHEN t.work_by IS NULL THEN 'awaiting_assessment'
         WHEN t.send_back_count > 0 THEN 'reworking'
         ELSE 'in_repair' END) = ANY(@steps::text[]))
   AND (sqlc.narg('closed_reason')::text IS NULL OR t.closed_reason = sqlc.narg('closed_reason')::text)
+  -- CR-079: the lead tab ทีมแก้เอง = team jobs still open (team_working) or closed by the team
+  AND (NOT @team::boolean OR t.status = 'team_working' OR t.closed_reason = 'team_handled')
   AND (sqlc.narg('q')::text IS NULL OR t.ticket_no ILIKE '%' || sqlc.narg('q')::text || '%'
        OR t.location_detail ILIKE '%' || sqlc.narg('q')::text || '%'
        OR rm.name ILIKE '%' || sqlc.narg('q')::text || '%')
@@ -186,10 +193,13 @@ WHERE (@scope_all::boolean OR (
   AND (cardinality(@steps::text[]) = 0 OR (CASE
         WHEN t.status = 'closed' THEN 'closed'
         WHEN t.status = 'resolved' THEN 'awaiting_rating'
+        WHEN t.status = 'team_working' THEN 'team_working'
         WHEN t.work_by IS NULL THEN 'awaiting_assessment'
         WHEN t.send_back_count > 0 THEN 'reworking'
         ELSE 'in_repair' END) = ANY(@steps::text[]))
   AND (sqlc.narg('closed_reason')::text IS NULL OR t.closed_reason = sqlc.narg('closed_reason')::text)
+  -- CR-079: the lead tab ทีมแก้เอง = team jobs still open (team_working) or closed by the team
+  AND (NOT @team::boolean OR t.status = 'team_working' OR t.closed_reason = 'team_handled')
   AND (sqlc.narg('q')::text IS NULL OR t.ticket_no ILIKE '%' || sqlc.narg('q')::text || '%'
        OR t.location_detail ILIKE '%' || sqlc.narg('q')::text || '%'
        OR rm.name ILIKE '%' || sqlc.narg('q')::text || '%')
@@ -214,6 +224,7 @@ SELECT
     count(*) FILTER (WHERE t.status = 'in_progress') AS in_progress_count,
     count(*) FILTER (WHERE t.status = 'resolved') AS resolved_count,
     count(*) FILTER (WHERE t.status = 'closed') AS closed_count,
+    count(*) FILTER (WHERE t.status = 'team_working') AS team_working_count,
     count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NULL) AS awaiting_assessment_count,
     count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL) AS in_repair_count,
     count(*) FILTER (WHERE t.status = 'resolved' AND t.reporter_id = @viewer_id) AS awaiting_my_confirmation_count,
@@ -227,6 +238,8 @@ WHERE (@scope_all::boolean OR (
      OR (@relation::text IN ('all', 'following') AND EXISTS (
             SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = @viewer_id))))
   AND (sqlc.narg('closed_reason')::text IS NULL OR t.closed_reason = sqlc.narg('closed_reason')::text)
+  -- CR-079: the lead tab ทีมแก้เอง = team jobs still open (team_working) or closed by the team
+  AND (NOT @team::boolean OR t.status = 'team_working' OR t.closed_reason = 'team_handled')
   AND (sqlc.narg('q')::text IS NULL OR t.ticket_no ILIKE '%' || sqlc.narg('q')::text || '%'
        OR t.location_detail ILIKE '%' || sqlc.narg('q')::text || '%'
        OR rm.name ILIKE '%' || sqlc.narg('q')::text || '%')
@@ -341,10 +354,16 @@ WHERE id = @id;
 UPDATE repair.tickets SET updated_at = @now WHERE id = @id;
 
 -- name: HandOverTicket :exec
--- F05 (BR-F05-1/3): the same team-handled ticket goes back to the technician, waiting for the assessment.
+-- F05 (BR-F05-1/3): the same team ticket (closed by the team, or still open - CR-079) goes back to the technician, waiting for the assessment.
 -- CR-072: back in the queue → the 24 h assessment reminder counts again from now.
 UPDATE repair.tickets
 SET status = 'in_progress', closed_reason = NULL, closed_at = NULL, assess_reminded_at = NULL, updated_at = @now
+WHERE id = @id;
+
+-- name: TeamCloseTicket :exec
+-- CR-079: the lead who opened a team job (or an Admin) closes it with what the team did + after photos (the event).
+UPDATE repair.tickets
+SET status = 'closed', closed_reason = 'team_handled', closed_at = @now, updated_at = @now
 WHERE id = @id;
 
 -- name: AutoCloseDueTickets :many
@@ -396,7 +415,7 @@ SELECT t.id, t.reporter_id, t.status,
              ELSE @spot::text = '' OR lower(regexp_replace(btrim(coalesce(t.location_detail, '')), '\s+', ' ', 'g')) = @spot::text
         END)::boolean AS blocks_report
 FROM repair.tickets t
-WHERE t.status IN ('in_progress', 'resolved')
+WHERE t.status IN ('in_progress', 'team_working', 'resolved')
   AND t.category_id = @category_id AND t.floor_id = @floor_id
   AND (t.room_id = @room_id
        OR (t.room_id IS NULL AND lower(btrim(t.location_detail)) =

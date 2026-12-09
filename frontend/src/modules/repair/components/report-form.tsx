@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { MascotPanel } from "@/components/shared/mascot";
 import { Picker, type PickerOption } from "@/components/shared/picker";
+import { SegmentedControl } from "@/components/shared/segmented-control";
 import { useIsDesktop } from "@/components/shared/use-media-query";
 import { PriorityBadge } from "@/components/shared/priority-indicator";
 import { useCurrentUser } from "@/components/shared/me-provider";
@@ -69,11 +70,14 @@ type Values = {
   /** บอกจุดเพิ่มเติม (optional extra spot). */
   locationDetail: string;
   teamNote: string;
+  /** CR-079 (team form): `close` = ปิดงานเลย (note + after photos now) · `open` = เปิดเคสไว้ก่อน (close later on S07). */
+  teamMode: "close" | "open";
 };
 const initial: Values = {
   categoryId: "", categoryOther: "", symptomIds: [], symptomOtherOn: false, symptomOther: "", details: "",
-  buildingId: "", floorId: "", roomId: "", locationDetail: "", teamNote: "",
+  buildingId: "", floorId: "", roomId: "", locationDetail: "", teamNote: "", teamMode: "close",
 };
+const TEAM_MODES = [{ value: "close", label: "ปิดงานเลย" }, { value: "open", label: "เปิดเคสไว้ก่อน" }];
 const SPOT_REQUIRED = "กรุณาระบุจุดที่ต่างจากงานเดิม ก่อนดำเนินการต่อ";
 const CATEGORY_CLEARED = "หมวดงานที่เลือกไว้ไม่มีในอาคารประเภทนี้ เลือกใหม่อีกครั้ง";
 const NO_CATEGORY: Partial<Values> = { categoryId: "", categoryOther: "", symptomIds: [], symptomOtherOn: false, symptomOther: "" };
@@ -115,7 +119,7 @@ function validate(values: Values, photos: PhotoItem[], teamPhotos: PhotoItem[] =
   const photoWait = photoBlocker(photos);
   if (photoWait) e.photoIds = photoWait;
   else if (!photos.length) e.photoIds = "ถ่ายหรือแนบรูปปัญหาอย่างน้อย 1 รูป";
-  if (team) {
+  if (team && values.teamMode !== "open") {
     if (!values.teamNote.trim()) e["teamHandled.note"] = "กรุณาบอกสิ่งที่ทีมทำ";
     else if (values.teamNote.length > MAX_DETAILS) e["teamHandled.note"] = "ไม่เกิน 500 ตัวอักษร";
     const teamWait = photoBlocker(teamPhotos);
@@ -131,6 +135,7 @@ const isDirty = (v: Values, photos: PhotoItem[]) =>
 /** Keeps only what still exists in the master data (a draft can be days old; the master can change on submit). */
 function sanitizeValues(input: Partial<Values>, categories: Category[], buildings: Building[]): Values {
   const v = { ...initial, ...input };
+  if (v.teamMode !== "open") v.teamMode = "close";
   const category = categories.find((c) => c.id === v.categoryId);
   if (!category) Object.assign(v, { categoryId: "", categoryOther: "", symptomIds: [], symptomOtherOn: false, symptomOther: "" });
   else {
@@ -344,6 +349,8 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
   const shown = { ...Object.fromEntries(Object.entries(checks).filter(([k]) => attempted.includes(FIELD_STEP[k]))), ...serverErrors };
   const stepDone = (key: StepKey) => !Object.keys(checks).some((k) => FIELD_STEP[k] === key);
   // CR-034 (BR-F02-1a): ถัดไป / the final button cannot be pressed while this step has a missing field; the hint says what.
+  const teamOpen = team && values.teamMode === "open";
+  const submitLabel = teamOpen ? "ยืนยันเปิดเคส" : team ? "ยืนยันบันทึกงานทีม" : "ยืนยันส่งแจ้งซ่อม";
   const missing = Object.entries(checks).find(([k]) => FIELD_STEP[k] === step)?.[1]
     ?? (step === "problem" && checkingDuplicates ? "กำลังตรวจงานที่ตรงกัน…" : "");
   const index = STEPS.findIndex((s) => s.key === step);
@@ -407,14 +414,16 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
     // CR-044: one last check before anything is sent.
     setBusy(false);
     const place = [category?.isOther && values.categoryOther.trim() ? values.categoryOther.trim() : category?.name, room?.name].filter(Boolean).join(" · ");
-    const ok = await confirm(team
+    const ok = await confirm(teamOpen
+      ? { title: "ยืนยันเปิดเคสงานทีม?", description: `${place} — เปิดเคสไว้ก่อน แล้วเพิ่มรูปหลังทำและปิดงานได้ที่หน้ารายละเอียดงาน`, action: "เปิดเคส" }
+      : team
       ? { title: "ยืนยันบันทึกงานทีม?", description: `${place} — บันทึกเป็นงานที่ทีมทำเสร็จแล้ว`, action: "บันทึกงานทีม" }
       : { title: "ยืนยันส่งแจ้งซ่อม?", description: `${place} — ตรวจสอบสถานที่และอาการให้ถูกต้องก่อนส่ง`, action: "ส่งแจ้งซ่อม" });
     if (!ok) { submitting.current = false; return; }
     setBusy(true);
     let photoIds: string[], teamPhotoIds: string[];
     try {
-      [photoIds, teamPhotoIds] = await uploadKeptPhotos([{ items: photos, onChange: setPhotos }, { items: team ? teamPhotos : [], onChange: setTeamPhotos }],
+      [photoIds, teamPhotoIds] = await uploadKeptPhotos([{ items: photos, onChange: setPhotos }, { items: team && !teamOpen ? teamPhotos : [], onChange: setTeamPhotos }],
         (n, m) => setSending(`กำลังส่งรูป ${n}/${m}…`));
     } catch (err: unknown) {
       const refused = errorCode(err) === "PHOTO_TYPE_NOT_ALLOWED" || errorCode(err) === "PHOTO_TOO_LARGE";
@@ -436,7 +445,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
         ...(values.locationDetail.trim() ? { locationDetail: values.locationDetail.trim() } : {}),
         ...(values.details.trim() ? { details: values.details.trim() } : {}),
         photoIds,
-        teamHandled: team ? { note: values.teamNote.trim(), photoIds: teamPhotoIds } : null,
+        teamHandled: teamOpen ? { mode: "open" } : team ? { mode: "close", note: values.teamNote.trim(), photoIds: teamPhotoIds } : null,
         ...(qr?.status === "found" ? { assetCode: qr.asset.code } : {}),
       });
       dropDraft();
@@ -538,6 +547,14 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
   const qrAsset = qr?.status === "found" ? qr.asset : null;
   const visibleCategories = building ? categories.filter((c) => categoryUsedIn(c, building)) : categories;
   const teamFields = canTeam ? <section hidden={!team} aria-label="งานที่ทีมทำ" className="space-y-4 rounded-lg border bg-muted/30 p-4">
+    {/* CR-079: close now (today's record) or open the case and close it later on S07. */}
+    <div className="space-y-2">
+      <SegmentedControl label="ปิดงานตอนนี้หรือภายหลัง" value={values.teamMode} options={TEAM_MODES} onValueChange={(v) => update({ teamMode: v === "open" ? "open" : "close" })} />
+      <p className="text-[13px] leading-5 text-muted-foreground">{teamOpen
+        ? "เปิดเคสไว้ก่อน ทีมแก้เสร็จแล้วค่อยบันทึกสิ่งที่ทำ แนบรูปหลังทำ และปิดงานที่หน้ารายละเอียดงาน · งานไม่ส่งถึงช่าง"
+        : "ทีมแก้เสร็จแล้ว บันทึกสิ่งที่ทำและรูปหลังทำ งานจะปิดทันที"}</p>
+    </div>
+    <div hidden={teamOpen} className="space-y-4">
     <div data-field="teamHandled.note">
       <Label htmlFor="team-note" required>สิ่งที่ทีมทำ</Label>
       <Textarea id="team-note" value={values.teamNote} onChange={e => update({ teamNote: e.target.value })} maxLength={500} rows={4}
@@ -549,6 +566,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
       <PhotoPicker id="team-photoIds" describedBy="team-photos-error" value={teamPhotos} onChange={next => { setTeamPhotos(next); setServerErrors(old => { const result = { ...old }; delete result["teamHandled.photoIds"]; return result; }); }} disabled={busy || following !== null} invalid={!!shown["teamHandled.photoIds"]} />
       <FieldError id="team-photos-error" message={shown["teamHandled.photoIds"]} />
     </div>
+    </div>
   </section> : null;
 
   // CR-019 heading (prototype v4): breadcrumb, guide mascot, title, ล้างแบบฟอร์ม (CR-035: on the primary mascot panel). Leaving stays guarded
@@ -558,7 +576,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
     <MascotPanel pose="guide" size={[84, 120]} priority className="mb-4 lg:mt-3 lg:mb-5"
       aside={dirty && master && <Button type="button" variant="link" className="h-9 px-0" disabled={busy || following !== null} onClick={() => setResetOpen(true)}>ล้างแบบฟอร์ม</Button>}>
       <h1 className="text-2xl leading-9 font-semibold tracking-tight lg:text-[28px] lg:leading-10">{team ? "บันทึกงานโดยทีม BAM" : "แจ้งซ่อมใหม่"}</h1>
-      <p className="mt-0.5 text-sm leading-6 text-primary-foreground/88">{team ? "บันทึกปัญหาที่ทีมแก้ไขแล้ว พร้อมหลักฐานก่อนและหลังดำเนินการ งานจะปิดทันที ไม่ส่งถึงช่าง" : "กรอกทีละขั้น แล้วตรวจข้อมูลก่อนส่งให้ช่าง"} <span className="whitespace-nowrap">· ช่องที่มี <span className="rounded-[4px] bg-card px-1 font-semibold text-destructive">*</span> จำเป็นต้องกรอก</span></p>
+      <p className="mt-0.5 text-sm leading-6 text-primary-foreground/88">{team ? "บันทึกงานที่ทีมแก้ไขเอง ปิดงานทันที หรือเปิดเคสไว้ก่อนแล้วปิดงานภายหลัง ไม่ส่งถึงช่าง" : "กรอกทีละขั้น แล้วตรวจข้อมูลก่อนส่งให้ช่าง"} <span className="whitespace-nowrap">· ช่องที่มี <span className="rounded-[4px] bg-card px-1 font-semibold text-destructive">*</span> จำเป็นต้องกรอก</span></p>
     </MascotPanel>
   </header>;
 
@@ -649,7 +667,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
           <Button type="submit" className={cn("h-11 sm:min-w-45", missing && !busy && "cursor-not-allowed opacity-50 active:translate-y-0")}
             disabled={busy || following !== null || masterReloading} aria-disabled={!!missing || undefined} aria-describedby={missing ? "step-missing" : undefined}>
             {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
-            {sending || (last ? team ? "ยืนยันบันทึกงานทีม" : "ยืนยันส่งแจ้งซ่อม" : "ถัดไป")}
+            {sending || (last ? submitLabel : "ถัดไป")}
             {!busy && (last ? <Send aria-hidden /> : <ChevronRight aria-hidden />)}
           </Button>
           </div>
@@ -668,7 +686,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
     <AlertDialog open={resetOpen} onOpenChange={setResetOpen}><AlertDialogContent className="rounded-xl"><AlertDialogHeader><AlertDialogTitle>ล้างข้อมูลในแบบฟอร์ม?</AlertDialogTitle><AlertDialogDescription>ข้อมูลที่กรอกและรูปที่เลือกจะถูกล้าง</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>เก็บไว้ก่อน</AlertDialogCancel><Button onClick={resetForm}>ล้างแบบฟอร์ม</Button></AlertDialogFooter></AlertDialogContent></AlertDialog>
     {confirmDialog}
     <DuplicateDialog {...duplicateProps} open={duplicateDialog !== null} tickets={duplicateDialog ?? []} onOpenChange={open => { if (!open) setDuplicateDialog(null); }}
-      onCancel={() => guard.leaveBack()} submitLabel={team ? "ยืนยันบันทึกงานทีม" : "ยืนยันส่งแจ้งซ่อม"}
+      onCancel={() => guard.leaveBack()} submitLabel={submitLabel}
       onRetry={() => { setDuplicateDialog(null); window.requestAnimationFrame(() => formRef.current?.requestSubmit()); }} />
   </>;
 }
@@ -973,7 +991,7 @@ function ReviewList({ category, values, priority, building, floor, room, asset, 
     {row("สถานที่", building && floor ? <>{building.name} · {floorLabel(floor.name)}<span className="block">{room ? <b className="font-semibold">{room.name}</b> : dash}{values.locationDetail.trim() && <span className="text-muted-foreground"> · {values.locationDetail.trim()}</span>}</span>{asset && <AssetLine asset={asset} />}</> : dash, "location")}
     {row("ปัญหา", category ? <><b className="font-semibold">{categoryLabel}</b>{symptoms.length > 0 && <span className="block">{symptoms.join(" · ")}</span>}</> : dash, "problem")}
     {row("ความเร่งด่วน", priority ? <span className="flex flex-wrap items-center gap-1.5"><PriorityBadge priority={priority.priority} /><span className="text-muted-foreground">{priority.source === "symptom" ? "จากอาการ" : "ระดับเริ่มต้นของหมวด"}</span></span> : dash)}
-    {team && row("งานที่ทีมทำ", values.teamNote.trim() || <span className="text-muted-foreground">ยังไม่ได้กรอก</span>, "send")}
+    {team && row("งานที่ทีมทำ", values.teamMode === "open" ? <span className="text-muted-foreground">เปิดเคสไว้ก่อน · บันทึกตอนปิดงาน</span> : values.teamNote.trim() || <span className="text-muted-foreground">ยังไม่ได้กรอก</span>, "send")}
   </dl>;
 }
 
@@ -1007,7 +1025,7 @@ function Summary({ category, values, priority, building, floor, room, asset, me,
         {team ? "บันทึกงานโดยทีม BAM" : "แจ้งซ่อมใหม่ · เรียกช่าง"}
       </p>}
       <dl>
-        {team && row("งานที่ทีมทำ", <span aria-hidden className={soft}><CircleCheck className="size-4" /></span>, values.teamNote.trim() || "ยังไม่ได้กรอก", "send")}
+        {team && row("งานที่ทีมทำ", <span aria-hidden className={soft}><CircleCheck className="size-4" /></span>, values.teamMode === "open" ? "เปิดเคสไว้ก่อน · บันทึกตอนปิดงาน" : values.teamNote.trim() || "ยังไม่ได้กรอก", "send")}
         {row("สถานที่", <span aria-hidden className={soft}><MapPin className="size-4.5" /></span>,
           building && floor ? <><b className="font-semibold">{building.name} · {floorLabel(floor.name)}</b><span className="block text-muted-foreground">{room ? room.name : "ยังไม่ได้เลือกห้อง"}{values.locationDetail.trim() && ` · ${values.locationDetail.trim()}`}</span>{asset && <AssetLine asset={asset} />}</> : dash, "location")}
         {row("ปัญหาที่พบ", <CategoryTile icon={category?.icon} />,

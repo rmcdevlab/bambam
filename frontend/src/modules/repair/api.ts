@@ -18,6 +18,7 @@ import {
   mockRoomPlan,
   mockGetAssetTypes,
   mockHandoverTicket,
+  mockTeamCloseTicket,
   mockListMyTickets,
   mockLookupAsset,
   mockTechnicians,
@@ -58,6 +59,7 @@ import type {
   RoomPlan,
   FollowRequest,
   HandoverRequest,
+  TeamCloseRequest,
   MyTicketPage,
   MyTicketsQuery,
   Overview,
@@ -334,6 +336,18 @@ export async function handoverTicket(id: string, req: HandoverRequest): Promise<
     return mock(() => mockHandoverTicket(id, req.reason, mockViewer()), { delayMs: 500 });
   }
   return http.post<TicketDetail>(`${ticketPath(id)}/handover`, req);
+}
+
+/**
+ * #44 S07 ปิดงานทีม (CR-079, `allowedActions` has `team_close`): an open team job → `closed` / `team_handled`.
+ * 403 `FORBIDDEN` · 409 `NOT_TEAM_WORKING` / `TICKET_CLOSED` (refetch) · 422 validation (`note`, `photoIds`).
+ */
+export async function teamCloseTicket(id: string, req: TeamCloseRequest): Promise<TicketDetail> {
+  if (env.useMocks) {
+    if (mockScenario() === "error") return mockFail(mockErrors.network());
+    return mock(() => mockTeamCloseTicket(id, req, mockViewer()), { delayMs: 500 });
+  }
+  return http.post<TicketDetail>(`${ticketPath(id)}/team-close`, req);
 }
 
 // ---- #25 asset lookup (Stage 5 QR, F13-B) ----

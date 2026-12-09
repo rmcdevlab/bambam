@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AlertCircle, ArrowRight, CalendarOff, Eye, HardHat, Info, Loader2, PackageSearch, Phone, Plus, Send, Star, Tags, UserRound, Wrench } from "lucide-react";
+import { AlertCircle, ArrowRight, CalendarOff, CheckCheck, Eye, HardHat, Info, Loader2, PackageSearch, Phone, Plus, Send, Star, Tags, UserRound, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/shared/confirm-action";
 import { useCurrentUser } from "@/components/shared/me-provider";
@@ -14,8 +14,8 @@ import { FormDialog } from "@/components/shared/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { assessTicket, changeRepairer, closeTicket, confirmTicket, getAllContractors, getTechnicians, getTicket, handoverTicket, sendBackTicket, updateProgress } from "../api";
-import { assessFieldMessages, errorCode, errorMessage, fieldErrors, handoverFieldMessages, progressFieldMessages, repairerFieldMessages, reviewFieldMessages } from "../errors";
+import { assessTicket, changeRepairer, closeTicket, confirmTicket, getAllContractors, getTechnicians, getTicket, handoverTicket, sendBackTicket, teamCloseTicket, updateProgress } from "../api";
+import { assessFieldMessages, errorCode, errorMessage, fieldErrors, handoverFieldMessages, progressFieldMessages, repairerFieldMessages, reviewFieldMessages, teamCloseFieldMessages } from "../errors";
 import type { Contractor, StaffRef, TicketDetail, WorkBy } from "../types";
 import { ContractorFormDialog } from "./contractors";
 import { forgetUploads, photoBlocker, PhotoPicker, uploadKeptPhotos, type PhotoItem } from "./photo-picker";
@@ -28,8 +28,9 @@ import { addDays, dayLabel, RATING_LABELS, shortDate, ticketLocation, ticketTitl
 //                               admin      → ปิดงาน (F08-B, Stage 3; also on S11)
 // CR-059: technician / Admin → อัปเดตความคืบหน้า (message + photos) while the job is in repair or reworking.
 // CR-064: technician → เปลี่ยนผู้ซ่อม / ระบุผู้ซ่อม (from จัดหาผ่าน CPO) on an assessed open job.
+// CR-079: the lead who opened a team job (or Admin) → ปิดงานทีม (what the team did + after photos).
 
-type Open = { kind: "assess" } | { kind: "confirm"; score: number } | { kind: "send_back" } | { kind: "resolve" } | { kind: "close" } | { kind: "handover" } | { kind: "progress" } | { kind: "repairer" } | null;
+type Open = { kind: "assess" } | { kind: "confirm"; score: number } | { kind: "send_back" } | { kind: "resolve" } | { kind: "close" } | { kind: "handover" } | { kind: "progress" } | { kind: "repairer" } | { kind: "team_close" } | null;
 
 export function useTicketActions(ticket: TicketDetail, onChanged: (t: TicketDetail) => void, opts: { awaitingReaccept: boolean }) {
   const [open, setOpen] = useState<Open>(null);
@@ -67,6 +68,8 @@ export function useTicketActions(ticket: TicketDetail, onChanged: (t: TicketDeta
       onStale={() => { setOpen(null); getTicket(ticket.id).then(onChanged, err => toast.error(errorMessage(err))); }} />}
     {allowed.has("update_progress") && <ProgressDialog ticket={ticket} open={open?.kind === "progress"} onOpenChange={close}
       onDone={(t) => done(t, "ส่งอัปเดตแล้ว ผู้แจ้งเห็นในหน้างานแล้ว")} onStale={() => { setOpen(null); getTicket(ticket.id).then(onChanged, err => toast.error(errorMessage(err))); }} />}
+    {allowed.has("team_close") && <TeamCloseDialog ticket={ticket} open={open?.kind === "team_close"} onOpenChange={close}
+      onDone={(t) => done(t, "ปิดงานทีมแล้ว · นับเป็นผลงานของทีม")} onStale={() => { setOpen(null); getTicket(ticket.id).then(onChanged, err => toast.error(errorMessage(err))); }} />}
   </>;
   return {
     allowed,
@@ -78,6 +81,7 @@ export function useTicketActions(ticket: TicketDetail, onChanged: (t: TicketDeta
     handover: () => setOpen({ kind: "handover" }),
     updateProgress: () => setOpen({ kind: "progress" }),
     changeRepairer: () => setOpen({ kind: "repairer" }),
+    teamClose: () => setOpen({ kind: "team_close" }),
     dialogs,
   };
 }
@@ -612,6 +616,74 @@ function ProgressDialog({ ticket, open, onOpenChange, onDone, onStale }: DialogP
           <Eye className="mt-0.5 size-4 shrink-0" aria-hidden />ผู้แจ้งและผู้ติดตามจะเห็นข้อความและรูปนี้ใน &ldquo;ความคืบหน้าของงาน&rdquo; ส่งแล้วแก้ไขหรือลบไม่ได้</p>
         <DialogFooter className="gap-2"><DialogClose asChild><Button type="button" variant="outline" disabled={busy}>ยกเลิก</Button></DialogClose>
           <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}{sending || "ส่งอัปเดต"}</Button></DialogFooter>
+      </form>
+      {confirmDialog}
+    </DialogContent>
+  </FormDialog>;
+}
+
+// ---- ปิดงานทีม (CR-079): an open team job — what the team did (1–500) + 1–5 after photos (BR-F04-2) ----
+
+function TeamCloseDialog({ ticket, open, onOpenChange, onDone, onStale }: DialogProps & { onStale: () => void }) {
+  const [confirm, confirmDialog] = useConfirm();
+  const [note, setNote] = useState("");
+  const [photos, setPhotos] = useState<PhotoItem[]>([]);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState("");
+  const reset = () => { setNote(""); setPhotos([]); setErrors({}); };
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    const local: Record<string, string> = {};
+    if (!note.trim()) local.note = "กรุณาบอกสิ่งที่ทีมทำ";
+    const wait = photoBlocker(photos);
+    if (wait) local.photoIds = wait;
+    else if (!photos.length) local.photoIds = "แนบรูปหลังทำอย่างน้อย 1 รูป";
+    if (Object.keys(local).length) { setErrors(local); if (local.note) document.getElementById("team-close-note")?.focus(); return; }
+    if (!(await confirm({ title: "ปิดงานทีม?", description: "งานจะปิดและนับเป็นผลงานของทีม หากต้องใช้ช่างภายหลัง ส่งต่อให้ช่างได้จากหน้านี้", action: "ปิดงาน" }))) return;
+    setBusy(true); setErrors({});
+    let photoIds: string[];
+    try {
+      [photoIds] = await uploadKeptPhotos([{ items: photos, onChange: setPhotos }], (n, m) => setSending(`กำลังส่งรูป ${n}/${m}…`));
+    } catch {
+      setErrors({ photoIds: "ส่งไม่สำเร็จ ลองอีกครั้ง" }); setSending(""); setBusy(false); return;
+    }
+    setSending("");
+    try { onDone(await teamCloseTicket(ticket.id, { note: note.trim(), photoIds })); reset(); }
+    catch (err) {
+      if (errorCode(err) === "PHOTO_NOT_FOUND") setPhotos(forgetUploads);
+      const fields = fieldErrors(err, teamCloseFieldMessages);
+      if (Object.keys(fields).length) setErrors(fields);
+      else {
+        toast.error(errorMessage(err));
+        if (["TICKET_CLOSED", "NOT_TEAM_WORKING", "FORBIDDEN"].includes(errorCode(err) ?? "")) { reset(); onStale(); }
+      }
+    }
+    finally { setBusy(false); }
+  }
+  return <FormDialog open={open} onOpenChange={(o) => { if (busy) return; if (!o) reset(); onOpenChange(o); }}>
+    <DialogContent className={sheetLike}>
+      <form onSubmit={submit} noValidate className="space-y-5">
+        <DialogHeader><DialogTitle className="text-lg">ปิดงานทีม</DialogTitle>
+          <DialogDescription>{ticket.ticketNo} · บันทึกสิ่งที่ทีมทำและแนบรูปหลังทำ แล้วงานจะปิดเป็นผลงานของทีม</DialogDescription></DialogHeader>
+        <div className="space-y-2">
+          <label htmlFor="team-close-note" className="flex items-baseline justify-between gap-2 text-[15px] font-semibold">
+            <span>สิ่งที่ทีมทำ <span className="text-destructive">*</span></span>
+            <span className="text-xs font-normal text-muted-foreground tabular-nums">{note.length}/500</span>
+          </label>
+          <Textarea id="team-close-note" value={note} onChange={(e) => { setNote(e.target.value); setErrors((x) => { const n = { ...x }; delete n.note; return n; }); }} maxLength={500} rows={4}
+            placeholder="เช่น เช็ดพื้นและวางป้ายระวังลื่นแล้ว" aria-invalid={!!errors.note} aria-describedby="team-close-note-error"
+            className="min-h-28 rounded-sm bg-card px-3.5 py-2.5 text-base" />
+          <FieldError id="team-close-note-error" message={errors.note} />
+        </div>
+        <div className="space-y-2">
+          <p className="text-[15px] font-semibold">รูปหลังทำ <span className="text-destructive">*</span> <span className="text-xs font-normal text-muted-foreground">อย่างน้อย 1 รูป · สูงสุด 5 รูป</span></p>
+          <PhotoPicker value={photos} onChange={(v) => { setPhotos(v); setErrors((x) => { const n = { ...x }; delete n.photoIds; return n; }); }} disabled={busy} invalid={!!errors.photoIds} id="team-close-photos" describedBy="team-close-photos-error" />
+          <FieldError id="team-close-photos-error" message={errors.photoIds} />
+        </div>
+        <DialogFooter className="gap-2"><DialogClose asChild><Button type="button" variant="outline" disabled={busy}>ยกเลิก</Button></DialogClose>
+          <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" aria-hidden /> : <CheckCheck aria-hidden />}{sending || "ปิดงานทีม"}</Button></DialogFooter>
       </form>
       {confirmDialog}
     </DialogContent>

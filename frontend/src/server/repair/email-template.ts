@@ -9,7 +9,7 @@
 
 /** `transfer` (CR-065): the Admin on the other side of a โยกงาน action (request / cancel → receiver, accept / decline → sender). */
 export type EmailRole = "reporter" | "subscriber" | "technician" | "admin" | "transfer";
-export type TicketStep = "awaiting_assessment" | "in_repair" | "reworking" | "awaiting_rating" | "closed";
+export type TicketStep = "team_working" | "awaiting_assessment" | "in_repair" | "reworking" | "awaiting_rating" | "closed"; // CR-079: team_working
 
 /** One timeline event of this action, already in the S07 wording (`notify.ts` `describe`). */
 export type EmailEvent = {
@@ -66,7 +66,7 @@ export const emailImage = (file: string) => `cid:${file}@bambam`;
 /** Fits "คุณได้รับอีเมลนี้เพราะเป็น{…}ของงานนี้" — a Latin word keeps a space on both sides. */
 const ROLE_TEXT: Record<EmailRole, string> = { reporter: "ผู้แจ้ง", subscriber: "ผู้ติดตาม", technician: "ช่างผู้รับผิดชอบ", admin: " Admin ผู้ดูแล", transfer: "" };
 const STEP_TEXT: Record<TicketStep, string> = {
-  awaiting_assessment: "รับเรื่อง · รอช่างกำหนดวันเสร็จ", in_repair: "กำลังดำเนินการ", reworking: "แก้ไขตามที่ส่งกลับ",
+  team_working: "ทีมกำลังแก้ไข", awaiting_assessment: "รับเรื่อง · รอช่างกำหนดวันเสร็จ", in_repair: "กำลังดำเนินการ", reworking: "แก้ไขตามที่ส่งกลับ",
   awaiting_rating: "เสร็จ · รอผู้แจ้งประเมินตรวจงาน", closed: "ปิดงานแล้ว",
 };
 
@@ -98,7 +98,7 @@ type Tone = { fg: string; bg: string };
 
 // App step / priority colours (globals.css) with solid tints — e-mail clients need hex, not 10 % alpha.
 const STEP_TONE: Record<TicketStep, Tone> = {
-  awaiting_assessment: { fg: "#8C6600", bg: "#F6F1E3" }, in_repair: { fg: "#2741FA", bg: "#EFF2FF" },
+  team_working: { fg: "#2741FA", bg: "#EFF2FF" }, awaiting_assessment: { fg: "#8C6600", bg: "#F6F1E3" }, in_repair: { fg: "#2741FA", bg: "#EFF2FF" },
   reworking: { fg: "#B42318", bg: "#FBEBEA" }, awaiting_rating: { fg: "#B93D0A", bg: "#FCEEE7" }, closed: { fg: "#0B7A5E", bg: "#E6F3EF" },
 };
 const PRIORITY_TONE: Record<string, string> = { "ฉุกเฉิน": "#B42318", "สูง": "#B54708", "ปกติ": "#2741FA", "ต่ำ": "#475467" };

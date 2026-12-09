@@ -5,6 +5,8 @@ import type { ClosedReason, CostType, Priority, TicketCost, TicketStep, TicketSu
  * ประเมินตรวจงาน. Badge label + soft colours; `awaiting_rating` reads "รอคุณประเมินตรวจงาน" for the reporter.
  */
 export const STEP = {
+  /** CR-079: a team job opened to close later. */
+  team_working: { label: "ทีมกำลังแก้ไข", color: "bg-status-in-progress/10 text-status-in-progress", solid: "bg-status-in-progress", ring: "ring-status-in-progress/15" },
   awaiting_assessment: { label: "รับเรื่อง", color: "bg-status-new/10 text-status-new", solid: "bg-status-new", ring: "ring-status-new/15" },
   in_repair: { label: "กำลังดำเนินการ", color: "bg-status-in-progress/10 text-status-in-progress", solid: "bg-status-in-progress", ring: "ring-status-in-progress/15" },
   reworking: { label: "ส่งกลับให้แก้", color: "bg-status-rework/10 text-status-rework", solid: "bg-status-rework", ring: "ring-status-rework/15" },

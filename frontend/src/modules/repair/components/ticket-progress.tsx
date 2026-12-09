@@ -1,4 +1,4 @@
-import { CircleCheck, ClipboardCheck, Hourglass, RotateCcw, Wrench } from "lucide-react";
+import { CircleCheck, ClipboardCheck, Hourglass, RotateCcw, UsersRound, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { TicketStep, TicketSummary } from "../types";
 import { dayLabel, listDate, shortDate, STEP } from "./ticket-presentation";
@@ -8,7 +8,7 @@ import { dayLabel, listDate, shortDate, STEP } from "./ticket-presentation";
 
 type Tone = "new" | "in-progress" | "rework" | "resolved" | "closed";
 const TONE_OF: Record<TicketStep, Tone> = {
-  awaiting_assessment: "new", in_repair: "in-progress", reworking: "rework", awaiting_rating: "resolved", closed: "closed",
+  team_working: "in-progress", awaiting_assessment: "new", in_repair: "in-progress", reworking: "rework", awaiting_rating: "resolved", closed: "closed",
 };
 const TONE: Record<Tone, { text: string; bg: string; border: string; ring: string }> = {
   new: { text: "text-status-new", bg: "bg-status-new", border: "border-status-new", ring: "ring-status-new/20" },
@@ -17,11 +17,11 @@ const TONE: Record<Tone, { text: string; bg: string; border: string; ring: strin
   resolved: { text: "text-status-resolved", bg: "bg-status-resolved", border: "border-status-resolved", ring: "ring-status-resolved/20" },
   closed: { text: "text-status-closed", bg: "bg-status-closed", border: "border-status-closed", ring: "ring-status-closed/20" },
 };
-const ICONS = { awaiting_assessment: Hourglass, in_repair: Wrench, reworking: RotateCcw, awaiting_rating: ClipboardCheck, closed: CircleCheck };
+const ICONS = { team_working: UsersRound, awaiting_assessment: Hourglass, in_repair: Wrench, reworking: RotateCcw, awaiting_rating: ClipboardCheck, closed: CircleCheck };
 
 /** Step names and the index of the current one (= steps.length when closed). */
 const STAGES = ["แจ้งงาน", "รับเรื่อง", "กำลังดำเนินการ", "เสร็จ", "ประเมินตรวจงาน"];
-const CURRENT: Record<TicketStep, number> = { awaiting_assessment: 1, in_repair: 2, reworking: 2, awaiting_rating: 4, closed: 5 };
+const CURRENT: Record<TicketStep, number> = { team_working: 2, awaiting_assessment: 1, in_repair: 2, reworking: 2, awaiting_rating: 4, closed: 5 };
 function track(ticket: TicketSummary): { steps: string[]; current: number } {
   return { steps: STAGES, current: CURRENT[ticket.step] };
 }
@@ -29,6 +29,7 @@ function track(ticket: TicketSummary): { steps: string[]; current: number } {
 /** Mini label · caption for list rows. */
 export function progressLabel(ticket: TicketSummary): { label: string; caption: string } {
   switch (ticket.step) {
+    case "team_working": return { label: STEP.team_working.label, caption: `เปิดเคสเมื่อ ${listDate(ticket.createdAt)}` };
     case "awaiting_assessment": return { label: "รับเรื่อง", caption: `แจ้งเมื่อ ${listDate(ticket.createdAt)}` };
     case "in_repair": return { label: "กำลังดำเนินการ", caption: ticket.expectedDoneOn ? `คาดว่าเสร็จ ${dayLabel(ticket.expectedDoneOn)}` : "" };
     case "reworking": return { label: "ส่งกลับให้แก้", caption: ticket.expectedDoneOn ? `คาดว่าเสร็จ ${dayLabel(ticket.expectedDoneOn)}` : "ส่งกลับให้แก้แล้ว" };

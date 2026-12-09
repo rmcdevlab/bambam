@@ -1,5 +1,7 @@
 # S07 — รายละเอียดงาน
 
+> **CR-079 (2026-12-09, owner):** `team_working` (badge `ทีมกำลังแก้ไข`, `UsersRound`, in-progress colour). Opener (reporter band): `ทีมกำลังแก้ไขงานนี้` + `แก้เสร็จแล้ว กด ปิดงานทีม …`, buttons `ปิดงานทีม` (primary, `allowedActions` `team_close`) + `ส่งต่อให้ช่าง (ซ่อมเองไม่ได้)`; Admin sees the same two buttons beside `ปิดงาน`, no `โยกงาน`; technician / others: `หัวหน้าทีมเปิดเคสไว้ ทีมกำลังแก้ไขเอง`. Dialog `ปิดงานทีม`: `สิ่งที่ทีมทำ *` (1–500, `กรุณาบอกสิ่งที่ทีมทำ`) + `รูปหลังทำ *` (1–5, `แนบรูปหลังทำอย่างน้อย 1 รูป`) → confirm `ปิดงานทีม?` / `ปิดงาน` → #44 → toast `ปิดงานทีมแล้ว · นับเป็นผลงานของทีม`. Progress: `แจ้งงาน` → `ทีมกำลังแก้ไข` (now) → `ปิดงาน` (later); once closed the team stage shows the note + after photos as before.
+
 Status: APPROVED (2026-10-14) · header card changed by CR-003 (approved 2026-10-14) · layout replaced by CR-011 (approved 2026-10-18) · **refined by CR-012 (approved 2026-10-19)** · **layout replaced by CR-019 (approved 2026-10-24)** · CR-024 applied 2026-10-26 (block below) · CR-034 applied 2026-11-01 (block below) · **print report replaced by CR-039 (approved 2026-11-09)** · CR-045 accepted 2026-11-17 (block below) · CR-052 applied 2026-11-18 (block below) · CR-059 applied 2026-11-23 (block below)
 
 > **CR-065 (approved 2026-12-01) — โยกงาน (F32), Admin only; buttons only from `allowedActions`.**

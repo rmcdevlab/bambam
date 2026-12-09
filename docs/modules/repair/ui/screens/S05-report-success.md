@@ -1,5 +1,7 @@
 # S05 — แจ้งสำเร็จ
 
+> **CR-079 (2026-12-09, owner):** open team job variant (`status = team_working`): title `เปิดเคสงานทีมแล้ว`, sub-line `ทีมกำลังแก้ไข · ไม่ส่งถึงช่าง`, steps `แจ้งงาน · ทีมดำเนินการเอง · ปิดงานแล้ว`, next box `ต่อไป เมื่อทีมแก้เสร็จ เปิดงานนี้แล้วกด “ปิดงานทีม” …`, status row badge `ทีมกำลังแก้ไข` + `ยังไม่ปิดงาน`; `แจ้งเรื่องอื่น` → `/repair/new?mode=team`.
+
 Status: APPROVED (2026-10-14) · team-variant link changed by CR-021 · CR-024 applied 2026-10-26 (block below)
 
 > **CR-024 (approved 2026-10-26):** next-step line per `_common.md` §9 (no "เราจะแจ้งเตือน…").

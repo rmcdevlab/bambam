@@ -10,11 +10,12 @@ export type { Ref };
 
 // ---- enums ----
 
-export const TICKET_STATUSES = ["in_progress", "resolved", "closed"] as const;
+/** CR-079: `team_working` = a team job (F04) opened to close later; never reaches the technician. */
+export const TICKET_STATUSES = ["in_progress", "team_working", "resolved", "closed"] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 /** Progress shown to people (CR-005), derived by the server from status + assessment + send backs. */
-export const TICKET_STEPS = ["awaiting_assessment", "in_repair", "reworking", "awaiting_rating", "closed"] as const;
+export const TICKET_STEPS = ["team_working", "awaiting_assessment", "in_repair", "reworking", "awaiting_rating", "closed"] as const;
 export type TicketStep = (typeof TICKET_STEPS)[number];
 
 export const CLOSED_REASONS = ["confirmed", "auto_closed", "team_handled", "admin_closed"] as const;
@@ -49,6 +50,8 @@ export type ViewerRelation = "reporter" | "subscriber" | "technician" | "none";
  * (#37) while the job is in repair or reworking — technician / Admin (`repair.ticket.update_progress`).
  */
 export type TicketAction = "assess" | "resolve" | "confirm" | "send_back" | "handover" | "close" | "update_progress"
+  /** CR-079: close an open team job (#44) — the lead who opened it, or Admin (same people as `handover`). */
+  | "team_close"
   /** CR-064: change who does the work (#38) on an assessed open job — technician (`repair.ticket.work`). */
   | "change_repairer"
   /** CR-065 (F32): move to another Admin (#40) · accept / decline a move to me (#41 / #42) · cancel my move (#43). */
@@ -280,7 +283,8 @@ export type CreateTicketRequest = {
   assetCode?: string;
   /**
    * F04 (Stage 4): `housekeeper_lead` / `security_lead` only (others → 403 `TEAM_HANDLED_NOT_ALLOWED`);
-   * the ticket is created `closed` / `team_handled`. `null` = a normal report.
+   * the ticket is created `closed` / `team_handled` (`mode: "close"`), or `team_working` to close later (`mode: "open"`, CR-079).
+   * `null` = a normal report.
    */
   teamHandled: TeamHandledRequest | null;
 };
@@ -289,7 +293,13 @@ export type CreateTicketRequest = {
  * #5 `teamHandled` (BR-F04-2): what the team did (1–500) + 1–5 after photos, never the same ids as
  * `photoIds` (→ `teamHandled.photoIds` INVALID).
  */
-export type TeamHandledRequest = { note: string; photoIds: string[] };
+export type TeamHandledRequest =
+  | { mode?: "close"; note: string; photoIds: string[] }
+  /** CR-079: open the case now; what the team did + after photos come with #44 `team-close` (sending them here → 422 `OPEN_HAS_RESULT`). */
+  | { mode: "open" };
+
+/** #44 POST /repair/tickets/{id}/team-close (CR-079): what the team did (1–500) + 1–5 after photos (BR-F04-2). */
+export type TeamCloseRequest = { note: string; photoIds: string[] };
 
 // ---- #6 GET /repair/tickets, #7 GET /repair/tickets/counts ----
 
@@ -304,6 +314,8 @@ export type TicketListQuery = {
   status?: TicketStatus[];
   step?: TicketStep[];
   closedReason?: ClosedReason;
+  /** CR-079: team jobs only — open (`team_working`) or closed by the team (the lead tab ทีมแก้เอง). */
+  team?: boolean;
   /** Ticket number, room name (CR-014) or location text. */
   q?: string;
   /** RFC 3339 */
@@ -330,8 +342,8 @@ export type TicketCountsQuery = Omit<TicketListQuery, "status" | "step" | "page"
 
 // ---- #35 GET /repair/tickets/mine (S06 table, CR-019) ----
 
-/** `closedReason` (CR-021): the lead tab `ทีมแก้เอง` = `relation=reported` + `team_handled`. */
-export type MyTicketsQuery = Pick<TicketListQuery, "relation" | "status" | "step" | "closedReason" | "q" | "page" | "pageSize" | "sort">;
+/** CR-021 / CR-079: the lead tab `ทีมแก้เอง` = `relation=reported` + `team=true` (open and closed team jobs). */
+export type MyTicketsQuery = Pick<TicketListQuery, "relation" | "status" | "step" | "closedReason" | "team" | "q" | "page" | "pageSize" | "sort">;
 
 /** One S06 row: only what the table shows (title joined by the API). `priority` since CR-052. */
 export type MyTicket = Pick<TicketSummary,
@@ -357,6 +369,8 @@ export type TicketCounts = {
   inProgress: number;
   resolved: number;
   closed: number;
+  /** CR-079: open team jobs (`team_working`; absent in older mocks). */
+  teamWorking?: number;
   /** inProgress split: not assessed yet / assessed (incl. reworking). */
   awaitingAssessment: number;
   inRepair: number;
@@ -679,6 +693,8 @@ export type RepairErrorCode =
   | "CONTRACTOR_TYPE_NOT_FOUND"
   | "ALREADY_FOLLOWING"
   | "NOT_TEAM_HANDLED"
+  /** CR-079: #44 on a ticket that is no longer an open team job. */
+  | "NOT_TEAM_WORKING"
   | "ASSET_NOT_FOUND"
   | "ASSET_CODE_TAKEN"
   | "ASSET_CODE_LOCKED"

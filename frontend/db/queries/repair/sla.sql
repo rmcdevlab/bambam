@@ -44,8 +44,8 @@ LEFT JOIN repair.people asg ON asg.id = t.assignee_id
 LEFT JOIN repair.people hp ON hp.id = t.holder_id
 WHERE (t.created_at >= @since OR t.status <> 'closed')
   AND (@source::text = ''
-       OR (@source::text = 'team' AND t.closed_reason = 'team_handled')
-       OR (@source::text = 'technician' AND t.closed_reason IS DISTINCT FROM 'team_handled'))
+       OR (@source::text = 'team' AND (t.closed_reason = 'team_handled' OR t.status = 'team_working'))
+       OR (@source::text = 'technician' AND t.closed_reason IS DISTINCT FROM 'team_handled' AND t.status <> 'team_working'))
   AND (sqlc.narg('building_id')::uuid IS NULL OR t.building_id = sqlc.narg('building_id')::uuid)
   AND (sqlc.narg('floor_id')::uuid IS NULL OR t.floor_id = sqlc.narg('floor_id')::uuid)
   AND (sqlc.narg('category_id')::uuid IS NULL OR t.category_id = sqlc.narg('category_id')::uuid)

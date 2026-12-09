@@ -5,6 +5,9 @@ import { rng } from "./kit";
 // S29 site view ground (CR-033, re-traced from CR-032): per side the paved site, roads with kerbs (the main
 // road with a dashed centre line), parking stall rows with parked cars, landscape and trees. Decorative only: no
 // business data. CR-058: the small unnamed structures (guard house, food courts, store, shops) were removed.
+// CR-080 (owner photo `attachments/cpac-building.png`, the entrance in front of อาคาร 1): two named landmarks come
+// back, modelled on the photo — the Punthai Coffee shop (the plan's 1-SC-F box west of the IN lane) and the guard
+// booth on the island between IN and OUT, with its barriers. Decorative: no site block, no data.
 // 2026-11-17 map detail (owner: "look more like a real map"), generic street furniture, not surveyed: lane edge
 // lines on the main road, zebra crossings where a site road meets it, street lights, the property boundary line.
 //
@@ -18,13 +21,15 @@ import { rng } from "./kit";
 //   the CCTC street, the north / east entrances and the landscape still OSM).
 //
 // Budget (D-130): everything flat is ONE unlit vertex-coloured mesh; cars, trees and street lights are one mesh
-// each (instanced where repeated) — four draw calls and a few thousand triangles per side,
+// each (instanced where repeated), the landmarks one merged mesh — five draw calls and a few thousand triangles per side,
 // no textures, no shadows, nothing animated.
 
 type Pt = readonly [number, number];
 type Line = readonly Pt[];
 /** A row of stalls along a → b; `side` 1 = right of a → b (seen from above, north up), −1 = left. */
 type Row = { a: Pt; b: Pt; side: 1 | -1; deg: number };
+/** A named landmark (CR-080): its centre, its turn (site degrees, block convention) and footprint (m). */
+type Landmark = { kind: "punthai" | "guard"; at: Pt; deg: number; w: number; d: number };
 type Ground = {
   property: Line;
   green: Line[];
@@ -34,6 +39,7 @@ type Ground = {
   lots: Line[];
   rows: Row[];
   trees: Pt[];
+  landmarks: Landmark[];
 };
 
 export type SideCrossing = { at: Pt; to: 1 | 2; road: string };
@@ -45,6 +51,8 @@ const plan = ([px, py]: Pt): Pt => {
   return [PLAN.s * (PLAN.c * dx - PLAN.n * dy), PLAN.s * (PLAN.n * dx + PLAN.c * dy)];
 };
 const planLine = (l: Line): Line => l.map(plan);
+/** A plan angle (degrees, px space) as a site rotation. */
+const planDeg = (deg: number) => deg - 8.13;
 
 const OFFICE: Ground = {
   property: planLine([[540, 595], [577, 500], [1000, 318], [1280, 432], [1382, 215], [1897, 420], [1752, 1055], [1340, 960], [1050, 842]]),
@@ -83,6 +91,12 @@ const OFFICE: Ground = {
     [800, 700], [822, 706], [845, 712], [868, 720], [972, 775], [995, 785], [1018, 795], [1040, 805], [1062, 812],
     [1030, 668], [1060, 676], [1090, 684], [1120, 692], [1150, 700], [1180, 707], [1065, 770], [1095, 778],
   ].map((p) => plan(p as unknown as Pt)),
+  // CR-080: the entrance lanes run at 115° on the plan. Punthai = the 1-SC-F box (10.5 × 4.5 m), front to the IN
+  // lane; the guard island (8.9 × 1.5 m) with the booth just past its north tip.
+  landmarks: [
+    { kind: "punthai", at: plan([910, 711.3]), deg: planDeg(115), w: 10.5, d: 4.5 },
+    { kind: "guard", at: plan([956.7, 731.7]), deg: planDeg(115), w: 17, d: 4 },
+  ],
 };
 
 const RIVERSIDE: Ground = {
@@ -118,6 +132,7 @@ const RIVERSIDE: Ground = {
   // cars along the street east of the CCTC (decorative)
   rows: [{ a: [-216.8, 181.4], b: [-234.8, 223.7], side: -1, deg: 90 }],
   trees: [],
+  landmarks: [],
 };
 
 
@@ -224,7 +239,8 @@ function zebras(k: Track, mains: Track[], out: THREE.BufferGeometry[]) {
 /** Builds the ground of one side; `blocks` (oriented footprints) keep cars, trees and structures off the buildings. */
 export function buildGround(side: 1 | 2, blocks: { x: number; z: number; rotDeg: number; width: number; depth: number }[]) {
   const G = GROUNDS[side];
-  const free = (p: THREE.Vector3, pad: number) => blocks.every((b) => {
+  const marks0 = G.landmarks.map((l) => ({ x: l.at[0], z: l.at[1], rotDeg: l.deg, width: l.w, depth: l.d }));
+  const free = (p: THREE.Vector3, pad: number) => [...blocks, ...marks0].every((b) => {
     const r = (b.rotDeg * Math.PI) / 180, dx = p.x - b.x, dz = p.z - b.z;
     const u = dx * Math.cos(r) + dz * Math.sin(r), v = -dx * Math.sin(r) + dz * Math.cos(r);
     return Math.abs(u) > b.width / 2 + pad || Math.abs(v) > b.depth / 2 + pad;
@@ -283,6 +299,7 @@ export function buildGround(side: 1 | 2, blocks: { x: number; z: number; rotDeg:
   const median = (l: Pole) => tracks.some(({ main, k }) => main && k !== l.k && distTo(k, l.p) < 12);
   const poles = lights(tracks).filter((l) => free(l.p, 1.5) && offRoad(l.p, 0.8) && !(l.main && median(l)));
   if (poles.length) group.add(lightMesh(poles));
+  if (G.landmarks.length) group.add(landmarkMesh(G.landmarks));
   return group;
 }
 
@@ -387,3 +404,71 @@ function treeMesh(points: THREE.Vector3[], rnd: () => number) {
   return mesh;
 }
 
+type Part = THREE.BufferGeometry;
+/** A box in landmark-local space (x along the long side, y up, front = −z), base at y0. */
+const lbox = (w: number, h: number, d: number, x: number, y0: number, z: number, hex: number): Part =>
+  paint(new THREE.BoxGeometry(w, h, d).translate(x, y0 + h / 2, z), hex);
+
+/** A hip roof: eaves w × d at y0, ridge h above along x. */
+function hipRoof(w: number, d: number, h: number, y0: number, hex: number): Part {
+  const r = (w - d) / 2, A = [-w / 2, y0, -d / 2], B = [w / 2, y0, -d / 2], C = [w / 2, y0, d / 2], D = [-w / 2, y0, d / 2];
+  const R1 = [-r, y0 + h, 0], R2 = [r, y0 + h, 0];
+  const tris = [[A, R2, B], [A, R1, R2], [C, R1, D], [C, R2, R1], [B, R2, C], [D, R1, A]]; // outward (CCW seen from outside)
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(tris.flat(2), 3));
+  return paint(g, hex);
+}
+
+const LM = { blue: 0x2c68b8, white: 0xf2f0ea, glass: 0x3c4a56, wood: 0x9a6b45, green: 0x2e9a6a, plinth: 0xbdbab3, red: 0xd43a2f };
+
+/** Punthai Coffee as in the owner's photo: glass shop front, green trim, wooden sign band, blue hip roof. */
+function punthai(w: number, d: number): Part[] {
+  return [
+    lbox(w + 0.3, 0.25, d + 0.3, 0, 0, 0, LM.plinth),
+    lbox(w, 2.6, d, 0, 0.25, 0, 0xefe9df),
+    lbox(w - 0.9, 2.1, 0.08, 0, 0.4, -d / 2 - 0.04, LM.glass), // shop front to the lane
+    lbox(0.08, 2.1, d - 1.2, w / 2 + 0.04, 0.4, 0, LM.glass), // end window towards the road
+    lbox(w + 0.1, 0.18, d + 0.1, 0, 2.85, 0, LM.green),
+    lbox(w + 0.3, 0.8, d + 0.3, 0, 3.03, 0, LM.wood),
+    lbox(3.6, 0.5, 0.06, 0.6, 3.18, -d / 2 - 0.18, 0x2b2420), // sign panel
+    lbox(2.8, 0.14, 0.04, 0.85, 3.36, -d / 2 - 0.22, LM.white), // its lettering
+    lbox(w + 0.7, 0.2, d + 0.7, 0, 3.83, 0, LM.white),
+    hipRoof(w + 0.9, d + 0.9, 1.6, 4.03, LM.blue),
+  ];
+}
+
+/** A barrier: a post and a red / white arm lowered along z (dir ±1). */
+function barrier(x: number, z: number, dir: 1 | -1, len: number): Part[] {
+  const out = [lbox(0.35, 1.05, 0.35, x, 0.18, z, 0x5d6368)];
+  for (let i = 0, n = Math.round(len / 0.5); i < n; i++) out.push(lbox(0.08, 0.1, 0.5, x, 1.0, z + dir * (0.45 + i * 0.5), i % 2 ? LM.white : LM.red));
+  return out;
+}
+
+/** The guard island between IN (+z) and OUT (−z): planted kerb strip, the booth past its north tip (−x), barriers. */
+function guard(): Part[] {
+  const bx = -6.75, bz = -1; // booth centre from the island centre (plan)
+  return [
+    lbox(8.9, 0.16, 1.5, 0, 0, 0, 0xd2d3cd),
+    lbox(8.5, 0.05, 1.1, 0, 0.16, 0, 0x7fae5c),
+    lbox(2.6, 0.15, 2.3, bx, 0, bz, LM.plinth),
+    lbox(2.2, 1.15, 1.9, bx, 0.15, bz, 0xe3e9ef),
+    lbox(2.24, 0.9, 1.94, bx, 1.3, bz, LM.glass), // window band all round
+    lbox(0.7, 1.9, 0.04, bx + 0.4, 0.15, bz - 0.97, 0xcfd8e0), // door to the OUT side
+    lbox(2.2, 0.4, 1.9, bx, 2.2, bz, 0xe3e9ef),
+    lbox(2.8, 0.22, 2.5, bx, 2.6, bz, LM.blue),
+    ...barrier(bx + 0.4, 0.9, 1, 3.5), // IN lane
+    ...barrier(bx + 0.4, bz - 1.4, -1, 3.5), // OUT lane
+  ];
+}
+
+/** The landmarks of a side, merged into one vertex-coloured mesh (one draw call). */
+function landmarkMesh(list: Landmark[]) {
+  const geos = list.flatMap((l) => {
+    const m = new THREE.Matrix4().makeRotationY((-l.deg * Math.PI) / 180).setPosition(l.at[0], 0, l.at[1]);
+    return (l.kind === "punthai" ? punthai(l.w, l.d) : guard()).map((g) => g.applyMatrix4(m));
+  });
+  const geo = mergeGeometries(geos);
+  for (const g of geos) g.dispose();
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+}

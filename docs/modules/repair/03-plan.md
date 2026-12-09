@@ -417,6 +417,13 @@ Frontend only (no API / DB change); Claude builds it (no Codex handoff, D-093). 
 
 ---
 
+**CR-079 rework (approved 2026-12-09, M — team job: open the case now, add photos and close later)**
+- [x] DB: migration `20261209000002` adds status `team_working`; queries: step CASE, `team` filter, `team_working_count`, `TeamCloseTicket`, duplicates count it as open, dashboard `source=team`
+- [x] Server: #5 `teamHandled.mode` (`open` / `close`), #44 `team-close` (opener or `handover_any`), #24 from `team_working`, no โยกงาน, `allowedActions` `team_close`
+- [x] FE contract: types / mocks / api (`teamCloseTicket`, `team` filter, `teamWorking` count)
+- [x] UI: S03 `ปิดงานเลย | เปิดเคสไว้ก่อน`, S05 open variant, S06 tab ทีมแก้เอง (open + closed), S07 band + ปิดงานทีม dialog + story, S11 tab ทีมกำลังแก้, home count, floor lists
+- [x] e2e: `F04-cr079-team-open.spec.ts` (new) + affected specs
+
 ## Stage 4P — CR-025 rework: place first, categories by building type (CR-025)
 
 Status: done — accepted 2026-10-29 (tag `repair-stage-4P`). UI built by Claude (owner request). Covers CR-025 and CR-026 (quality + amendment A1). Settings Stage 4P (S20 / S22 admin screens, settings CR-005) follows this stage's backend.

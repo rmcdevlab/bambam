@@ -37,6 +37,8 @@ export async function act(id: string, op: string, u: User, b: Row) {
   await transaction(async (db) => {
     const t = await one("repair.LockTicket", { id }, db, "TICKET_NOT_FOUND"), now = new Date();
     if (t.status === "closed") fail("TICKET_CLOSED", "conflict");
+    // CR-079: an open team job is not moved (no technician / Admin owner works it yet).
+    if (op === "request" && t.status === "team_working") fail("INVALID_STATE", "conflict");
     const pending = (await rows("repair.LockPendingTransfer", { ticket_id: id }, db))[0];
     if (op === "request") {
       const toId = uuid(b.toUserId, "toUserId"), reason = text(b.reason, "reason", 500, true);

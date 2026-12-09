@@ -1,5 +1,7 @@
 # S06 — ติดตามงานซ่อม
 
+> **CR-079 (2026-12-09, owner):** lead tab `ทีมแก้เอง` = open (`team_working`) and closed team jobs (#35 `team=true`). An open one: status `ทีมกำลังแก้ไข` + caption `แก้เสร็จแล้วกด ปิดงานทีม ในรายละเอียด`, date column `รอปิดงานทีม`, title note ` · ทีมแก้เอง`. Home strip `กำลังดำเนินการ` counts it.
+
 > **CR-052 (2026-11-18):** table gets `ความเร่งด่วน` (priority pill) after `สถานะล่าสุด`; phone / tablet cards show the pill beside the ticket no. Reverses the CR-011 "no priority" rule for this list only (S07 still hides it from reporter / follower).
 
 > **CR-050 (2026-11-17):** `เรียงลำดับ` is its own button beside `ตัวกรอง` (menu: อัปเดตล่าสุดก่อน default · แจ้งล่าสุดก่อน · แจ้งเก่าสุดก่อน), no longer in the sheet. No tickets at all → the list card stays (tabs, search, table headers) with one `ไม่มีข้อมูล` row — `ยังไม่มีงานที่คุณแจ้ง` / `ยังไม่มีงานที่คุณติดตาม`; the mascot `EmptyState` panel is gone (แจ้งซ่อมใหม่ stays in the hero). Same empty table on S09 / S11 / S18.

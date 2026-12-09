@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils";
 
 // CR-074 แดชบอร์ด charts (mockup `ui/mockups/dashboard-sla.html`; dataviz rules): one y-axis, thin columns with a 4px
 // rounded top on a square baseline, a 2px surface gap between parts, recessive grid, a hover / focus tooltip on every
-// mark, and a table view for every chart (the toggle lives in the panel). Colours = app tokens (CSS variables), checked
+// mark, and a table view for every chart (the toggle lives in the panel). Exception (owner 2026-12-09): the trend chart
+// adds the % ปิดงาน line on a second, right-hand % axis, as in the owner's mockup. Colours = app tokens (CSS variables), checked
 // with the palette validator: primary / success and status-new / in-progress / resolved all pass in light mode.
 
 /** Width of a box (ResizeObserver) so the SVG draws at 1:1 and the text keeps its size. */
@@ -51,45 +52,86 @@ export function TipRow({ swatch, label, value }: { swatch?: string; label: strin
 
 export type TrendPoint = { label: string; tipLabel: string; reported: number; closed: number };
 
-/** แนวโน้ม: รับแจ้ง / ปิดงาน grouped columns per month, % ปิดงาน as text under each month (no second axis). */
+/**
+ * % ปิดงาน axis (right) on the same gridlines as the count axis. Owner 2026-12-09: the line runs over the columns — the
+ * lowest month must land above `floor` (a share of the plot height, just over the tallest column); within that, the
+ * highest round lower bound so the line still shows its ups and downs (mockup: 50–100 %).
+ */
+function pctScale(values: number[], segments: number, floor: number) {
+  const low = values.length ? Math.min(...values) : 0, f = Math.min(0.9, floor);
+  const bound = (low - f * 100) / (1 - f); // lo ≤ bound ⇒ (low − lo) / (100 − lo) ≥ f
+  const step = [2, 5, 10, 20, 25, 50].find((s) => 100 - s * segments >= 0 && 100 - s * segments <= bound);
+  const lo = step ? 100 - step * segments : 0;
+  return { lo, ticks: Array.from({ length: segments + 1 }, (_, i) => lo + ((100 - lo) * i) / segments) };
+}
+
+/**
+ * แนวโน้ม: รับแจ้ง / ปิดงาน grouped columns per month (count axis, left) + the % ปิดงาน line (owner 2026-12-09: right
+ * axis 0–100 %, markers, the latest month labelled; months without reports leave a gap).
+ */
 export function TrendChart({ data }: { data: TrendPoint[] }) {
   const [ref, W] = useWidth<HTMLDivElement>();
   const [tip, setTip] = useState<Tip>(null);
   const [hover, setHover] = useState<number | null>(null);
-  const H = 236, L = 34, R = 4, T = 14, B = 52, ph = H - T - B, pw = Math.max(0, W - L - R);
-  const { top, ticks } = scale(Math.max(...data.map((d) => d.reported)));
+  const H = 236, L = 34, R = 40, T = 22, B = 30, ph = H - T - B, pw = Math.max(0, W - L - R);
+  // Columns take at most about half the height so the % line can run over them (owner 2026-12-09).
+  const maxReported = Math.max(...data.map((d) => d.reported));
+  const { top, ticks } = scale(maxReported * 1.8);
   const y = (v: number) => T + ph - (v / top) * ph;
   const slot = pw / Math.max(1, data.length), bw = Math.max(4, Math.min(18, (slot - 18) / 2));
   const pct = (d: TrendPoint) => (d.reported ? (d.closed / d.reported) * 100 : 0);
+  const rates = data.map((d) => (d.reported ? pct(d) : null));
+  const right = pctScale(rates.filter((r): r is number => r !== null), ticks.length - 1, maxReported / top + 0.1);
+  const yp = (v: number) => T + ph - ((Math.max(right.lo, v) - right.lo) / (100 - right.lo)) * ph;
+  const cxOf = (i: number) => L + slot * i + slot / 2;
+  // One path, broken where a month has no reports.
+  const line = rates.reduce((acc, r, i) => (r === null ? acc : `${acc}${i > 0 && rates[i - 1] !== null ? "L" : "M"}${cxOf(i)},${yp(r)}`), "");
+  const lastIndex = rates.findLastIndex((r) => r !== null);
   return <div ref={ref} className="relative" onMouseLeave={() => { setTip(null); setHover(null); }}>
-    {W > 0 && <svg width={W} height={H} role="img" aria-label={`กราฟแนวโน้มงานรับแจ้งและปิดงาน ${data.length} เดือน`}>
-      {ticks.map((t) => <g key={t}>
+    {W > 0 && <svg width={W} height={H} role="img" aria-label={`กราฟแนวโน้มงานรับแจ้ง ปิดงาน และเปอร์เซ็นต์ปิดงาน ${data.length} เดือน`}>
+      {ticks.map((t, j) => <g key={t}>
         <line x1={L} x2={W - R} y1={y(t)} y2={y(t)} className={t ? "stroke-border" : "stroke-input"} />
         <text x={L - 8} y={y(t) + 4} textAnchor="end" fontSize={11.5} className="fill-muted-foreground tabular-nums">{t}</text>
+        {/* whole percentages only (a 3-gridline 0–100 % axis would read 33.3 / 66.7) */}
+        {Number.isInteger(+right.ticks[j].toFixed(3)) && <text x={W - R + 6} y={y(t) + 4} textAnchor="start" fontSize={11.5} className="fill-muted-foreground tabular-nums">{Math.round(right.ticks[j])}%</text>}
       </g>)}
-      <text x={L - 8} y={H - 10} textAnchor="end" fontSize={11} className="fill-muted-foreground">%ปิด</text>
       {data.map((d, i) => {
-        const cx = L + slot * i + slot / 2;
+        const cx = cxOf(i);
+        return <g key={d.label}>
+          {hover === i && <rect x={L + slot * i} y={T} width={slot} height={ph} className="fill-muted" opacity={0.6} />}
+          <path d={colPath(cx - bw - 1, y(d.reported), bw, y(0) - y(d.reported))} className="fill-primary" />
+          <path d={colPath(cx + 1, y(d.closed), bw, y(0) - y(d.closed))} className="fill-primary/55" />
+          <text x={cx} y={H - B + 18} textAnchor="middle" fontSize={12} className="fill-muted-foreground">{d.label}</text>
+        </g>;
+      })}
+      {/* % ปิดงาน: 2px line, 8px markers with a surface ring, the latest month labelled */}
+      <path d={line} fill="none" strokeWidth={2} strokeLinejoin="round" className="stroke-success" />
+      {rates.map((r, i) => r !== null && <circle key={i} cx={cxOf(i)} cy={yp(r)} r={hover === i ? 5 : 4} strokeWidth={2} className="fill-success stroke-card" />)}
+      {lastIndex >= 0 && (() => {
+        // The latest month's % on a pill above its marker (owner mockup), kept inside the plot so it never sits on the axis.
+        const label = `${rates[lastIndex]!.toFixed(1)}%`, pw2 = label.length * 7.4 + 14, ph2 = 22;
+        const px = Math.min(Math.max(cxOf(lastIndex) - pw2 / 2, L), W - R - pw2), py = Math.max(2, yp(rates[lastIndex]!) - ph2 - 9);
+        return <g aria-hidden>
+          <rect x={px} y={py} width={pw2} height={ph2} rx={6} className="fill-success" />
+          <text x={px + pw2 / 2} y={py + 15.5} textAnchor="middle" fontSize={12.5} fontWeight={700} className="fill-card tabular-nums">{label}</text>
+        </g>;
+      })()}
+      {/* hit targets on top of every mark */}
+      {data.map((d, i) => {
+        const cx = cxOf(i);
         const show = (e: { clientX: number; clientY: number } | null) => {
           const box = ref.current!.getBoundingClientRect();
           setHover(i);
           setTip({ x: e ? e.clientX - box.left : cx, y: e ? e.clientY - box.top : T + 30, body: <>
             <b className="mb-0.5 block font-semibold">{d.tipLabel}</b>
             <TipRow swatch="bg-primary" label="รับแจ้ง" value={d.reported} />
-            <TipRow swatch="bg-success" label="ปิดงานแล้ว" value={d.closed} />
-            <TipRow label="% ปิดงาน" value={`${pct(d).toFixed(1)}%`} />
+            <TipRow swatch="bg-primary/55" label="ปิดงานแล้ว" value={d.closed} />
+            <TipRow swatch="bg-success" label="% ปิดงาน" value={d.reported ? `${pct(d).toFixed(1)}%` : "—"} />
           </> });
         };
-        return <g key={d.label}>
-          {hover === i && <rect x={L + slot * i} y={T} width={slot} height={ph} className="fill-muted" opacity={0.6} />}
-          <path d={colPath(cx - bw - 1, y(d.reported), bw, y(0) - y(d.reported))} className="fill-primary" />
-          <path d={colPath(cx + 1, y(d.closed), bw, y(0) - y(d.closed))} className="fill-success" />
-          <text x={cx} y={H - B + 18} textAnchor="middle" fontSize={12} className="fill-muted-foreground">{d.label}</text>
-          <text x={cx} y={H - 10} textAnchor="middle" fontSize={12} fontWeight={600} className="fill-foreground tabular-nums">{d.reported ? `${pct(d).toFixed(0)}%` : "—"}</text>
-          <rect x={L + slot * i} y={T} width={slot} height={ph + 22} fill="transparent" tabIndex={0} className="outline-none focus-visible:stroke-ring"
-            aria-label={`${d.tipLabel} รับแจ้ง ${d.reported} ปิดงาน ${d.closed}`}
-            onMouseMove={(e) => show(e)} onFocus={() => show(null)} onBlur={() => { setTip(null); setHover(null); }} />
-        </g>;
+        return <rect key={d.label} x={L + slot * i} y={T} width={slot} height={ph + 22} fill="transparent" tabIndex={0} className="outline-none focus-visible:stroke-ring"
+          aria-label={`${d.tipLabel} รับแจ้ง ${d.reported} ปิดงาน ${d.closed}${d.reported ? ` ปิดงาน ${pct(d).toFixed(1)}%` : ""}`}
+          onMouseMove={(e) => show(e)} onFocus={() => show(null)} onBlur={() => { setTip(null); setHover(null); }} />;
       })}
     </svg>}
     <Tooltip tip={tip} />

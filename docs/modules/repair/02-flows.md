@@ -1,6 +1,6 @@
 # ระบบแจ้งซ่อม — User flows
 
-Status: APPROVED (2026-10-14) · CR-005 applied 2026-10-15 · CR-008 applied 2026-10-16 · CR-014 applied 2026-10-19 · CR-020 applied 2026-10-24 · CR-024 applied 2026-10-26 (no executive role, no notifications) · CR-025 applied 2026-10-27 (place first, categories by building type) · CR-059 applied 2026-11-23 (progress updates) · CR-065 applied 2026-12-01 (โยกงาน F32, Admin recipients)
+Status: APPROVED (2026-10-14) · CR-005 applied 2026-10-15 · CR-008 applied 2026-10-16 · CR-014 applied 2026-10-19 · CR-020 applied 2026-10-24 · CR-024 applied 2026-10-26 (no executive role, no notifications) · CR-025 applied 2026-10-27 (place first, categories by building type) · CR-059 applied 2026-11-23 (progress updates) · CR-065 applied 2026-12-01 (โยกงาน F32, Admin recipients) · CR-079 applied 2026-12-09 (งานทีม: เปิดเคสไว้ก่อน ปิดงานภายหลัง)
 
 <!-- Written by Claude in /discovery (2026-10-14). Primary source: attachments/BAMBAM-User-Flow02.html (F01–F20).
      IDs from the source are kept. New flows start at F21. "Added by Claude" lists every addition so it can be reviewed.
@@ -12,6 +12,7 @@ Status: APPROVED (2026-10-14) · CR-005 applied 2026-10-15 · CR-008 applied 202
 
 | Status | ขั้น (`step`) | ป้ายบนหน้าจอ | เข้าเมื่อ | ออกเมื่อ |
 |---|---|---|---|---|
+| `team_working` (CR-079) | `team_working` | ทีมกำลังแก้ไข | ทีมเปิดเคสไว้ก่อน (F04) | ปิดงานทีม (F04), ส่งต่อช่าง (F05), Admin ปิด |
 | `in_progress` | `awaiting_assessment` | กำลังดำเนินการ · รอช่างประเมิน | แจ้งซ่อม (F02), ส่งต่อจากทีม (F05) | ช่างประเมิน (F21), Admin ปิด |
 | `in_progress` | `in_repair` | กำลังดำเนินการ · กำลังซ่อม (คาดว่าเสร็จ {วันที่}; ผู้ดำเนินการ CR-006) | ช่างประเมิน (F21) | ช่างบันทึกผล, Admin ปิด |
 | `in_progress` | `reworking` | กำลังดำเนินการ · แก้ไขตามที่ส่งกลับ | ผู้แจ้งส่งกลับ (F07) | ช่างบันทึกผล, Admin ปิด |
@@ -27,6 +28,9 @@ Later (F09): waiting_parts / approval, SLA, escalation.
 stateDiagram-v2
   [*] --> awaiting_assessment: แจ้งซ่อม (F02)
   [*] --> closed: ทีมทำเอง (F04)
+  [*] --> team_working: ทีมเปิดเคสไว้ก่อน (F04, CR-079)
+  team_working --> closed: ปิดงานทีม สิ่งที่ทำ + รูปหลังทำ (F04, CR-079) / Admin ปิด
+  team_working --> awaiting_assessment: ส่งต่อช่าง (F05, CR-079)
   awaiting_assessment --> in_repair: ช่างประเมิน วันคาดเสร็จ (F21)
   in_repair --> awaiting_rating: ช่างบันทึกผล + รูป + ผู้ดำเนินการ (F21)
   awaiting_rating --> reworking: ผู้แจ้งส่งกลับ (F07)
@@ -201,21 +205,27 @@ flowchart TD
 
 ## F04 — งานที่ทีมดำเนินการเอง
 
-- **Actor:** หัวหน้าแม่บ้าน / หัวหน้ารปภ. · **Outcome:** Ticket `closed` (`team_handled`) ทันที ไม่มีแบบประเมิน
+- **Actor:** หัวหน้าแม่บ้าน / หัวหน้ารปภ. · **Outcome:** Ticket `closed` (`team_handled`) ทันที ไม่มีแบบประเมิน · (CR-079) หรือเปิดเคสไว้ก่อน (`team_working`) แล้วปิดงานภายหลัง
 
 ```mermaid
 flowchart TD
   A[หัวหน้าทีมเปิดฟอร์มแจ้งซ่อม] --> B[กรอกข้อมูลงานตาม F02]
   B --> C{ทีมแก้เองได้?}
   C -- ไม่ได้ --> Q[ส่งตามปกติ → ถึงช่าง (CR-005)]
-  C -- ได้ --> D[เลือก ทีมดำเนินการเอง + บันทึกสิ่งที่ทำ + รูปหลังทำ] --> E[ส่ง]
+  C -- ได้ --> M{ปิดงานตอนนี้? CR-079}
+  M -- ปิดงานเลย --> D[บันทึกสิ่งที่ทำ + รูปหลังทำ] --> E[ส่ง]
   E --> F[Ticket closed: team_handled] --> G[ภายหลังต้องใช้ช่าง → F05]
+  M -- เปิดเคสไว้ก่อน --> O[ส่ง → Ticket team_working] --> P[S07 ปิดงานทีม: สิ่งที่ทำ + รูปหลังทำ] --> F
+  O --> G2[แก้เองไม่ได้ → F05]
 ```
 
 **Business rules**
 - BR-F04-1: ตัวเลือก "ทีมดำเนินการเอง" เห็นเฉพาะ `housekeeper_lead`, `security_lead` · เลือกตั้งแต่เปิดฟอร์ม: `เรียกช่าง` | `ทีมแก้เองแล้ว` (CR-009) · (CR-021) เลือกจากทางเข้า ไม่มีตัวสลับในฟอร์ม: ปุ่ม `แจ้งซ่อมใหม่` = เรียกช่าง, ปุ่ม `บันทึกงานที่ทีมแก้แล้ว` ในหน้าติดตามงานซ่อม = ทีม · เปลี่ยนประเภท = ปิดฟอร์มแล้วเริ่มใหม่ (ข้อมูลที่กรอกไม่ถูกบันทึก)
 - BR-F04-2: ต้องกรอก "สิ่งที่ทีมทำ" และ**รูปหลังทำ ≥ 1** (approval 2026-10-14)
 - BR-F04-3: ไม่มีแบบประเมิน ไม่ส่งถึงช่าง แต่ยังผ่านการตรวจงานซ้ำ (F03) ก่อน
+- BR-F04-4 (CR-079): ขั้นสุดท้ายของฟอร์มเลือก `ปิดงานเลย` (BR-F04-2 ตอนส่ง) หรือ `เปิดเคสไว้ก่อน` — ตอนเปิดต้องมีสถานที่ ปัญหา และรูปก่อนทำ ≥ 1 เหมือนแจ้งซ่อม · "สิ่งที่ทีมทำ" + รูปหลังทำ ≥ 1 (BR-F04-2) กรอกตอนกด `ปิดงานทีม` ใน S07
+- BR-F04-5 (CR-079): ปิดงานทีม / ส่งต่อช่างได้เฉพาะหัวหน้าที่เปิดเคส หรือ Admin (เหมือน BR-F05-2)
+- BR-F04-6 (CR-079): ระหว่าง `team_working` งานไม่อยู่ในคิวช่าง ไม่มีเริ่มดำเนินการ ไม่มีโยกงาน ไม่มีอีเมลเตือน 24 ชม. / SLA · นับเป็นงานที่เปิดอยู่ (ตรวจงานซ้ำ F03, ภาพรวมอาคาร) · Admin ปิดงาน (F08-B) ได้ตามปกติ · อีเมลตอนเปิด = กลุ่ม แจ้งงานใหม่ (ไม่มีช่าง เพราะยังไม่มีผู้รับผิดชอบ), ตอนปิด = กลุ่ม ปิดงาน
 
 ## F05 — ส่งต่องานทีมให้ช่าง
 
@@ -229,7 +239,7 @@ flowchart TD
 ```
 
 **Business rules**
-- BR-F05-1: ใช้ได้เฉพาะ Ticket `closed` ที่ `closed_reason = team_handled`
+- BR-F05-1: ใช้ได้เฉพาะ Ticket `closed` ที่ `closed_reason = team_handled` · (CR-079) หรืองานทีมที่ยังเปิดอยู่ (`team_working`)
 - BR-F05-2: หัวหน้าทีมส่งต่อได้เฉพาะงานที่ตัวเองบันทึก; Admin ส่งได้ทุกงานทีม (แก้ gap ในไฟล์แนบ)
 - BR-F05-3: ไม่สร้าง Ticket ใหม่ (ข้อกำหนด 13 ต.ค. 2569)
 

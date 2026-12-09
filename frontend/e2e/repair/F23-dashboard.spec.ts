@@ -54,7 +54,7 @@ test.describe("admin", () => {
     expect(overview.counts.awaitingAssessment).toBe(s11.awaitingAssessment);
     expect(overview.counts.inRepair).toBe(s11.inRepair);
     expect(overview.counts.awaitingRating).toBe(s11.resolved);
-    expect(overview.counts.open).toBe(s11.inProgress + s11.resolved);
+    expect(overview.counts.open).toBe(s11.inProgress + s11.resolved + (s11.teamWorking ?? 0)); // CR-079: open team jobs are open too
 
     const tile = (label: string) => page.getByRole("link").filter({ hasText: label });
     await expect(tile("งานค้างทั้งหมด")).toContainText(String(overview.counts.open));

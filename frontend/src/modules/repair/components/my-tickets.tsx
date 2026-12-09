@@ -39,14 +39,14 @@ const SORTS: (Option & { sort?: TicketSort })[] = [
   { value: "newest", label: "แจ้งล่าสุดก่อน", sort: "createdAt:desc" },
   { value: "oldest", label: "แจ้งเก่าสุดก่อน", sort: "createdAt:asc" },
 ];
-type Relation = { value: string; label: string; query: Pick<MyTicketsQuery, "relation" | "closedReason"> };
+type Relation = { value: string; label: string; query: Pick<MyTicketsQuery, "relation" | "closedReason" | "team"> };
 const RELATIONS: Relation[] = [
   { value: "all", label: "ทั้งหมด", query: { relation: "all" } },
   { value: "reported", label: "ที่ฉันแจ้ง", query: { relation: "reported" } },
   { value: "following", label: "ที่ฉันติดตาม", query: { relation: "following" } },
 ];
-/** Leads only (CR-021): their records still closed as team handled — a handed-over one moves back to ที่ฉันแจ้ง. */
-const TEAM_RELATION: Relation = { value: "team", label: "ทีมแก้เอง", query: { relation: "reported", closedReason: "team_handled" } };
+/** Leads only (CR-021): their team jobs — CR-079: still open (team_working) or closed by the team; a handed-over one moves back to ที่ฉันแจ้ง. */
+const TEAM_RELATION: Relation = { value: "team", label: "ทีมแก้เอง", query: { relation: "reported", team: true } };
 /** Server-side paging (#35 page / pageSize): one page of slim rows per request, never the whole list. */
 const PAGE_SIZE = 10;
 const FOCUS_REFRESH_MS = 30_000;
@@ -181,6 +181,7 @@ function Board({ filters, relation, onReset, toolbar, onPage }: BoardProps) {
 /** Second line under the status: what the viewer is waiting for at this step. */
 function statusCaption(ticket: MyTicket): ReactNode {
   switch (ticket.step) {
+    case "team_working": return "แก้เสร็จแล้วกด ปิดงานทีม ในรายละเอียด";
     case "awaiting_assessment": return "รอช่างกำหนดวันเสร็จ";
     case "in_repair": return "ช่างกำลังดำเนินการ";
     case "reworking": return "ช่างแก้ไขตามที่ส่งกลับ";
@@ -197,6 +198,7 @@ function statusCaption(ticket: MyTicket): ReactNode {
 /** The date the viewer cares about at this step. A send back keeps the old date on the ticket, so it is not shown here. */
 function dueText(ticket: MyTicket): { label: string; value: string; muted: boolean } {
   switch (ticket.step) {
+    case "team_working": return { label: "สถานะ", value: "รอปิดงานทีม", muted: true };
     case "awaiting_assessment": return { label: "คาดว่าจะเสร็จ", value: "รอช่างกำหนด", muted: true };
     case "in_repair": return ticket.expectedDoneOn ? { label: "คาดว่าจะเสร็จ", value: dayLabel(ticket.expectedDoneOn, true), muted: false } : { label: "คาดว่าจะเสร็จ", value: "ยังไม่ระบุวัน", muted: true }; // CR-072: in_repair without a date = started undated
     case "reworking": return { label: "คาดว่าจะเสร็จ", value: "ดูวันใหม่ในรายละเอียด", muted: true };
@@ -205,7 +207,7 @@ function dueText(ticket: MyTicket): { label: string; value: string; muted: boole
 }
 
 /** S06 never shows contractor or staff fields (S06 spec); priority shows since CR-052 (reverses CR-011 for this list). */
-const titleNote = (t: MyTicket) => <>{t.closedReason === "team_handled" && " · ทีมแก้เอง"}{t.viewerRelation === "subscriber" && " · คุณติดตามเคสนี้"}</>;
+const titleNote = (t: MyTicket) => <>{(t.closedReason === "team_handled" || t.status === "team_working") && " · ทีมแก้เอง"}{t.viewerRelation === "subscriber" && " · คุณติดตามเคสนี้"}</>;
 const COLUMNS: Column<MyTicket>[] = [
   { ...ticketColumns.title<MyTicket>(titleNote), className: "w-[30%]" },
   { ...ticketColumns.place<MyTicket>(), className: "w-[17%]" },

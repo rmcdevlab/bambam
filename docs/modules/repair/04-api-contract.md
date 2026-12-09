@@ -1,6 +1,6 @@
 # ระบบแจ้งซ่อม — API contract
 
-Status: APPROVED (2026-10-14) · CR-005 applied 2026-10-15 · CR-008 applied 2026-10-16 · CR-014 applied 2026-10-19 · CR-015, CR-016 applied 2026-10-19 · CR-020 applied 2026-10-24 · CR-024 applied 2026-10-26 (no `executive`, no notification endpoints) · CR-025 / CR-026 applied 2026-10-27 · CR-065 applied 2026-12-01 (โยกงาน #39–#43, #6 / #7 / #8 extended)
+Status: APPROVED (2026-10-14) · CR-005 applied 2026-10-15 · CR-008 applied 2026-10-16 · CR-014 applied 2026-10-19 · CR-015, CR-016 applied 2026-10-19 · CR-020 applied 2026-10-24 · CR-024 applied 2026-10-26 (no `executive`, no notification endpoints) · CR-025 / CR-026 applied 2026-10-27 · CR-065 applied 2026-12-01 (โยกงาน #39–#43, #6 / #7 / #8 extended) · CR-079 applied 2026-12-09 (team job open → close later: `team_working`, #5 `teamHandled.mode`, #44)
 
 <!-- Written by Claude in /stage-plan (2026-10-14). Single source for backend DTOs and frontend types.ts.
      Conventions (envelope, errors, dates, pagination): docs/shared/architecture.md
@@ -46,7 +46,8 @@ Status: APPROVED (2026-10-14) · CR-005 applied 2026-10-15 · CR-008 applied 202
 | 21 | POST | `/api/v1/repair/tickets/{id}/close` | admin closes any open ticket | admin | 3 |
 | 22 | GET | `/api/v1/repair/tickets/duplicates` | open tickets on the same floor + category + room (S04, CR-014) | all | 4 |
 | 23 | POST | `/api/v1/repair/tickets/{id}/follow` | follow an existing case with note + photos | all | 4 |
-| 24 | POST | `/api/v1/repair/tickets/{id}/handover` | team-handled ticket → back to the technician (`in_progress`, CR-005) | lead who recorded it, admin | 4 |
+| 24 | POST | `/api/v1/repair/tickets/{id}/handover` | team-handled ticket → back to the technician (`in_progress`, CR-005); (CR-079) also an open team job (`team_working`) | lead who recorded it, admin | 4 |
+| 44 | POST | `/api/v1/repair/tickets/{id}/team-close` | (CR-079) close an open team job: what the team did + after photos → `closed` / `team_handled` | lead who opened it, admin | 4 |
 | 25 | GET | `/api/v1/repair/assets/{code}` | asset lookup for QR / manual code | all | 5 |
 | 26 | GET | `/api/v1/repair/home` | Home widgets per role (S02) | all | 6 |
 | ~~P4~~ | ~~GET~~ | ~~`/api/v1/notifications`~~ | ~~my notifications, newest first (platform)~~ | ~~all~~ | ~~6~~ removed — no notifications (CR-024) |
@@ -129,8 +130,8 @@ S12's floor ticket list reuses #6 (`scope=all&floorId=…&status=in_progress,res
 }
 ```
 
-- `status`: `in_progress` · `resolved` · `closed` (`new` removed by CR-005). `closedReason`: `confirmed` · `auto_closed` · `team_handled` · `admin_closed` · `null`.
-- `step` (derived, CR-005): `awaiting_assessment` (in progress, no expected date; CR-072: no `workBy` — nobody started it) · `in_repair` · `reworking` (in progress after a send back) · `awaiting_rating` (resolved) · `closed`. Lists, badges and the tracker use `step`.
+- `status`: `in_progress` · (CR-079) `team_working` (a team job opened to close later — never at the technician) · `resolved` · `closed` (`new` removed by CR-005). `closedReason`: `confirmed` · `auto_closed` · `team_handled` · `admin_closed` · `null`.
+- `step` (derived, CR-005): (CR-079) `team_working` (= status `team_working`) · `awaiting_assessment` (in progress, no expected date; CR-072: no `workBy` — nobody started it) · `in_repair` · `reworking` (in progress after a send back) · `awaiting_rating` (resolved) · `closed`. Lists, badges and the tracker use `step`.
 - `priority`: `critical` · `high` · `medium` · `low`.
 - `prioritySource` (CR-008): `symptom` (highest priority of the picked symptoms) · `category` (only "อื่นๆ" symptom → the category's default) · `default` (category "อื่นๆ" → `medium`) · `admin` (removed, CR-015) · `reporter` (tickets created before CR-008).
 - `category` is `null` and `categoryOther` holds the typed category when the reporter picked "อื่นๆ" (CR-008); `symptomOther` = the typed symptom (with or without listed symptoms). Titles join the symptom names, then `symptomOther`.
@@ -267,7 +268,7 @@ Request (normal):
   "teamHandled": null
 }
 ```
-Team handled (Stage 5, leads only, BR-F04-1/2): `"teamHandled": { "note": "เช็ดพื้นและวางป้ายระวังลื่นแล้ว", "photoIds": ["d1…"] }` → ticket is created `closed` / `team_handled`.
+Team handled (Stage 5, leads only, BR-F04-1/2): `"teamHandled": { "note": "เช็ดพื้นและวางป้ายระวังลื่นแล้ว", "photoIds": ["d1…"] }` → ticket is created `closed` / `team_handled`. (CR-079) `"teamHandled": { "mode": "open" }` → created `team_working` with no note / after photos (sent anyway → 400 `teamHandled.mode` OPEN_HAS_RESULT); the lead closes it later with #44. `mode` omitted or `"close"` = the record above.
 
 Rules (CR-008): **no `priority` in the request** — the server sets it (highest symptom priority → category default when only `symptomOther` → `medium` for category "อื่นๆ") and stores `prioritySource`. Required: `categoryId` **or** `categoryOther` (1–100, then `symptomIds` must be empty and `symptomOther` is required); with `categoryId`: ≥ 1 symptom of that category **or** `symptomOther` (1–100); building, floor of that building, 1–5 photos. A `priority` field sent by an old client is ignored. `locationDetail` ≤ 100, `details` ≤ 500, `teamHandled.note` ≤ 500 and 1–5 photos. Ticket number per BR-F02-4/5. New ticket goes after same-priority tickets in its category queue (BR-F02-3, BR-F22-2). The duplicate check is a separate call (#22) made by the FE before this one.
 
@@ -306,7 +307,7 @@ Query: `scope=mine|all` (default `mine`) · `status` (comma list of statuses) ·
 
 ### 35. GET /api/v1/repair/tickets/mine (CR-019)
 (CR-034) Caller needs `repair.ticket.report`, else 403 `FORBIDDEN` (`ไม่มีสิทธิ์ดูรายการนี้`).
-The S06 table's own paging endpoint: one page, only the columns S06 shows. Query: `relation`, `status`, `step`, `closedReason` (CR-021, S06 lead tab `ทีมแก้เอง` = `relation=reported&closedReason=team_handled`), `q`, `sort` as #6 mine (other #6 filters are ignored) · `page` · `pageSize` default **10** (max 100).
+The S06 table's own paging endpoint: one page, only the columns S06 shows. Query: `relation`, `status`, `step`, `closedReason` (CR-021, S06 lead tab `ทีมแก้เอง` = `relation=reported&closedReason=team_handled`; CR-079: `relation=reported&team=true` = open (`team_working`) and closed team jobs — `team` also works on #6 / #7), `q`, `sort` as #6 mine (other #6 filters are ignored) · `page` · `pageSize` default **10** (max 100).
 
 - Always the caller's tickets (reported or followed, BR-F06-1); awaiting my confirmation first (BR-F06-2); same `total` as #6 mine with the same filters.
 - One list query (tickets + category / building / floor / room; the title is joined in SQL) plus one `count(*)` — no people, contractor, photo or symptom-row lookups.
@@ -541,8 +542,19 @@ Request `{ "reason": "ทีมเช็ดแล้วแต่ยังมี�
 
 | Status | code | When | Thai message |
 |---|---|---|---|
-| 422 | `NOT_TEAM_HANDLED` | not `closed` / `team_handled` | งานนี้มีการเปลี่ยนแปลง โหลดข้อมูลล่าสุดให้แล้ว |
+| 422 | `NOT_TEAM_HANDLED` | not `closed` / `team_handled` and not `team_working` (CR-079) | งานนี้มีการเปลี่ยนแปลง โหลดข้อมูลล่าสุดให้แล้ว |
 | 403 | `FORBIDDEN` | lead who did not record it, or other roles (BR-F05-2) | คุณไม่มีสิทธิ์ทำรายการนี้ |
+
+### 44. POST /api/v1/repair/tickets/{id}/team-close (CR-079)
+Request `{ "note": "เช็ดพื้นและวางป้ายระวังลื่นแล้ว", "photoIds": ["d1…"] }` — `note` 1–500, 1–5 after photos (BR-F04-2) → 200 `<TicketDetail>` (`closed` / `team_handled`). Event `team_handled` (note + photos, the same event as a team record) → e-mail group `ปิดงาน`. Offered as `allowedActions` `team_close` to the lead who opened it (`repair.ticket.team_handle`) or `repair.ticket.handover_any`.
+
+| Status | code | When | Thai message |
+|---|---|---|---|
+| 400 | `VALIDATION_FAILED` | `note` REQUIRED / TOO_LONG · `photoIds` MIN_ITEMS / MAX_ITEMS | per field |
+| 403 | `FORBIDDEN` | a lead who did not open it, or other roles | คุณไม่มีสิทธิ์ทำรายการนี้ |
+| 409 | `TICKET_CLOSED` / `NOT_TEAM_WORKING` | already closed / no longer an open team job (e.g. forwarded) | งานนี้มีการเปลี่ยนแปลง โหลดข้อมูลล่าสุดให้แล้ว |
+
+While `team_working`: #9 / #10 / #37 / #38 → 409 `INVALID_STATE`, #40 โยกงาน → 409 `INVALID_STATE` (no `transfer` action); #21 Admin close and #23 follow work as on any open ticket; #22 counts it as open (duplicates); #7 adds `teamWorking`.
 
 ---
 

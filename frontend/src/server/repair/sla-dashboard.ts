@@ -74,7 +74,8 @@ export async function dashboard(u: User, url: URL) {
   const open = tickets.filter((t) => t.status !== "closed");
   const working = open.filter((t) => t.status === "in_progress");
 
-  const team = (t: Row) => t.closed_reason === "team_handled";
+  // CR-079: a team job still open (team_working) is a team job too.
+  const team = (t: Row) => t.closed_reason === "team_handled" || t.status === "team_working";
   // Start within 24 h
   let responseMet = 0, responseMeasured = 0, startHours = 0, started = 0;
   for (const t of inPeriod) {

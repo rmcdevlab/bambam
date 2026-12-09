@@ -30,6 +30,7 @@ import { AgingChart, Donut, TrendChart, type DonutPart } from "./sla-charts";
 // อายุงาน charts · SLA Watchlist + ความพึงพอใจ + BAM Smart Insights. Every number comes from #44. For whoever sees S11.
 // CR-076 (owner 2026-12-09): SLA = the expected date the technician set (no settings); filter การแก้ไข (ส่งช่าง / ทีมแก้เอง);
 // rankings โซน (อาคาร · ชั้น) / หมวดงาน / อาการ; the SLA Watchlist carries the underlined SLA explanation → settings อีเมลแจ้งเตือน (owner 2026-12-09).
+// Order (owner 2026-12-09): KPIs · charts · Watchlist + ความพึงพอใจ · the three rankings · BAM Smart Insights last (full width).
 
 const QUEUE = "/repair/admin/queue";
 /** CR-076: the SLA e-mail conditions on settings อีเมลแจ้งเตือน. */
@@ -96,18 +97,17 @@ export function SlaDashboardScreen() {
               <StatusPanel data={data} />
               <AgingPanel data={data} />
             </section>
+            {/* owner 2026-12-09: Watchlist + ratings · the zone / category / symptom rankings · Insights last */}
+            <section className="mb-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+              <WatchPanel data={data} />
+              <RatingPanel data={data} />
+            </section>
             <section aria-label="พื้นที่ หมวดงาน และอาการที่แจ้งบ่อย" className="mb-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               <ZonesPanel data={data} />
               <CategoriesPanel data={data} />
               <SymptomsPanel data={data} />
             </section>
-            <section className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-              <WatchPanel data={data} />
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-1">
-                <RatingPanel data={data} />
-                <InsightsPanel data={data} />
-              </div>
-            </section>
+            <InsightsPanel data={data} />
           </div>}
     </div>
   );
@@ -163,20 +163,21 @@ function Metric({ icon: Icon, label, value, unit, foot, meter, tone }: {
   const ink = tone === "primary" ? "text-primary" : tone === "attention" ? "text-attention" : tone === "success" ? "text-success" : "";
   const track = tone === "success" ? "bg-success/15" : tone === "attention" ? "bg-attention/15" : "bg-primary/15";
   const fill = tone === "success" ? "bg-success" : tone === "attention" ? "bg-attention" : "bg-primary";
-  return <div className="flex min-w-0 flex-col border-r px-4.5 last:border-r-0 max-sm:px-3.5 max-sm:nth-[2n]:border-r-0">
+  // Rows label · value · meter · foot sit on the panel's subgrid, so values line up even when one label wraps (owner 2026-12-09).
+  return <div className="row-span-4 grid min-w-0 grid-rows-subgrid content-start border-r px-4.5 last:border-r-0 xl:px-3.5 xl:first:pl-4.5 xl:last:pr-4.5 max-sm:px-3.5 max-sm:nth-[2n]:border-r-0 max-sm:nth-3:pt-4">
     <span className="flex items-center gap-1.5 text-[13px] leading-5 text-muted-foreground">{Icon && <Icon className="size-3.5" aria-hidden />}{label}</span>
     <span className={cn("mt-1 text-[28px] leading-tight font-semibold tracking-tight tabular-nums sm:text-[34px]", ink)}>
       {value}{unit && <small className="ml-1 text-[15px] font-medium tracking-normal text-muted-foreground">{unit}</small>}
     </span>
-    {meter !== undefined && <div className={cn("mt-2 h-1.5 overflow-hidden rounded-full", track)} role="img" aria-label={`${meter.toFixed(1)} เปอร์เซ็นต์`}>
+    {meter !== undefined ? <div className={cn("mt-2 h-1.5 self-start overflow-hidden rounded-full", track)} role="img" aria-label={`${meter.toFixed(1)} เปอร์เซ็นต์`}>
       <i className={cn("block h-full rounded-full", fill)} style={{ width: `${Math.min(100, meter)}%` }} />
-    </div>}
-    {foot && <span className="mt-0.5 text-xs leading-4.5 text-muted-foreground">{foot}</span>}
+    </div> : <span aria-hidden />}
+    {foot ? <span className="mt-0.5 text-xs leading-4.5 text-muted-foreground">{foot}</span> : <span aria-hidden />}
   </div>;
 }
 
 const Metrics = ({ children, cols }: { children: ReactNode; cols: 2 | 3 }) =>
-  <div className={cn("grid gap-y-4 pt-0.5 pb-4.5", cols === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2")}>{children}</div>;
+  <div className={cn("grid gap-y-0 pt-0.5 pb-4.5", cols === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2")}>{children}</div>;
 
 const GoLink = ({ href, label }: { href: string; label: string }) =>
   <Button asChild variant="ghost" size="icon" className="size-9 text-muted-foreground"><Link href={href} aria-label={label}><ArrowRight aria-hidden /></Link></Button>;
@@ -198,16 +199,15 @@ function DataTable({ head, rows }: { head: string[]; rows: (string | number)[][]
 // ---- KPI row ----
 
 function Kpis({ data }: { data: SlaDashboard }) {
-  const k = data.kpis, change = k.reportedPrev ? Math.round(((k.reported - k.reportedPrev) / k.reportedPrev) * 100) : null;
+  // owner 2026-12-09: no foot under จำนวนงาน (change vs previous period / ทีมแก้เอง) or เริ่มดำเนินการใน 24 ชม. (average hours · m of n).
+  const k = data.kpis;
   const of = (m: { met: number; measured: number }) => (m.measured ? `${m.met} จาก ${m.measured} งาน` : "ยังไม่มีงานที่วัดได้");
-  const trend = change === null ? "ไม่มีข้อมูลช่วงก่อนหน้า" : change === 0 ? "เท่ากับช่วงก่อนหน้า" : `${change > 0 ? "เพิ่มขึ้น" : "ลดลง"} ${Math.abs(change)}% จากช่วงก่อนหน้า`;
-  return <section aria-label="ตัวชี้วัดหลัก" className="mb-4 grid gap-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_1.4fr]">
+  return <section aria-label="ตัวชี้วัดหลัก" className="mb-4 grid gap-4 md:grid-cols-2 xl:grid-cols-[1.08fr_1fr_1.25fr]">
     <Panel id="kpi-reported" icon={ClipboardList} title="งานแจ้งทั้งหมด" sub={`งานที่แจ้งใน${gap(data.period.label)}`} end={<GoLink href={QUEUE} label="ดูรายการงานแจ้งทั้งหมด" />}>
       <Metrics cols={2}>
-        <Metric label="จำนวนงาน" value={k.reported} unit="งาน" foot={<>{trend}{k.teamHandled > 0 && <span className="block">ทีมแก้เอง {k.teamHandled} งาน</span>}</>} />
+        <Metric label="จำนวนงาน" value={k.reported} unit="งาน" />
         <Metric icon={Timer} label="เริ่มดำเนินการใน 24 ชม." tone="primary" value={pctText(k.response.met, k.response.measured)}
-          meter={k.response.measured ? pctNum(k.response.met, k.response.measured) : undefined}
-          foot={k.response.averageHours === null ? of(k.response) : `เฉลี่ย ${k.response.averageHours} ชม. · ${of(k.response)}`} />
+          meter={k.response.measured ? pctNum(k.response.met, k.response.measured) : undefined} />
       </Metrics>
     </Panel>
     <Panel id="kpi-open" icon={Hourglass} tone="attention" title="งานคงค้าง" sub="ยังไม่ปิดงาน ณ วันนี้" end={<GoLink href={QUEUE} label="ดูงานคงค้าง" />}>
@@ -239,8 +239,9 @@ function TrendPanel({ data }: { data: SlaDashboard }) {
   return <Panel id="chart-trend" icon={TrendingUp} title="แนวโน้มงานแจ้งซ่อมและปิดงาน" sub="6 เดือนล่าสุด · เดือนนี้นับถึงวันนี้" className="md:col-span-2 xl:col-span-1" end={<ViewToggle table={table} onChange={setTable} />}>
     {!table && <div className="flex flex-wrap gap-x-4 gap-y-1 px-4.5 pb-2 text-[12.5px]">
       <span className="inline-flex items-center gap-1.5"><i aria-hidden className="size-2.5 rounded-[3px] bg-primary" />รับแจ้ง</span>
-      <span className="inline-flex items-center gap-1.5"><i aria-hidden className="size-2.5 rounded-[3px] bg-success" />ปิดงานแล้ว</span>
-      <span className="text-muted-foreground">ตัวเลขใต้เดือน = % ปิดงาน</span>
+      <span className="inline-flex items-center gap-1.5"><i aria-hidden className="size-2.5 rounded-[3px] bg-primary/55" />ปิดงานแล้ว</span>
+      {/* owner 2026-12-09: the % ปิดงาน trend line (right axis) */}
+      <span className="inline-flex items-center gap-1.5"><i aria-hidden className="relative h-0.5 w-4 rounded-full bg-success after:absolute after:top-1/2 after:left-1/2 after:size-2 after:-translate-1/2 after:rounded-full after:bg-success" />% ปิดงาน (แกนขวา)</span>
     </div>}
     <div className="px-4.5 pb-4">
       {table ? <DataTable head={["เดือน", "รับแจ้ง", "ปิดงานแล้ว", "% ปิดงาน"]} rows={points.map((p) => [p.tipLabel, p.reported, p.closed, pctText(p.closed, p.reported)])} />
@@ -452,7 +453,7 @@ function InsightsPanel({ data }: { data: SlaDashboard }) {
   if (i.topZone) items.push({ icon: MapPin, body: <><b className="font-semibold">{i.topZone.name}</b> แจ้งซ่อมมากที่สุด {i.topZone.count} งาน</> });
   if (i.topPlace) items.push({ icon: Building2, body: <><b className="font-semibold">{i.topPlace.name}</b> มีงานคงค้างมากที่สุด {i.topPlace.count} งาน</> });
   return <MascotPanel as="section" pose="guide" size={[64, 64]} aria-label="BAM Smart Insights" className="gap-y-3 px-4.5 py-4.5 sm:px-4.5 sm:py-4.5 [&>div:last-child]:w-full"
-    aside={<ul className="grid w-full gap-2">
+    aside={<ul className="grid w-full gap-2 md:grid-cols-2 xl:grid-cols-3">
       {items.length === 0 ? <li className="rounded-xl border border-white/12 bg-white/9 px-3 py-2.5 text-[13.5px]">ยังไม่มีประเด็นที่ต้องติดตามในช่วงนี้</li>
         : items.map((it, n) => <li key={n} className="flex gap-2.5 rounded-xl border border-white/12 bg-white/9 px-3 py-2.5 text-[13.5px] leading-5.25">
           <it.icon className="mt-0.5 size-4.5 shrink-0 text-primary-foreground/85" aria-hidden /><span>{it.body}</span>

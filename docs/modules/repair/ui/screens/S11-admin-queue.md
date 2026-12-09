@@ -1,5 +1,7 @@
 # S11 — คิวงาน (Admin)
 
+> **CR-079 (2026-12-09, owner):** tab `ทีมกำลังแก้` (before `ปิดแล้ว`, count `teamWorking`, step `team_working`, empty `ไม่มีงานทีมที่เปิดเคสไว้ · หัวหน้าทีมเปิดเคสไว้ก่อนแล้วปิดงานภายหลังได้`); rows offer `ส่งต่อให้ช่าง` + `ปิดงาน`, never `โยกงาน`.
+
 > **CR-075 (2026-12-08, owner):** `ตัวกรอง` sheet starts with **งานที่ดูแล** (`ทุกงาน` · `เฉพาะงานที่ฉันดูแล`), shown to Admins only (`repair.ticket.transfer`); route `&owner=me`, chip `งานที่ดูแล: เฉพาะงานที่ฉันดูแล`; #6 / #7 `adminOwner=me` — the tickets this Admin looks after (owner Admin of a moved job, else an Admin of its category). Tabs and counts follow it.
 
 > **CR-065 (approved 2026-12-01) — โยกงาน (F32):**

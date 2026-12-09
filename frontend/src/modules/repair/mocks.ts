@@ -38,6 +38,7 @@ import type {
   TicketDetail,
   MyTicketPage,
   MyTicketsQuery,
+  TeamCloseRequest,
   TicketListQuery,
   TicketPage,
   TicketStatus,
@@ -784,6 +785,7 @@ function withActions(t: TicketDetail, v: Viewer): TicketDetail {
   if (t.status === "in_progress" && t.expectedDoneOn && can(v, PERM.ticketUpdateProgress)) allowedActions.push("update_progress"); // CR-059
   if (t.status === "resolved" && t.reporter.id === v.id) allowedActions.push("confirm", "send_back");
   if (can(v, PERM.ticketCloseAny) && t.status !== "closed") allowedActions.push("close");
+  if (t.status === "team_working" && ownsTeamJob(t, v)) allowedActions.push("team_close");
   if (canHandOver(t, v)) allowedActions.push("handover");
   return { ...t, allowedActions, blockedActions };
 }
@@ -791,9 +793,12 @@ function withActions(t: TicketDetail, v: Viewer): TicketDetail {
 const isLead = (v: Viewer) => can(v, PERM.ticketTeamHandle);
 const handsOverAny = (v: Viewer) => can(v, PERM.ticketHandoverAny);
 
-/** BR-F05-1/2: a team-handled ticket, by the lead who recorded it or by `handover_any` (admin). */
+/** BR-F05-2 / CR-079: the lead who recorded the team job, or `handover_any` (admin). */
+const ownsTeamJob = (t: TicketSummary, v: Viewer) => handsOverAny(v) || (isLead(v) && t.reporter.id === v.id);
+
+/** BR-F05-1/2 (CR-079: also while the team job is open). */
 function canHandOver(t: TicketSummary, v: Viewer) {
-  return t.status === "closed" && t.closedReason === "team_handled" && (handsOverAny(v) || (isLead(v) && t.reporter.id === v.id));
+  return (t.status === "team_working" || (t.status === "closed" && t.closedReason === "team_handled")) && ownsTeamJob(t, v);
 }
 
 function actorOf(v: Viewer): PersonRef {
@@ -827,6 +832,7 @@ function matches(t: TicketSummary, q: TicketCountsQuery, v: Viewer): boolean {
     if (rel === "reported" ? !reported : rel === "following" ? !following : !(reported || following)) return false;
   }
   if (q.closedReason && t.closedReason !== q.closedReason) return false;
+  if (q.team && t.status !== "team_working" && t.closedReason !== "team_handled") return false;
   if (q.q) {
     const needle = q.q.toLowerCase();
     const texts = [t.ticketNo, t.locationDetail ?? "", t.room?.name ?? ""];
@@ -906,6 +912,7 @@ export function mockTicketCounts(q: TicketCountsQuery, v: Viewer): TicketCounts 
     inProgress: count("in_progress"),
     resolved: count("resolved"),
     closed: count("closed"),
+    teamWorking: count("team_working"),
     awaitingAssessment: list.filter((t) => t.step === "awaiting_assessment").length,
     inRepair: list.filter((t) => t.step === "in_repair" || t.step === "reworking").length,
     awaitingMyConfirmation: list.filter((t) => t.status === "resolved" && t.reporter.id === v.id).length,
@@ -996,10 +1003,29 @@ export function mockHandoverTicket(id: string, reason: string, v: Viewer): Ticke
   const t = store.tickets.find((x) => x.id === id);
   if (!t) throw mockErrors.notFound();
   if (!handsOverAny(v) && t.reporter.id !== v.id) throw mockErrors.forbidden();
-  if (t.status !== "closed" || t.closedReason !== "team_handled") throw new ApiError(422, "NOT_TEAM_HANDLED", "mock: not team handled");
+  if (t.status !== "team_working" && (t.status !== "closed" || t.closedReason !== "team_handled")) throw new ApiError(422, "NOT_TEAM_HANDLED", "mock: not team handled");
   const now = new Date().toISOString();
   Object.assign(t, { status: "in_progress", step: "awaiting_assessment", closedReason: null, closedAt: null, updatedAt: now });
   t.timeline = [ev("handed_over", actorOf(v), now, { note: text }), ...t.timeline];
+  return mockTicketDetail(id, v);
+}
+
+/** #44 (CR-079): same rules as the server — the lead who opened it or admin, note 1–500 + 1–5 after photos. */
+export function mockTeamCloseTicket(id: string, req: TeamCloseRequest, v: Viewer): TicketDetail {
+  if (!handsOverAny(v) && !isLead(v)) throw mockErrors.forbidden();
+  const t = store.tickets.find((x) => x.id === id);
+  if (!t) throw mockErrors.notFound();
+  if (!ownsTeamJob(t, v)) throw mockErrors.forbidden();
+  if (t.status !== "team_working") throw new ApiError(409, t.status === "closed" ? "TICKET_CLOSED" : "NOT_TEAM_WORKING", "mock: not an open team job");
+  const note = req.note.trim(), fields: Record<string, string> = {};
+  if (!note) fields.note = "REQUIRED"; else if (note.length > 500) fields.note = "TOO_LONG";
+  if (req.photoIds.length === 0) fields.photoIds = "MIN_ITEMS"; else if (req.photoIds.length > 5) fields.photoIds = "MAX_ITEMS";
+  if (Object.keys(fields).length) throw new ApiError(400, "VALIDATION_FAILED", "mock: team close", fields);
+  const photos = req.photoIds.map((pid) => store.photos.get(pid));
+  if (photos.some((p) => !p)) throw new ApiError(422, "PHOTO_NOT_FOUND", "mock: photo not uploaded in this session");
+  const now = new Date().toISOString();
+  Object.assign(t, { status: "closed", step: "closed", closedReason: "team_handled", closedAt: now, updatedAt: now });
+  t.timeline = [ev("team_handled", actorOf(v), now, { note, photos: photos as Photo[] }), ...t.timeline];
   return mockTicketDetail(id, v);
 }
 
@@ -1009,9 +1035,12 @@ export function mockHandoverTicket(id: string, reason: string, v: Viewer): Ticke
  * Refused like #5 when an open ticket matches (CR-009).
  */
 export function mockCreateTicket(req: CreateTicketRequest, reporter: PersonRef, v: Viewer): TicketDetail {
-  const team = req.teamHandled ?? null;
+  const teamReq = req.teamHandled ?? null;
+  if (teamReq && !isLead(v)) throw new ApiError(403, "TEAM_HANDLED_NOT_ALLOWED", "mock: team handled is for leads");
+  // CR-079: `mode: "open"` → team_working (no note / after photos yet).
+  const opening = teamReq?.mode === "open";
+  const team = teamReq && teamReq.mode !== "open" ? teamReq : null;
   if (team) {
-    if (!isLead(v)) throw new ApiError(403, "TEAM_HANDLED_NOT_ALLOWED", "mock: team handled is for leads");
     const note = team.note.trim();
     const fields: Record<string, string> = {};
     if (!note) fields["teamHandled.note"] = "REQUIRED";
@@ -1051,8 +1080,8 @@ export function mockCreateTicket(req: CreateTicketRequest, reporter: PersonRef, 
   const detail: TicketDetail = {
     id: crypto.randomUUID(),
     ticketNo: `RP-2569-${n.toString().padStart(6, "0")}`,
-    status: team ? "closed" : "in_progress",
-    step: team ? "closed" : "awaiting_assessment",
+    status: team ? "closed" : opening ? "team_working" : "in_progress",
+    step: team ? "closed" : opening ? "team_working" : "awaiting_assessment",
     closedReason: team ? "team_handled" : null,
     priority,
     prioritySource: source,

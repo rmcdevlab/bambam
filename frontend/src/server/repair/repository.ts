@@ -7,7 +7,7 @@ export const photo = (id:string)=>({id,thumbUrl:appPath(`/api/v1/repair/photos/$
 export const staff=(r:Row,p:string)=>r[`${p}_id`]?{...ref(r,p),roleName:r[`${p}_role_name`]}:null;
 export const person=(r:Row,p:string)=>r[`${p}_id`]?{...ref(r,p),department:r[`${p}_department`]??null}:null;
 // CR-072: "awaiting assessment" = nobody started the job (no repairer chosen), not "no date" — a job may start without one.
-export function step(r:Row) {return r.status==="closed"?"closed":r.status==="resolved"?"awaiting_rating":!r.work_by?"awaiting_assessment":r.send_back_count>0?"reworking":"in_repair";}
+export function step(r:Row) {return r.status==="closed"?"closed":r.status==="resolved"?"awaiting_rating":r.status==="team_working"?"team_working":!r.work_by?"awaiting_assessment":r.send_back_count>0?"reworking":"in_repair";}
 /** CR-065: a pending move as the API shows it (`TicketSummary.pendingTransfer`). */
 export const transferOf=(t:Row|undefined)=>t?{id:t.id,from:person(t,"from"),to:person(t,"to"),reason:t.reason,at:t.created_at}:null;
 export async function summary(r:Row,u:User,db?:DB) {
@@ -51,13 +51,17 @@ export async function detail(id:string,u:User,db?:DB) {
  if(r.status!=="closed"&&u.permissions.includes("repair.ticket.close_any"))actions.push("close");
  // CR-065 (F32): move (Admin, nothing pending) · accept / decline (the receiver) · cancel (the sender).
  const pending=r.status!=="closed"?(await rows("repair.PendingTransfersForTickets",{ticket_ids:[id]},db))[0]:undefined;
- if(r.status!=="closed"&&!pending&&u.permissions.includes("repair.ticket.transfer"))actions.push("transfer");
+ // CR-079: an open team job (team_working) has no technician / Admin owner working it yet → nothing to move.
+ if(r.status!=="closed"&&r.status!=="team_working"&&!pending&&u.permissions.includes("repair.ticket.transfer"))actions.push("transfer");
  if(pending?.to_id===u.id)actions.push("accept_transfer","decline_transfer");
  if(pending?.from_id===u.id)actions.push("cancel_transfer");
  let ownerAdmin=null;
  if(staff){const owners=await rows("repair.TicketAdminOwners",{ticket_id:id},db),own=owners.filter(o=>o.kind==="owner"),cat=owners.filter(o=>o.kind==="category");
   ownerAdmin=own.length?{kind:"owner",admins:own.map(o=>({id:o.id,name:o.name,department:o.department??null}))}:cat.length?{kind:"category",admins:cat.map(o=>({id:o.id,name:o.name,department:o.department??null}))}:{kind:"all",admins:[]};}
- if(r.closed_reason==="team_handled"&&(u.permissions.includes("repair.ticket.handover_any")||(r.reporter_id===u.id&&u.permissions.includes("repair.ticket.team_handle"))))actions.push("handover");
+ // F05 + CR-079: forward a team job (closed by the team, or still open) · close an open one (the lead who opened it, or Admin).
+ const teamLead=u.permissions.includes("repair.ticket.handover_any")||(r.reporter_id===u.id&&u.permissions.includes("repair.ticket.team_handle"));
+ if(teamLead&&r.status==="team_working")actions.push("team_close");
+ if(teamLead&&(r.closed_reason==="team_handled"||r.status==="team_working"))actions.push("handover");
  return {...s,details:r.details,asset:r.linked_asset_code?{code:r.linked_asset_code,name:r.linked_asset_name}:null,
  photos:photos.filter(p=>p.kind==="report").map(p=>photo(p.photo_id)),subscriberCount:Number(r.subscriber_count),ratingComment:r.rating_comment,
  result:r.result_note==null?null:{note:r.result_note,photos:byEvent(events.find(e=>e.type==="resolved")?.id),by:person(r,"resolved_by"),at:r.resolved_at,

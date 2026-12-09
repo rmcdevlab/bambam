@@ -5,8 +5,8 @@ import { BackButton } from "@/components/shared/back-button";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Tabs } from "radix-ui";
 import {
-  ArrowLeftRight, CalendarClock, Camera, Check, ChevronRight, CircleCheck, CircleX, ClipboardList, Clock, Copy, FileDown, FileText, FolderCheck, Hourglass,
-  Image as ImageIcon, List, MapPin, Megaphone, MessageSquarePlus, PackageSearch, Plus, Receipt, RotateCcw, Star, UserCog, UserRound, Wrench, X, type LucideIcon,
+  ArrowLeftRight, CalendarClock, Camera, Check, CheckCheck, ChevronRight, CircleCheck, CircleX, ClipboardList, Clock, Copy, FileDown, FileText, FolderCheck, Hourglass,
+  Image as ImageIcon, List, MapPin, Megaphone, MessageSquarePlus, PackageSearch, Plus, Receipt, RotateCcw, Star, UserCog, UserRound, UsersRound, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PriorityBadge } from "@/components/shared/priority-indicator";
@@ -43,7 +43,7 @@ import { useTicket } from "./use-ticket";
 // รับงาน / ไม่รับ, sender: ยกเลิกการโยก); staff see `Admin ผู้ดูแล` in the info tab and the moves in the timeline.
 
 const STEP_ICON: Record<TicketStep, LucideIcon> = {
-  awaiting_assessment: Clock, in_repair: Wrench, reworking: RotateCcw, awaiting_rating: Star, closed: FolderCheck,
+  team_working: UsersRound, awaiting_assessment: Clock, in_repair: Wrench, reworking: RotateCcw, awaiting_rating: Star, closed: FolderCheck,
 };
 
 export function TicketDetailScreen({ id }: { id: string }) {
@@ -228,6 +228,9 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
     const cpo = ticket.workBy === "cpo";
     const repairer = () => { if (actions.allowed.has("change_repairer")) buttons.push(cpo ? primary("ระบุผู้ซ่อม", UserCog, actions.changeRepairer) : outline("เปลี่ยนผู้ซ่อม", UserCog, actions.changeRepairer)); };
     switch (ticket.step) {
+      case "team_working":
+        title = "ทีมกำลังแก้ไขงานนี้เอง"; desc = "หัวหน้าทีมเปิดเคสไว้และจะปิดงานเอง งานนี้ไม่ต้องให้ช่างดำเนินการ เว้นแต่ทีมส่งต่อให้ช่าง";
+        break;
       case "awaiting_assessment":
         icon = ClipboardList; title = "งานใหม่ รอคุณเริ่มดำเนินการ";
         desc = `ความเร่งด่วน${PRIORITY_LABELS[ticket.priority]} · กำหนดวันที่คาดว่าจะเสร็จและผู้ดำเนินการซ่อม ผู้แจ้งจะเห็นวันที่ในหน้างานทันที`;
@@ -272,6 +275,11 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
     }
   } else if (viewer === "reporter") {
     switch (ticket.step) {
+      case "team_working":
+        // CR-079: the lead opened the team job to close later.
+        title = "ทีมกำลังแก้ไขงานนี้";
+        desc = actions.allowed.has("team_close") ? "แก้เสร็จแล้ว กด ปิดงานทีม บันทึกสิ่งที่ทีมทำและแนบรูปหลังทำ · ถ้าทีมแก้เองไม่ได้ ส่งต่อให้ช่างได้" : "หัวหน้าทีมจะปิดงานเมื่อแก้เสร็จ";
+        break;
       case "awaiting_assessment":
         title = "รับเรื่องแล้ว รอช่างกำหนดวันเสร็จ"; desc = "ตอนนี้คุณยังไม่ต้องทำอะไร เมื่อช่างกำหนดวันที่คาดว่าจะเสร็จ วันที่จะแสดงที่หน้านี้"; break;
       case "in_repair":
@@ -299,6 +307,7 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
   } else {
     // Follower, staff: what is happening; `close_any` closes from here (F08-B, below).
     const line: Record<TicketStep, string> = {
+      team_working: "หัวหน้าทีมเปิดเคสไว้ ทีมกำลังแก้ไขเอง",
       awaiting_assessment: "รับเรื่องแล้ว รอช่างกำหนดวันเสร็จ",
       in_repair: `${ticket.workBy === "cpo" ? "กำลังจัดหาผู้ซ่อมผ่าน CPO" : "ช่างกำลังดำเนินการ"} คาดว่าจะเสร็จ ${expected}`,
       reworking: "ผู้แจ้งส่งกลับให้ช่างแก้ไข",
@@ -314,6 +323,8 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
   // CR-059: post a progress update (technician / Admin, in repair or reworking) — before the step's own buttons.
   if (actions.allowed.has("update_progress")) buttons.unshift(outline("อัปเดตความคืบหน้า", MessageSquarePlus, actions.updateProgress));
 
+  // CR-079: close an open team job (the lead who opened it, or Admin) — the step's main button.
+  if (actions.allowed.has("team_close")) buttons.unshift(primary("ปิดงานทีม", CheckCheck, actions.teamClose));
   // F08-B: admin can close any open ticket, whatever their relation to it (BR-F08B-1).
   if (actions.allowed.has("handover")) buttons.push(<HandoverButton key="handover" onClick={actions.handover} className="min-h-11 max-sm:w-full" />);
   // CR-065: move the job to another Admin (nothing waiting).
