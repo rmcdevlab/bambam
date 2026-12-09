@@ -221,11 +221,25 @@ ${byName ? `<div style="margin-top:6px;font-size:14px;line-height:1.5;color:${C.
     const top = i ? `border-top:1px solid ${C.line};` : "";
     return `<tr><td width="32%" valign="top" bgcolor="${C.soft}" style="width:32%;padding:11px 12px;white-space:nowrap;${top}background:${C.soft};border-right:1px solid ${C.line};font-size:15px;line-height:1.5;font-weight:500;color:${C.muted}">${esc(f.label)}</td><td valign="top" style="padding:11px 16px;${top}line-height:1.5">${value(f)}</td></tr>`;
   }).join("");
-  const html = `<!doctype html><html lang="th" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(subject)}</title>
+  const html = frame({ subject, preheader: join(title, list[0]?.detail), eyebrow, title, why,
+    body: `<tr><td style="padding:16px 24px 0">${sectionLabel(eventsLabel)}${box(events)}</td></tr>
+<tr><td style="padding:24px 24px 0">${sectionLabel(rowsLabel)}${box(table)}</td></tr>
+<tr><td style="padding:24px 24px 28px">${button(link, action)}</td></tr>` });
+  // Plain text: the same sections, underlined, so it scans in clients that block HTML.
+  const rule = "—".repeat(24);
+  const text = [eyebrow, title, "", eventsLabel, rule,
+    ...list.flatMap((l) => { const [p, n] = splitBy(l.by); return [`[${l.at}] ${l.title}`, ...(l.detail ? [l.detail] : []), ...(n ? [`${p}${n}`] : []), ""]; }),
+    rowsLabel, rule, ...rows.map((f) => `${f.label}: ${f.value}`), "", `${action}: ${link}`, "", why].join("\n");
+  return { subject, html, text };
+}
+
+/** The frame every BAMBAM e-mail shares: blue bar · eyebrow + heading · `body` rows · footer (`why`). */
+function frame({ subject, preheader, eyebrow, title, body, why }: { subject: string; preheader: string; eyebrow: string; title: string; body: string; why: string }) {
+  return `<!doctype html><html lang="th" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(subject)}</title>
 <!--[if !mso]><!--><link href="${FONT_LINK}" rel="stylesheet"><!--<![endif]-->
 <!--[if mso]><style>body,table,td,div,p,a,span,h1{font-family:Tahoma,Arial,sans-serif !important}</style><![endif]--></head>
 <body style="margin:0;padding:0;background:${C.soft};color:${C.ink};font-family:${FONT};font-size:17px;line-height:1.6;-webkit-text-size-adjust:100%;overflow-wrap:anywhere">
-<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all" aria-hidden="true">${esc(join(title, list[0]?.detail))}</div>
+<div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all" aria-hidden="true">${esc(preheader)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.soft}" style="background:${C.soft}"><tr><td align="center" style="padding:24px 12px">
 <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.white}" style="max-width:600px;background:${C.white};border:1px solid ${C.line};border-radius:20px;border-collapse:separate;overflow:hidden;font-family:${FONT}">
@@ -237,15 +251,72 @@ ${byName ? `<div style="margin-top:6px;font-size:14px;line-height:1.5;color:${C.
 <div style="font-size:15px;line-height:1.4;font-weight:600;letter-spacing:.02em;color:${C.brand}">${esc(eyebrow)}</div>
 <h1 style="margin:4px 0 0;font-size:26px;line-height:1.4;font-weight:700;color:${C.ink}">${esc(title)}</h1>
 </td></tr>
-<tr><td style="padding:16px 24px 0">${sectionLabel(eventsLabel)}${box(events)}</td></tr>
-<tr><td style="padding:24px 24px 0">${sectionLabel(rowsLabel)}${box(table)}</td></tr>
-<tr><td style="padding:24px 24px 28px">${button(link, action)}</td></tr>
+${body}
 <tr><td style="padding:18px 24px;border-top:1px solid ${C.line};font-size:14px;line-height:1.5;color:${C.muted}">${esc(why)}</td></tr>
 </table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`;
-  // Plain text: the same sections, underlined, so it scans in clients that block HTML.
+}
+
+// ---------------------------------------------------------------- repair CR-074 / CR-076: daily SLA reminder (T = expected date)
+
+/** One job in the SLA reminder (all text already in Thai; staff-only facts are fine: every recipient is staff or a manager). */
+export type SlaDigestItem = {
+  id: string; no: string; title: string; category: string; place: string; priority: string;
+  /** The expected date the technician set (= SLA), "10 ธ.ค. 2569". */
+  due: string;
+  /** "เกินกำหนด 2 วัน" · "ครบกำหนดวันนี้" · "ครบกำหนดพรุ่งนี้". */
+  status: string;
+  repairer: string;
+  link: string;
+};
+export type SlaDigestSection = { key: "overdue" | "today" | "tomorrow"; label: string; items: SlaDigestItem[] };
+export type SlaDigestView = {
+  /** "8 ธ.ค. 2569". */
+  dateLabel: string;
+  recipientName: string;
+  sections: SlaDigestSection[];
+  /** BAMBAM on production. */
+  link: string;
+  /** Responsible technician of a job / Admin ผู้ดูแล of an overdue job / a CC address of an overdue job's category. */
+  responsible: boolean;
+  escalation: boolean;
+  cc: boolean;
+};
+
+const SECTION_TONE: Record<SlaDigestSection["key"], Tone> = {
+  overdue: { fg: "#B42318", bg: "#FBEBEA" }, today: { fg: "#8C6600", bg: "#F6F1E3" },
+  tomorrow: { fg: "#2741FA", bg: "#EFF2FF" },
+};
+
+export function renderSlaDigestEmail(v: SlaDigestView): RenderedEmail {
+  const count = (k: SlaDigestSection["key"]) => v.sections.find((s) => s.key === k)?.items.length ?? 0;
+  const summary = join(count("overdue") > 0 && `เกินกำหนด ${count("overdue")} งาน`, count("today") > 0 && `ครบกำหนดวันนี้ ${count("today")} งาน`,
+    count("tomorrow") > 0 && `ครบกำหนดพรุ่งนี้ ${count("tomorrow")} งาน`);
+  const title = count("overdue") ? "มีงานเกินวันที่คาดว่าจะเสร็จ" : count("today") ? "มีงานครบกำหนดวันนี้ กรุณาเร่งดำเนินการ" : "มีงานครบกำหนดพรุ่งนี้";
+  const subject = `[BAMBAM] แจ้งเตือน SLA ${v.dateLabel} · ${summary}`;
+  const as = [v.responsible && "ช่างผู้รับผิดชอบงาน", v.escalation && "Admin ผู้ดูแลงานที่เกินกำหนด", v.cc && "สำเนา (CC) ของหมวดงานที่มีงานเกินกำหนด"].filter(Boolean).join(" และ");
+  const why = `คุณได้รับอีเมลนี้เพราะเป็น${as} · SLA = วันที่คาดว่าจะเสร็จที่ช่างกำหนด · ส่งทุกวันเวลา 09.00 น. จนกว่าจะซ่อมเสร็จ · ส่งอัตโนมัติจาก BAMBAM โปรดอย่าตอบกลับ`;
+  const sections = v.sections.map((s) => {
+    const tone = SECTION_TONE[s.key];
+    const items = s.items.map((it, i) => {
+      const top = i ? `border-top:1px solid ${C.line};` : "";
+      const facts = [["สถานที่", it.place], ["หมวดงาน", it.category], ["ความเร่งด่วน", it.priority], ["คาดว่าจะเสร็จ (SLA)", it.due], ["ผู้ดำเนินการ", it.repairer]]
+        .map(([l, x]) => `<div style="font-size:15px;line-height:1.55;color:${C.muted}">${esc(l)}: <span style="color:${l === "ความเร่งด่วน" ? PRIORITY_TONE[x] ?? C.ink : C.ink};font-weight:${l === "คาดว่าจะเสร็จ (SLA)" || l === "ความเร่งด่วน" ? 700 : 400}">${esc(x)}</span></div>`).join("");
+      return `<tr><td style="padding:12px 16px 14px;${top}">
+<div><a href="${esc(it.link)}" target="_blank" style="font-size:16px;font-weight:700;color:${C.brand};text-decoration:underline">${esc(it.no)}</a>
+&nbsp;<span style="display:inline-block;padding:0 10px;border-radius:10px;background:${tone.bg};color:${tone.fg};font-size:14px;line-height:1.7;font-weight:700">${esc(it.status)}</span></div>
+<div style="margin:4px 0 6px;font-size:18px;line-height:1.45;font-weight:700;color:${C.ink}">${esc(it.title)}</div>${facts}</td></tr>`;
+    }).join("");
+    return `<tr><td style="padding:16px 24px 0">${sectionLabel(`${s.label} (${s.items.length} งาน)`)}${box(items)}</td></tr>`;
+  }).join("");
+  const html = frame({ subject, preheader: summary, eyebrow: `แจ้งเตือน SLA ประจำวัน ${v.dateLabel}`, title, why,
+    body: `<tr><td style="padding:12px 24px 0;font-size:17px;line-height:1.6;color:${C.ink}">${esc(v.recipientName ? `เรียน คุณ${v.recipientName}` : "เรียน ผู้เกี่ยวข้อง")}<br>${esc(summary)}</td></tr>
+${sections}
+<tr><td style="padding:24px 24px 28px">${button(v.link, "เปิด BAMBAM")}</td></tr>` });
   const rule = "—".repeat(24);
-  const text = [eyebrow, title, "", eventsLabel, rule,
-    ...list.flatMap((l) => { const [p, n] = splitBy(l.by); return [`[${l.at}] ${l.title}`, ...(l.detail ? [l.detail] : []), ...(n ? [`${p}${n}`] : []), ""]; }),
-    rowsLabel, rule, ...rows.map((f) => `${f.label}: ${f.value}`), "", `${action}: ${link}`, "", why].join("\n");
+  const text = [`แจ้งเตือน SLA ประจำวัน ${v.dateLabel}`, title, "", v.recipientName ? `เรียน คุณ${v.recipientName}` : "เรียน ผู้เกี่ยวข้อง", summary, "",
+    ...v.sections.flatMap((s) => [`${s.label} (${s.items.length} งาน)`, rule, ...s.items.flatMap((it) => [
+      `${it.no} · ${it.status}`, it.title, `สถานที่: ${it.place}`, `หมวดงาน: ${it.category} · ความเร่งด่วน: ${it.priority}`,
+      `คาดว่าจะเสร็จ (SLA): ${it.due}`, `ผู้ดำเนินการ: ${it.repairer}`, it.link, ""])]),
+    `เปิด BAMBAM: ${v.link}`, "", why].join("\n");
   return { subject, html, text };
 }

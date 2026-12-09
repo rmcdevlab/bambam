@@ -24,6 +24,7 @@ import {
   mockTransferTargets,
   mockListTickets,
   mockOverview,
+  mockSlaDashboard,
   mockRecentPlaces,
   mockRememberPhoto,
   mockScenario,
@@ -33,6 +34,7 @@ import {
   mockUpdateAsset,
 } from "./mocks";
 import type {
+  DashboardQuery, SlaDashboard,
   TransferDeclineRequest, TransferRequest, TransferTarget,
   AssessRequest,
   Asset,
@@ -396,6 +398,13 @@ export async function getContractorJobs(id: string, page = 1, pageSize = 20): Pr
 export async function getOverview(): Promise<Overview> {
   if (env.useMocks) return mock(() => mockOverview(mockViewer()), { read: true });
   return http.get<Overview>(`${BASE}/admin/overview`);
+}
+
+/** #44 CR-074 แดชบอร์ด (whoever sees S11). */
+export async function getSlaDashboard(q: DashboardQuery = {}): Promise<SlaDashboard> {
+  if (env.useMocks) return mock(() => mockSlaDashboard(q), { read: true });
+  const params = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]).toString();
+  return http.get<SlaDashboard>(`${BASE}/dashboard${params ? `?${params}` : ""}`);
 }
 
 /** #29 equipment types for the palette and the add dialog. */

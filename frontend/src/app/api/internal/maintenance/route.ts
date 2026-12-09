@@ -6,5 +6,7 @@ import { maintenance } from "@/server/platform/jobs";
 export const POST=live(endpoint(async request=>{
  const secret=process.env.MAINTENANCE_JOB_SECRET??config().APP_SESSION_SECRET;
  if(!equal(request.headers.get("authorization")??"",`Bearer ${secret}`))return NextResponse.json({error:{code:"UNAUTHENTICATED",message:"not authorized"}},{status:401});
- return NextResponse.json({data:await maintenance()});
+ // repair CR-074: `?sla_digest=force` sends the SLA reminder now (outside production only, for tests).
+ const force=request.nextUrl.searchParams.get("sla_digest")==="force"&&config().APP_ENV!=="production";
+ return NextResponse.json({data:await maintenance({forceSlaDigest:force})});
 }));

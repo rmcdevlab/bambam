@@ -293,6 +293,7 @@ Query: `scope=mine|all` (default `mine`) · `status` (comma list of statuses) ·
 - `category.icon` (CR-019, additive, also on #8 / #27 attention rows): the category's lucide icon, `wrench` when unset, so lists draw the category tile without loading the master (#1).
 - `all` = every ticket (technician, admin — CR-005, CR-024).
 - (CR-065) `transfer=to_me` (scope `all`, needs `repair.ticket.transfer`): only open tickets whose pending transfer targets the caller; default order = oldest transfer first (`transferAt:asc`). Other roles → 403 `FORBIDDEN`.
+- (CR-075) `adminOwner=me` (also on #7 counts): only tickets the caller looks after — the owner Admin of a moved job while still an Admin, else an Admin of its category (`repair.category_admins`); no every-Admin fallback. Any other value → 400 `adminOwner: INVALID`. A non-Admin simply gets none.
 
 ```json
 { "data": [ <TicketSummary> ], "meta": { "page": 1, "pageSize": 20, "total": 3 } }
@@ -677,6 +678,13 @@ footprint and top floor level; `null` when the building has no shape or plan foo
 For anyone who reports (`repair.ticket.report` / `repair.ticket.team_handle`) or sees every ticket (`repair.ticket.view_all`, CR-045: S07 plan), else 403. 404 `FLOOR_NOT_FOUND`.
 
 Every #31–#33 writes `platform.audit_log` (`asset.created` / `asset.updated` / `asset.deactivated`, data = before / after).
+
+### 44. GET /api/v1/repair/dashboard?period=&buildingId=&floorId=&categoryId=&responsible=&source= (CR-074, CR-076)
+แดชบอร์ด (`/dashboard`, mockup `ui/mockups/dashboard-sla.html`). `repair.ticket.view_all` + any of `close_any` / `handover_any` / `overview.view` / `work` (= `seesRepairQueue`), else 403 `FORBIDDEN`.
+`period`: `30d` (default) · `month` · `prev` · `quarter` · `year` (Asia/Bangkok). `responsible`: `in_house` · `outside` (contractor / CPO) · a technician's user id. (CR-076) `source`: (empty = all) · `technician` (went to a technician) · `team` (team-handled records, F04); other → 400 `source: INVALID`.
+Response (`SlaDashboard` in `modules/repair/types.ts`): `period { key, from, to, label }`, (CR-076) `canSeeEmailRules` (= `settings.repair_options.manage`, makes the Watchlist line `SLA = …` a link → `/settings/email#sla-reminder`), `kpis { reported, reportedPrev, teamHandled, response { met, measured, averageHours }, open, oldestOpenDays, overdueOpen, closed, autoClosed, resolution { met, measured } }`, `trend[6] { month: "YYYY-MM", reported, closed }`, `steps`, `aging[5]`, `watch { overdue, soon, items[≤50] { …, expectedDoneOn, status, daysLate, responsible } }`, `rating`, (CR-076) `breakdown { zones[≤6] { building, floor, count, share, topRoom }, categories[≤6] { name, icon, count, share, topSymptom }, symptoms[≤8] { name, category, count, share } }`, `insights { topCategory, topPlace, topZone, topSymptom }`, `filters`.
+Definitions (CR-076): SLA = the expected date the technician set (`expected_done_on`). reported / closed / rating / response / resolution / breakdown = tickets reported in the period; open, steps, aging, watch = now. Response = started (`assessed_at`) within 24 h of the report (measured: started, or not started and older than 24 h; team-handled not measured); `averageHours` = mean hours to start. Resolution met = Bangkok date of `resolved_at` ≤ expected date (measured: finished, or still open after it). Overdue = not ซ่อมเสร็จ and expected date < today; soon = today / tomorrow. Zone = building · floor (no other zone exists). `share` = % of the period's reported tickets.
+~~`slaConfigured`, `canConfigure`, `slaDueOn`, `tickets.sla_*`~~ removed (CR-076, migration `20261209000001`).
 
 ---
 

@@ -322,6 +322,8 @@ export type TicketListQuery = {
   sort?: TicketSort;
   /** CR-065: `to_me` = open tickets moved to the caller, waiting for them (`repair.ticket.transfer`). */
   transfer?: "to_me";
+  /** CR-075: `me` = tickets the caller looks after (owner Admin of a moved job, else an Admin of its category). */
+  adminOwner?: "me";
 };
 
 export type TicketCountsQuery = Omit<TicketListQuery, "status" | "step" | "page" | "pageSize" | "sort">;
@@ -686,3 +688,71 @@ export type RepairErrorCode =
 
 /** Field codes in `VALIDATION_FAILED.fields`. */
 export type FieldCode = "REQUIRED" | "TOO_LONG" | "MIN_ITEMS" | "MAX_ITEMS" | "INVALID" | "PAST" | "NOT_ALLOWED" | "UNCHANGED" | "DATE_REQUIRED"; // CR-072: DATE_REQUIRED
+
+// ---- CR-074: แดชบอร์ด (GET /repair/dashboard) ----
+
+export type DashboardPeriod = "30d" | "month" | "prev" | "quarter" | "year";
+/** Query of #44: '' / undefined = all. `responsible`: 'in_house' · 'outside' (contractor / CPO) · a technician's user id. CR-076 `source`: 'technician' · 'team' (team-handled, F04). */
+export type DashboardSource = "technician" | "team";
+export type DashboardQuery = { period?: DashboardPeriod; buildingId?: string; floorId?: string; categoryId?: string; responsible?: string; source?: DashboardSource };
+export type DashboardRank = { count: number; share: number };
+export type DashboardWatchItem = {
+  id: string; ticketNo: string; title: string;
+  category: { name: string; icon: string } | null;
+  building: string; floor: string; room: string | null;
+  priority: Priority;
+  /** CR-076: SLA = the expected date the technician set (YYYY-MM-DD). */
+  expectedDoneOn: string;
+  status: "overdue" | "soon";
+  /** Days after the due date: ≥ 1 overdue, 0 due today, −1 due tomorrow. */
+  daysLate: number;
+  responsible: { name: string; kind: "in_house" | "outside" | "none" };
+};
+export type SlaDashboard = {
+  generatedAt: string;
+  /** Bangkok today (YYYY-MM-DD). */
+  today: string;
+  period: { key: DashboardPeriod; from: string; to: string; label: string };
+  /** CR-076: may open settings อีเมลแจ้งเตือน (the SLA e-mail conditions). */
+  canSeeEmailRules: boolean;
+  kpis: {
+    /** Reported in the period / in the window of the same length before it. */
+    reported: number; reportedPrev: number;
+    /** CR-076: team-handled records among `reported`. */
+    teamHandled: number;
+    /** CR-076: เริ่มดำเนินการภายใน 24 ชม. of the report; average hours to start. */
+    response: { met: number; measured: number; averageHours: number | null };
+    /** Not closed, now. */
+    open: number; oldestOpenDays: number | null;
+    /** Not ซ่อมเสร็จ and past the expected date (SLA). */
+    overdueOpen: number;
+    /** Reported in the period and closed. */
+    closed: number; autoClosed: number;
+    /** ปิดงานทันแผน: ซ่อมเสร็จ on or before the expected date. */
+    resolution: { met: number; measured: number };
+  };
+  /** Last 6 months (YYYY-MM), tickets reported that month and how many of them are closed. */
+  trend: { month: string; reported: number; closed: number }[];
+  steps: { awaitingAssessment: number; inRepair: number; reworking: number; awaitingRating: number; oldestAwaitingAssessmentAt: string | null; nextAutoCloseAt: string | null };
+  /** Open tickets by age: 0–1 · 2–3 · 4–7 · 8–15 · > 15 days. */
+  aging: { label: string; count: number }[];
+  /** Overdue first (most days late, then priority), then due today / tomorrow; at most 50. */
+  watch: { overdue: number; soon: number; items: DashboardWatchItem[] };
+  rating: { average: number | null; distribution: { stars: number; count: number }[]; rated: number; closed: number };
+  /** CR-076, reported in the period: zones (building · floor) with their top room, categories with their top symptom, symptoms. */
+  breakdown: {
+    zones: (DashboardRank & { building: string; floor: string; topRoom: { name: string; count: number } | null })[];
+    categories: (DashboardRank & { name: string; icon: string | null; topSymptom: { name: string; count: number } | null })[];
+    symptoms: (DashboardRank & { name: string; category: string })[];
+  };
+  insights: {
+    topCategory: { name: string; count: number; share: number } | null; topPlace: { name: string; count: number } | null;
+    topZone: { name: string; count: number } | null; topSymptom: { name: string; category: string; count: number } | null;
+  };
+  filters: {
+    buildings: { id: string; name: string }[];
+    floors: { id: string; name: string; buildingId: string }[];
+    categories: { id: string; name: string }[];
+    technicians: { id: string; name: string }[];
+  };
+};

@@ -34,9 +34,9 @@ export const EMAIL_GROUP_SPEC: Record<EmailGroup, { label: string; hint: string;
     label: "แจ้งงานใหม่ / ส่งต่อให้ช่าง", hint: "มีคนแจ้งงาน หรือทีมส่งงานที่แก้เองต่อให้ช่าง", events: ["created", "handed_over"],
     cells: { reporter: OPTION, subscriber: OPTION, technician: OPTION, admin: { kind: "locked", reason: "Admin ต้องรับเรื่องและมอบหมายงาน" } },
   },
-  // CR-072 (2): nobody pressed เริ่มดำเนินการ within 24 h of the report (or of a hand-over) — one reminder to the Admin ผู้ดูแล.
+  // CR-072 (2): nobody pressed เริ่มดำเนินการ within 24 h of the report (or of a hand-over) — a reminder to the Admin ผู้ดูแล, CR-077: every day until someone starts it.
   assess_reminder: {
-    label: "เตือน · ยังไม่เริ่มดำเนินการเกิน 1 วัน", hint: "ยังไม่มีใครกดเริ่มดำเนินการ (กำหนดวันเสร็จ) ภายใน 24 ชั่วโมงหลังแจ้ง · ส่งครั้งเดียวต่องาน",
+    label: "เตือน · ยังไม่เริ่มดำเนินการเกิน 1 วัน", hint: "ยังไม่มีใครกดเริ่มดำเนินการ (กำหนดวันเสร็จ) ภายใน 24 ชั่วโมงหลังแจ้ง · ส่งวันละครั้งจนกว่าจะกดเริ่มดำเนินการ",
     events: ["assess_reminder"],
     cells: {
       reporter: { kind: "na", reason: "เตือนเฉพาะ Admin ผู้ดูแล" }, subscriber: { kind: "na", reason: "เตือนเฉพาะ Admin ผู้ดูแล" },

@@ -37,11 +37,13 @@ function filter(url:URL,u:User,mine=false,withStatus=true) {
  // CR-065: `transfer=to_me` = the S11 รอคุณรับ tab (open tickets moved to the caller, oldest move first).
  if(p.has("transfer")&&p.get("transfer")!=="to_me")invalid({transfer:"INVALID"});
  const toMe=p.get("transfer")==="to_me";if(toMe)permit(u.permissions,"repair.ticket.transfer");
+ // CR-075: `adminOwner=me` = S11 งานที่ดูแล (tickets the caller looks after as owner / category Admin).
+ if(p.has("adminOwner")&&p.get("adminOwner")!=="me")invalid({adminOwner:"INVALID"});
  let sort=p.get("sort")??(toMe?"transferAt:asc":statuses.length===1&&statuses[0]==="closed"?"closedAt:desc":"updatedAt:desc");if(!["createdAt:asc","createdAt:desc","closedAt:desc","updatedAt:desc","transferAt:asc"].includes(sort))invalid({sort:"INVALID"});
  if(mine&&sort==="updatedAt:desc")sort="updatedAt:desc";
  return {...page(url),viewer_id:u.id,scope_all:scope,relation:p.get("relation")??"all",statuses,steps,closed_reason:p.get("closedReason"),q:p.get("q")?escapeLike(p.get("q")!):null,
  category_id:p.get("categoryId")?uuid(p.get("categoryId"),"categoryId"):null,building_ids:(p.get("buildingId")??"").split(",").filter(Boolean).map(id=>uuid(id,"buildingId")),floor_id:p.get("floorId")?uuid(p.get("floorId"),"floorId"):null,
- priority:p.get("priority"),created_from:p.get("createdFrom"),created_to:p.get("createdTo"),awaiting_first:!scope,sort,transfer_to:toMe?u.id:null};
+ priority:p.get("priority"),created_from:p.get("createdFrom"),created_to:p.get("createdTo"),awaiting_first:!scope,sort,transfer_to:toMe?u.id:null,admin_owner:p.get("adminOwner")==="me"?u.id:null};
 }
 export async function tickets(url:URL,u:User,mine=false) {
  const f=filter(url,u,mine),rs=await rows(mine?"repair.ListMyTickets":"repair.ListTickets",f),count=await one("repair.CountTickets",f);

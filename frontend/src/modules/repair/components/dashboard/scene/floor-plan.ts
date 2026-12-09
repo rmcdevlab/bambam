@@ -307,7 +307,9 @@ export function buildFloorPlan(
     acc += r;
   }
 
-  // furniture: instanced desks with monitors + task chairs, in rectangular office / meeting rooms
+  // furniture: instanced desks with monitors + task chairs, in rectangular office / meeting rooms,
+  // except inside the shape's open areas (CR-073)
+  const clear = spec.clear?.(plan.floor.level) ?? [];
   const spots: [number, number][] = [];
   for (const room of traced) {
     if (!["office", "meeting_room"].includes(room.areaType) || !isRect(room.shape!)) continue;
@@ -315,7 +317,10 @@ export function buildFloorPlan(
     const nx = Math.floor((z.w - 1.0) / 1.9), nz = Math.floor((z.d - 1.2) / 2.2);
     if (nx < 1 || nz < 1) continue;
     const sx = z.x + (z.w - (nx - 1) * 1.9) / 2, sz = z.z + (z.d - (nz - 1) * 2.2) / 2 - 0.35;
-    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) spots.push([PX(sx + i * 1.9), PZ(sz + j * 2.2)]);
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      const [x, zz] = [sx + i * 1.9, sz + j * 2.2];
+      if (!clear.some((o) => inside(o, x, zz))) spots.push([PX(x), PZ(zz)]);
+    }
   }
   if (spots.length) {
     const ni = (g: THREE.BufferGeometry) => (g.index ? g.toNonIndexed() : g);
@@ -356,6 +361,42 @@ export function buildFloorPlan(
     group.add(mesh(bg(rc.w, 1.05, rc.d, PX(rc.x + rc.w / 2), 0, PZ(rc.z + rc.d / 2)), new THREE.MeshStandardMaterial({ color: 0x7d5f43, roughness: 0.55 })));
     group.add(mesh(bg(rc.w + 0.1, 0.04, rc.d + 0.15, PX(rc.x + rc.w / 2), 1.05, PZ(rc.z + rc.d / 2)), new THREE.MeshStandardMaterial({ color: 0xf0eee8, roughness: 0.3 })));
     labels.push({ pos: new THREE.Vector3(PX(rc.x + rc.w / 2), 1.6, PZ(rc.z + rc.d / 2)), kind: "core", text: "Information" });
+  }
+
+  // CR-073: labelled concrete counters
+  const counters = spec.counters?.(plan.floor.level) ?? [];
+  if (counters.length) {
+    const body: THREE.BufferGeometry[] = [], tops: THREE.BufferGeometry[] = [];
+    for (const k of counters) {
+      const cx = PX(k.x + k.w / 2), cz = PZ(k.z + k.d / 2);
+      body.push(worldUV(bg(k.w, 1.05, k.d, cx, 0, cz)));
+      tops.push(bg(k.w + 0.1, 0.04, k.d + 0.15, cx, 1.05, cz));
+      labels.push({ pos: new THREE.Vector3(cx, 1.6, cz), kind: "core", text: k.label });
+    }
+    group.add(merged(body, new THREE.MeshStandardMaterial({ map: tex.concrete, color: 0xc9c7c1, roughness: 0.8 })));
+    group.add(merged(tops, new THREE.MeshStandardMaterial({ color: 0xf0eee8, roughness: 0.3 })));
+  }
+
+  // CR-073: long wooden tables, chairs facing them on both long sides
+  const tables = spec.tables?.(plan.floor.level) ?? [];
+  if (tables.length) {
+    const wood: THREE.BufferGeometry[] = [], seat: THREE.BufferGeometry[] = [];
+    for (const t of tables) {
+      const cx = PX(t.x + t.w / 2), cz = PZ(t.z + t.d / 2);
+      wood.push(bg(t.w, 0.05, t.d, cx, 0.7, cz));
+      for (const lx of [t.w / 2 - 0.1, -t.w / 2 + 0.1]) for (const lz of [t.d / 2 - 0.1, -t.d / 2 + 0.1]) wood.push(bg(0.06, 0.7, 0.06, cx + lx, 0, cz + lz));
+      const perSide = [Math.ceil(t.seats / 2), Math.floor(t.seats / 2)];
+      perSide.forEach((n, side) => {
+        const dir = side === 0 ? -1 : 1; // 0: back (−z) side, 1: front side
+        for (let i = 0; i < n; i++) {
+          const x = cx - t.w / 2 + (t.w / n) * (i + 0.5), z = cz + dir * (t.d / 2 + 0.3);
+          seat.push(bg(0.44, 0.04, 0.42, x, 0.44, z), bg(0.44, 0.4, 0.04, x, 0.48, z + dir * 0.21));
+          for (const lx of [-0.19, 0.19]) for (const lz of [-0.18, 0.18]) seat.push(bg(0.035, 0.44, 0.035, x + lx, 0, z + lz));
+        }
+      });
+    }
+    group.add(merged(wood, new THREE.MeshStandardMaterial({ color: 0xb98a5a, roughness: 0.6 })));
+    group.add(merged(seat, new THREE.MeshStandardMaterial({ color: 0xc89b68, roughness: 0.65 })));
   }
 
   // potted plants in the corridor

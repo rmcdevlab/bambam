@@ -7,6 +7,7 @@ import * as dash from "./dashboard";
 import * as photos from "./photos";
 import * as contractors from "./contractors";
 import * as transfers from "./transfers";
+import * as slaDash from "./sla-dashboard";
 export async function repair(request:NextRequest,u:User,path:string[],body:Row) {
  const [resource,id,op,last]=path,url=request.nextUrl,method=request.method;
  if(resource==="photos"){
@@ -26,6 +27,7 @@ export async function repair(request:NextRequest,u:User,path:string[],body:Row) 
   if(resource==="contractor-types"){return contractors.types(u);}
   if(resource==="contractors")return contractors.getContractors(u,url,id?uuid(id):undefined,op==="jobs");
   if(resource==="admin"&&id==="overview")return dash.overview(u);
+  if(resource==="dashboard"&&!id)return slaDash.dashboard(u,url); // CR-074
   if(resource==="asset-types"){return dash.assetTypes(u);}
   if(resource==="floors"&&id&&(op==="plan"||op==="room-plan"))return dash.floorPlan(uuid(id),u,op==="room-plan");
   if(resource==="assets"&&id==="suggest-code")return dash.suggest(uuid(url.searchParams.get("assetTypeId"),"assetTypeId"),uuid(url.searchParams.get("floorId"),"floorId"),u);

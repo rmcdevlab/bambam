@@ -6,9 +6,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ChevronDown, Home, LogOut, QrCode, Settings, UserRound, type LucideIcon } from "lucide-react";
+import { ChartColumn, ChevronDown, Home, LogOut, QrCode, Settings, UserRound, type LucideIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { canAnySettings, canReport, repairHome, usesService, type ServiceKey } from "@/lib/platform/permissions";
+import { canAnySettings, canReport, repairHome, seesRepairQueue, usesService, type ServiceKey } from "@/lib/platform/permissions";
 import { initials } from "@/lib/platform/roles";
 import type { Me } from "@/lib/platform/types";
 import { cn } from "@/lib/utils";
@@ -40,7 +40,10 @@ function serviceLinks(me: Me): ServiceLink[] {
 }
 
 // bottom tab bar: หน้าแรก + one column per visible service (+ สแกน QR) (static classes for Tailwind)
-const TAB_COLS = ["grid-cols-1", "grid-cols-2", "grid-cols-3", "grid-cols-4", "grid-cols-5"];
+const TAB_COLS = ["grid-cols-1", "grid-cols-2", "grid-cols-3", "grid-cols-4", "grid-cols-5", "grid-cols-6"];
+
+/** repair CR-074: แดชบอร์ด, for whoever sees งานทั้งหมด (S11). */
+const DASHBOARD = "/dashboard";
 
 const within = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
 
@@ -67,6 +70,12 @@ export function AppNavbar({ me }: { me: Me }) {
             <Home className="size-4.5" aria-hidden />
             หน้าแรก
           </Link>
+          {seesRepairQueue(me) && (
+            <Link href={DASHBOARD} aria-current={within(pathname, DASHBOARD) ? "page" : undefined} className={desktopItem(within(pathname, DASHBOARD))}>
+              <ChartColumn className="size-4.5" aria-hidden />
+              แดชบอร์ด
+            </Link>
+          )}
           {links.map(({ service, href, match }) => {
             const s = SERVICES[service];
             const active = within(pathname, match);
@@ -111,6 +120,7 @@ export function AppBottomNav({ me }: { me: Me }) {
   const scan = useCanScanInApp() && usesService(me, "repair") && canReport(me);
   const tabs: Tab[] = [
     { key: "home", label: "หน้าแรก", href: "/", icon: Home, active: pathname === "/" },
+    ...(seesRepairQueue(me) ? [{ key: "dashboard", label: "แดชบอร์ด", href: DASHBOARD, icon: ChartColumn, active: within(pathname, DASHBOARD) }] : []),
     ...serviceLinks(me).map(({ service, href, match }) => ({
       key: service, label: SERVICES[service].label, href, icon: SERVICES[service].icon,
       active: within(pathname, match) && !(scan && within(pathname, "/repair/scan")),

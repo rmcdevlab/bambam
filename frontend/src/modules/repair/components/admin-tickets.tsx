@@ -31,6 +31,8 @@ import { addDays, CLOSED_LABELS, dateTime, dayLabel, listDate, PRIORITY_LABELS, 
 // CR-054: its own เรียงลำดับ button beside ตัวกรอง (as S09 / S06, CR-050); the first option of each list is the default.
 // CR-065 (F32): a first tab `รอคุณรับ` (moves waiting for this Admin; `transfer` permission) with รับงาน / ไม่รับ per
 // row; open tabs add โยกงาน, or the chip `รอ {B} รับ` while a move waits. The default tab stays รับเรื่อง.
+// CR-075 (owner 2026-12-08): filter `งานที่ดูแล` (Admins only) — only the tickets this Admin looks after (owner Admin of a
+// moved job, else an Admin of its category, set on หมวดงานและอาการ); applies to every tab and its count.
 
 type Tab = "transfer" | "assess" | "repair" | "rating" | "closed";
 const OPEN_STEPS: TicketStep[] = ["awaiting_assessment", "in_repair", "reworking", "awaiting_rating"];
@@ -44,7 +46,7 @@ const TABS: Record<Tab, { label: string; short?: string; steps: TicketStep[]; co
 const TAB_KEYS = Object.keys(TABS) as Tab[];
 const PAGE_SIZE = 20;
 const AGES = [{ value: "all", label: "ทั้งหมด" }, { value: "5", label: "5 วันขึ้นไป" }, { value: "7", label: "7 วันขึ้นไป" }];
-const FILTER_KEYS = ["category", "building", "priority", "age", "reason"] as const;
+const FILTER_KEYS = ["owner", "category", "building", "priority", "age", "reason"] as const;
 type SortOption = { value: string; label: string; sort: TicketSort };
 const OPEN_SORTS: SortOption[] = [{ value: "oldest", label: "งานเก่าสุดก่อน", sort: "createdAt:asc" }, { value: "newest", label: "งานใหม่สุดก่อน", sort: "createdAt:desc" }];
 const CLOSED_SORTS: SortOption[] = [
@@ -66,7 +68,9 @@ export function AdminTicketsScreen() {
   const q = (params.get("q") ?? "").slice(0, 50);
   const tabs = can(me, PERM.ticketTransfer) ? TAB_KEYS : TAB_KEYS.filter((t) => t !== "transfer");
   const tab = oneOf(tabs, params.get("tab"), "assess");
+  const isAdmin = can(me, PERM.ticketTransfer);
   const values: Record<FilterKey, string> = {
+    owner: isAdmin && params.get("owner") === "me" ? "me" : "all",
     category: params.get("category") ?? "all",
     building: params.get("building") ?? "all",
     priority: oneOf(["all", ...PRIORITIES], params.get("priority"), "all"),
@@ -103,6 +107,7 @@ export function AdminTicketsScreen() {
   }
   const allow = { close: can(me, PERM.ticketCloseAny), handover: can(me, PERM.ticketHandoverAny), transfer: can(me, PERM.ticketTransfer) };
   const defs: FilterDef[] = [
+    ...(isAdmin ? [{ key: "owner", label: "งานที่ดูแล", options: [{ value: "all", label: "ทุกงาน" }, { value: "me", label: "เฉพาะงานที่ฉันดูแล" }] }] : []),
     { key: "building", label: "อาคาร", options: [{ value: "all", label: "ทุกอาคาร" }, ...buildings.map((b) => ({ value: b.id, label: b.name }))] },
     { key: "category", label: "หมวดงาน", options: [{ value: "all", label: "ทุกหมวดงาน" }, ...categories.map((c) => ({ value: c.id, label: c.name }))] },
     { key: "priority", label: "ความเร่งด่วน", options: [{ value: "all", label: "ทุกระดับ" }, ...PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))] },
@@ -111,7 +116,7 @@ export function AdminTicketsScreen() {
       : [{ key: "age", label: "ระยะเวลาที่แจ้ง", options: AGES }]),
   ];
   const filtered = q !== "" || FILTER_KEYS.some((k) => values[k] !== "all");
-  const reset = () => { setDraft({ query: q, value: "" }); change({ q: null, category: null, building: null, priority: null, age: null, reason: null }); };
+  const reset = () => { setDraft({ query: q, value: "" }); change({ q: null, owner: null, category: null, building: null, priority: null, age: null, reason: null }); };
 
   return <>
     <PageHeader title="งานทั้งหมด" variant="service" service="repair" hideTitle />
@@ -145,6 +150,7 @@ function Board({ tabs, tab, q, values, sort, page, allow, filtered, change, rese
     const f = JSON.parse(key) as { tab: Tab; q: string; page: number; sort: TicketSort } & Record<FilterKey, string>;
     const base: TicketCountsQuery = {
       scope: "all",
+      adminOwner: f.owner === "me" ? "me" : undefined,
       q: f.q || undefined,
       categoryId: f.category === "all" ? undefined : f.category,
       buildingId: f.building === "all" ? undefined : f.building,

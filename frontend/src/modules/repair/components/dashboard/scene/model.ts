@@ -27,6 +27,12 @@ export type PlanSpec = {
   levelRows?: (level: number) => readonly number[] | undefined;
   /** CR-070: open paved areas of a level (covered walkway): a slab without facade walls or columns. */
   walkways?: (level: number) => readonly PlanShape[];
+  /** CR-073: open areas of a level where no desks are set out (desks of office rooms are skipped inside them). */
+  clear?: (level: number) => readonly PlanShape[];
+  /** CR-073: long tables with `seats` chairs split over both long sides; the long side runs along x. */
+  tables?: (level: number) => readonly { x: number; z: number; w: number; d: number; seats: number }[];
+  /** CR-073: labelled counters (concrete top), besides the ground-floor `reception`. */
+  counters?: (level: number) => readonly { x: number; z: number; w: number; d: number; label: string }[];
 };
 
 /** Size from #27 (floors, plan footprint in metres). */

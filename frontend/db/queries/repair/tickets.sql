@@ -110,6 +110,11 @@ WHERE (@scope_all::boolean OR (
   -- CR-065 (S11 รอคุณรับ): only tickets whose pending move targets this Admin
   AND (sqlc.narg('transfer_to')::uuid IS NULL OR EXISTS (
         SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = sqlc.narg('transfer_to')::uuid))
+  -- CR-075 (S11 งานที่ดูแล): tickets this Admin looks after — the owner Admin (accepted a moved job) while still an Admin,
+  -- else the category's Admins (same rule as TicketAdminOwners, without the every-Admin fallback)
+  AND (sqlc.narg('admin_owner')::uuid IS NULL OR CASE
+        WHEN EXISTS (SELECT 1 FROM repair.admins o WHERE o.id = t.owner_admin_id) THEN t.owner_admin_id = sqlc.narg('admin_owner')::uuid
+        ELSE EXISTS (SELECT 1 FROM repair.category_admins ca WHERE ca.category_id = t.category_id AND ca.user_id = sqlc.narg('admin_owner')::uuid) END)
 ORDER BY
     -- BR-F06-2: resolved tickets awaiting the viewer's rating first
     (@awaiting_first::boolean AND t.status = 'resolved' AND t.reporter_id = @viewer_id) DESC,
@@ -197,7 +202,12 @@ WHERE (@scope_all::boolean OR (
   AND (sqlc.narg('priority')::text IS NULL OR t.priority = sqlc.narg('priority')::text)
   -- CR-065 (S11 รอคุณรับ): only tickets whose pending move targets this Admin
   AND (sqlc.narg('transfer_to')::uuid IS NULL OR EXISTS (
-        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = sqlc.narg('transfer_to')::uuid));
+        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = sqlc.narg('transfer_to')::uuid))
+  -- CR-075 (S11 งานที่ดูแล): tickets this Admin looks after — the owner Admin (accepted a moved job) while still an Admin,
+  -- else the category's Admins (same rule as TicketAdminOwners, without the every-Admin fallback)
+  AND (sqlc.narg('admin_owner')::uuid IS NULL OR CASE
+        WHEN EXISTS (SELECT 1 FROM repair.admins o WHERE o.id = t.owner_admin_id) THEN t.owner_admin_id = sqlc.narg('admin_owner')::uuid
+        ELSE EXISTS (SELECT 1 FROM repair.category_admins ca WHERE ca.category_id = t.category_id AND ca.user_id = sqlc.narg('admin_owner')::uuid) END);
 
 -- name: CountTicketsByStatus :one
 SELECT
@@ -229,7 +239,12 @@ WHERE (@scope_all::boolean OR (
   AND (sqlc.narg('priority')::text IS NULL OR t.priority = sqlc.narg('priority')::text)
   -- CR-065 (S11 รอคุณรับ): only tickets whose pending move targets this Admin
   AND (sqlc.narg('transfer_to')::uuid IS NULL OR EXISTS (
-        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = sqlc.narg('transfer_to')::uuid));
+        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = sqlc.narg('transfer_to')::uuid))
+  -- CR-075 (S11 งานที่ดูแล): tickets this Admin looks after — the owner Admin (accepted a moved job) while still an Admin,
+  -- else the category's Admins (same rule as TicketAdminOwners, without the every-Admin fallback)
+  AND (sqlc.narg('admin_owner')::uuid IS NULL OR CASE
+        WHEN EXISTS (SELECT 1 FROM repair.admins o WHERE o.id = t.owner_admin_id) THEN t.owner_admin_id = sqlc.narg('admin_owner')::uuid
+        ELSE EXISTS (SELECT 1 FROM repair.category_admins ca WHERE ca.category_id = t.category_id AND ca.user_id = sqlc.narg('admin_owner')::uuid) END);
 
 -- name: ListSymptomsForTickets :many
 SELECT ts.ticket_id, s.id, s.name FROM repair.ticket_symptoms ts
@@ -259,7 +274,7 @@ WHERE t.id = @id;
 
 -- name: LockTicket :one
 -- Every status change locks the row first, so concurrent actions see each other's result.
-SELECT id, status, closed_reason, reporter_id, expected_done_on, work_by, contractor_id, assignee_id, contractor_rating, send_back_count FROM repair.tickets
+SELECT id, status, closed_reason, category_id, priority, reporter_id, expected_done_on, work_by, contractor_id, assignee_id, contractor_rating, send_back_count FROM repair.tickets
 WHERE id = @id
 FOR UPDATE;
 

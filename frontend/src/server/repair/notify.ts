@@ -182,7 +182,8 @@ async function withCc(db: DB, categoryId: string, messages: OutgoingEmail[]) {
 }
 
 /**
- * CR-072 (2): one reminder per ticket nobody started 24 h after it reached the queue — to the Admin ผู้ดูแล (owner Admin →
+ * CR-072 (2): a reminder for a ticket nobody started 24 h after it reached the queue, repeated every 24 h until someone
+ * starts it (CR-077) — to the Admin ผู้ดูแล (owner Admin →
  * category Admins → every Admin, as for every ticket mail) if the settings row `assess_reminder · Admin ผู้ดูแล` is on.
  * Runs in the maintenance transaction; like `notifyTicket`, a failure here never undoes the run.
  */
@@ -198,7 +199,7 @@ export async function notifyAssessReminder(db: DB, ticketId: string, now = new D
     ]);
     const symptoms = [...symptomRows.map((r) => r.name as string), ...(t.symptom_other ? [t.symptom_other as string] : [])];
     const link = `${config().publicUrl}/repair/tickets/${ticketId}`;
-    const line: Line = { type: "assess_reminder", title: "ยังไม่มีผู้เริ่มดำเนินการเกิน 1 วัน", by: "ระบบ", at: dateTime(now),
+    const line: Line = { type: "assess_reminder", title: `ยังไม่มีผู้เริ่มดำเนินการ ${Math.max(1, Math.floor((now.getTime() - new Date(t.created_at).getTime()) / 86_400_000))} วันแล้ว`, by: "ระบบ", at: dateTime(now),
       detail: `แจ้งเมื่อ ${dateTime(t.created_at)} · ยังไม่มีผู้กำหนดวันที่คาดว่าจะเสร็จและผู้ดำเนินการซ่อม` };
     const emails = new Set<string>();
     const messages: OutgoingEmail[] = people.filter((p) => p.role === "admin").flatMap((p) => {

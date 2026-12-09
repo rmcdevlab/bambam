@@ -1,5 +1,7 @@
 # S11 — คิวงาน (Admin)
 
+> **CR-075 (2026-12-08, owner):** `ตัวกรอง` sheet starts with **งานที่ดูแล** (`ทุกงาน` · `เฉพาะงานที่ฉันดูแล`), shown to Admins only (`repair.ticket.transfer`); route `&owner=me`, chip `งานที่ดูแล: เฉพาะงานที่ฉันดูแล`; #6 / #7 `adminOwner=me` — the tickets this Admin looks after (owner Admin of a moved job, else an Admin of its category). Tabs and counts follow it.
+
 > **CR-065 (approved 2026-12-01) — โยกงาน (F32):**
 > - New **first** tab `รอคุณรับ {n}` (route `tab=transfer`): open tickets whose pending transfer targets the caller (#6 `transfer=to_me`, count #7 `transferToMe`); the count chip uses the primary colour when n > 0. The default tab stays `รับเรื่อง` (`assess`). Order: oldest transfer first. Filters / search / sort work as on open tabs.
 > - Row facts under the status: `โยกจาก {A} · {d MMM HH:mm}` + `เหตุผล: {reason}` (1 line, ellipsis). `จัดการงาน`: `รับงาน` (confirm, same copy as S07) · `ไม่รับ` (reason dialog, same as S07) + `ดูงาน ›`. After either: toast as on S07, list + counts refetch.

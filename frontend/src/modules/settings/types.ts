@@ -431,3 +431,4 @@ export type EmailCcCategory = { id: string; name: string; icon: string; isActive
 export type EmailCc = { categories: EmailCcCategory[]; updatedAt: string | null; updatedBy: PersonRef | null };
 /** Only the categories sent are replaced; `[]` clears one. Errors: VALIDATION_FAILED (`byCategory.<id>` INVALID_EMAIL / MAX_ITEMS / CATEGORY_NOT_FOUND), VERSION_CONFLICT. */
 export type SaveEmailCcInput = { byCategory: Record<string, string[]>; updatedAt: string | null };
+

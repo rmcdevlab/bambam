@@ -154,7 +154,8 @@ export function RepairHero({ lead }: { lead: boolean }) {
             <ArrowRight className="rh-icon rh-arrow" strokeWidth={1.7} aria-hidden />
           </Link>}
         </div>
-        <p className="rh-caption">{lead ? "แจ้งช่าง หรือบันทึกงานที่ทีมแก้ไขแล้ว" : "แจ้งง่าย พร้อมส่งต่อถึงทีมช่าง"}</p>
+        {/* CR-076 (owner 2026-12-09): no caption under the team button */}
+        {!lead && <p className="rh-caption">แจ้งง่าย พร้อมส่งต่อถึงทีมช่าง</p>}
       </div>
     </header>
   </div>;

@@ -34,9 +34,11 @@ ORDER BY x.rank, u.id;
 
 -- name: DueAssessReminders :many
 -- CR-072 (2): open tickets nobody has started (no repairer chosen) since they reached the queue — the report, or the
--- latest hand-over (F05) — at or before @due_before, not reminded yet. Locked so two maintenance runs never both send.
+-- latest hand-over (F05) — at or before @due_before. CR-077 (owner 2026-12-09): repeated once a day until someone starts
+-- it — due again when the last reminder is at or before @due_before (24 h ago). Locked so two maintenance runs never both send.
 SELECT t.id FROM repair.tickets t
-WHERE t.status = 'in_progress' AND t.work_by IS NULL AND t.assess_reminded_at IS NULL
+WHERE t.status = 'in_progress' AND t.work_by IS NULL
+  AND (t.assess_reminded_at IS NULL OR t.assess_reminded_at <= @due_before)
   AND GREATEST(t.created_at, COALESCE((SELECT max(e.created_at) FROM repair.ticket_events e
                                        WHERE e.ticket_id = t.id AND e.type = 'handed_over'), t.created_at)) <= @due_before
 ORDER BY t.created_at, t.id

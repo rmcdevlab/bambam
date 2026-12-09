@@ -6,10 +6,12 @@ import { expireStaleEmails,kickEmails,startMailer } from "./mailer";
 import { deleteFile } from "../repair/photos";
 import { notifyAssessReminder,notifyTicket } from "../repair/notify";
 import { cancelOnClose } from "../repair/transfers";
-/** CR-072 (2): how long a ticket may wait for เริ่มดำเนินการ before its Admin ผู้ดูแล is reminded. */
+import { runSlaDigest } from "../repair/sla";
+/** CR-072 (2): how long a ticket may wait for เริ่มดำเนินการ before its Admin ผู้ดูแล is reminded (CR-077: and between reminders). */
 const ASSESS_REMIND_MS=24*3600_000;
 const globalJobs=globalThis as typeof globalThis & {bambamJobs?:ReturnType<typeof setInterval>};
-export async function maintenance() {
+/** `forceSlaDigest`: send the SLA reminder now, whatever the hour or day (non-production maintenance call, e2e). */
+export async function maintenance({forceSlaDigest=false}:{forceSlaDigest?:boolean}={}) {
  const db=await pool().connect();let locked=false;
  try{
   locked=(await db.query("SELECT pg_try_advisory_lock(56004) AS locked")).rows[0].locked;
@@ -23,19 +25,24 @@ export async function maintenance() {
    for(const e of events)await notifyTicket(db,e.ticket_id,null,[e.id]);
    // CR-065 (BR-F08B-2): a pending move ends with the job, without e-mail.
    await cancelOnClose(db,closed.map(t=>t.id));
-   // CR-072 (2): tickets nobody started 24 h after reaching the queue → one reminder to their Admin ผู้ดูแล.
+   // CR-072 (2): tickets nobody started 24 h after reaching the queue → a reminder to their Admin ผู้ดูแล;
+   // CR-077: again every 24 h until someone starts the job.
    reminded=await rows("repair.DueAssessReminders",{due_before:new Date(Date.now()-ASSESS_REMIND_MS)},db);
    for(const t of reminded)await notifyAssessReminder(db,t.id);
    if(reminded.length)await query("repair.MarkAssessReminded",{ids:reminded.map(t=>t.id),now:new Date()},db);
    await db.query("COMMIT");
   }
   catch(error){await db.query("ROLLBACK");throw error;}
-  if(closed.length||reminded.length)kickEmails();
+  // CR-074: the daily SLA reminder (09:00 Bangkok, once a day). Its own transaction: a failure never undoes auto-close.
+  let slaDigest=0;
+  try{await db.query("BEGIN");slaDigest=await runSlaDigest(db,new Date(),forceSlaDigest);await db.query("COMMIT");}
+  catch{await db.query("ROLLBACK");console.error(JSON.stringify({event:"sla_digest_failed"}));}
+  if(closed.length||reminded.length||slaDigest)kickEmails();
   const expired=await query("platform.DeleteExpiredSessions",{},db);
   const orphaned=await rows("repair.DeleteUnattachedPhotos",{older_than:new Date(Date.now()-24*3600000)},db);
   for(const p of orphaned)for(const key of new Set([p.storage_key,p.thumb_key]))await deleteFile(key);
   const expiredEmails=await expireStaleEmails(db);
-  return {closed:closed.length,assessReminders:reminded.length,expiredSessions:expired.rowCount,orphanedPhotos:orphaned.length,expiredEmails};
+  return {closed:closed.length,assessReminders:reminded.length,slaDigest,expiredSessions:expired.rowCount,orphanedPhotos:orphaned.length,expiredEmails};
  }finally{if(locked)await db.query("SELECT pg_advisory_unlock(56004)");db.release();}
 }
 export function startJobs() {

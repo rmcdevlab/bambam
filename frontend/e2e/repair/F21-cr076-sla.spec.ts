@@ -1,0 +1,153 @@
+import { expect, test, request, type APIRequestContext } from "@playwright/test";
+import stack from "../test-stack.cjs";
+import { psql } from "../settings/people";
+import { API, as, auth, bangkokDay, myId, report, tag } from "./helpers";
+
+// CR-076 (owner 2026-12-09, replaces CR-074's SLA settings): SLA = the expected date the technician sets. The daily
+// 09:00 reminder (forced through the non-production maintenance call): T − 1 / T → the responsible technician;
+// T + 1 onwards → the technician + the Admin ผู้ดูแล + the category's CC. แดชบอร์ด: SLA from the expected date, filter
+// การแก้ไข (ส่งช่าง / ทีมแก้เอง), rankings โซน / หมวดงาน / อาการ, a button to the conditions on settings อีเมลแจ้งเตือน.
+// A category of its own (its CC and tickets stay out of the other specs); desktop only, serial.
+
+const SETTINGS = "/api/v1/settings";
+const SUPER_EMAIL = "sla-super@e2e.bambam.test", CC = "sla-cc@e2e.bambam.test", ADMIN_EMAIL = "admin@e2e.bambam.test";
+const REASON_ADMIN = "Admin ผู้ดูแลงานที่เกินกำหนด", REASON_CC = "สำเนา (CC) ของหมวดงานที่มีงานเกินกำหนด";
+
+/** One maintenance run. Another spec's run may hold the maintenance lock (`{ skipped: true }`): wait and try again. */
+async function maintenance(baseURL: string | undefined, force: boolean) {
+  const ctx = await request.newContext({ baseURL });
+  try {
+    for (let attempt = 0; ; attempt++) {
+      const res = await ctx.post(`/api/internal/maintenance${force ? "?sla_digest=force" : ""}`, { headers: { authorization: `Bearer ${stack.apiEnv.APP_SESSION_SECRET}` } });
+      expect(res.status(), await res.text()).toBe(200);
+      const body = (await res.json()).data;
+      if (!body.skipped || attempt >= 20) return body;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  } finally { await ctx.dispose(); }
+}
+
+async function putCc(admin: APIRequestContext, categoryId: string, emails: string[]) {
+  // Another spec may save the CC list at the same moment (409 VERSION_CONFLICT): read again and retry.
+  for (let attempt = 0; ; attempt++) {
+    const now = (await (await admin.get(`${SETTINGS}/email-cc`)).json()).data as { updatedAt: string | null };
+    const res = await admin.put(`${SETTINGS}/email-cc`, { data: { byCategory: { [categoryId]: emails }, updatedAt: now.updatedAt } });
+    if (res.status() === 409 && attempt < 10) continue;
+    expect(res.status(), await res.text()).toBe(200);
+    return;
+  }
+}
+
+/** The latest digest mails that mention `ticketNo`: [to, role, subject, text]. */
+const mailsFor = (ticketNo: string) => psql(`SELECT to_email || '|' || recipient_role || '|' || subject || '|' || replace(text_body, E'\\n', ' ')
+  FROM platform.email_outbox WHERE ref_type = 'repair.sla_digest' AND text_body LIKE '%${ticketNo}%' ORDER BY created_at DESC LIMIT 20`)
+  .split("\n").filter(Boolean).map((m) => m.split("|"));
+
+test.describe("CR-076 SLA = expected date", () => {
+  test.describe.configure({ mode: "serial" });
+  test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "creates a category and forces the daily mail: one project only"));
+
+  test("reminder T − 1 / T + 1 recipients, once a day; dashboard figures, source filter and rankings", async ({ baseURL }, info) => {
+    test.slow();
+    const admin = await as("admin", baseURL), employee = await as("employee", baseURL), lead = await as("housekeeper_lead", baseURL);
+    const adminId = await myId(admin), superId = await myId(await as("super_admin", baseURL));
+    psql(`UPDATE platform.users SET email = '${ADMIN_EMAIL}' WHERE is_demo AND employee_code = 'DEMO-ADMIN' AND (email IS NULL OR btrim(email) = '')`);
+    const setSuperEmail = psql(`UPDATE platform.users SET email = '${SUPER_EMAIL}' WHERE id = '${superId}' AND (email IS NULL OR btrim(email) = '') RETURNING id`) !== "";
+    const buildings = (await (await admin.get(`${API}/buildings`)).json()).data as { name: string; buildingType: { id: string } | null }[];
+    const created = await admin.post(`${SETTINGS}/categories`, { data: { name: `CR076 ${Date.now().toString(36)}`, icon: "wrench", defaultPriority: "medium",
+      buildingTypeIds: [buildings.find((b) => b.name === "อาคาร 1")!.buildingType!.id] } });
+    expect(created.status(), await created.text()).toBe(201);
+    const category = (await created.json()).data as { id: string; name: string };
+    const ids: string[] = [];
+    try {
+      await putCc(admin, category.id, [CC]);
+      // the SLA settings are gone
+      expect((await admin.get(`${SETTINGS}/sla`)).status()).toBe(404);
+
+      // late: expected yesterday (T + 1) · soon: expected tomorrow (T − 1); both started by the technician (super admin)
+      const late = await report(employee, tag(info, "cr076-late")), soon = await report(employee, tag(info, "cr076-soon"));
+      const team = await report(lead, tag(info, "cr076-team"), { note: "ทีมแก้เองแล้ว" });
+      ids.push(late.id, soon.id, team.id);
+      psql(`UPDATE repair.tickets SET category_id = '${category.id}' WHERE id IN ('${late.id}', '${soon.id}', '${team.id}')`);
+      for (const [t, day] of [[late, -1], [soon, 1]] as const) {
+        psql(`UPDATE repair.tickets SET work_by = 'in_house', assignee_id = '${superId}', owner_admin_id = '${adminId}', assessed_at = created_at + interval '2 hours',
+          expected_done_on = '${bangkokDay(day)}' WHERE id = '${t.id}'`);
+      }
+
+      const run = await maintenance(baseURL, true);
+      expect(run.slaDigest).toBeGreaterThan(0);
+      // T + 1: technician (responsible) + Admin ผู้ดูแล + CC
+      const lateMails = mailsFor(late.ticketNo);
+      expect(lateMails.find((m) => m[0] === SUPER_EMAIL)?.[1]).toBe("responsible");
+      expect(lateMails.find((m) => m[0] === SUPER_EMAIL)?.[2]).toContain("เกินกำหนด");
+      expect(lateMails.find((m) => m[0] === ADMIN_EMAIL)?.[3]).toContain(REASON_ADMIN);
+      const ccMail = lateMails.find((m) => m[0] === CC);
+      expect(ccMail?.[1]).toBe("cc");
+      expect(ccMail?.[3]).toContain(REASON_CC);
+      expect(ccMail?.[3]).not.toContain(soon.ticketNo);
+      // T − 1: the technician only
+      const soonMails = mailsFor(soon.ticketNo);
+      expect(soonMails.map((m) => m[0])).toContain(SUPER_EMAIL);
+      expect(soonMails.find((m) => m[0] === SUPER_EMAIL)?.[3]).toContain("ครบกำหนดพรุ่งนี้");
+      expect(soonMails.some((m) => m[0] === ADMIN_EMAIL || m[0] === CC)).toBe(false);
+      // once a day
+      expect((await maintenance(baseURL, false)).slaDigest).toBe(0);
+
+      // แดชบอร์ด
+      const dash = async (extra = "") => {
+        const res = await admin.get(`${API}/dashboard?categoryId=${category.id}&period=30d${extra}`);
+        expect(res.status(), await res.text()).toBe(200);
+        return (await res.json()).data;
+      };
+      const all = await dash();
+      expect(all.slaConfigured).toBeUndefined();
+      expect(all.canSeeEmailRules).toBe(true);
+      expect(all.kpis).toMatchObject({ reported: 3, teamHandled: 1, overdueOpen: 1 });
+      expect(all.kpis.response).toMatchObject({ met: 2, measured: 2, averageHours: 2 });
+      expect(all.watch.items.find((w: { id: string }) => w.id === late.id)).toMatchObject({ status: "overdue", daysLate: 1, expectedDoneOn: bangkokDay(-1) });
+      expect(all.watch.items.find((w: { id: string }) => w.id === soon.id)).toMatchObject({ status: "soon", daysLate: -1 });
+      expect(all.breakdown.zones[0]).toMatchObject({ building: "อาคาร 1", floor: "4", count: 3 });
+      expect(all.breakdown.categories[0]).toMatchObject({ name: category.name, count: 3 });
+      expect(all.breakdown.symptoms[0]).toMatchObject({ name: "แอร์ไม่เย็น", category: category.name });
+      expect((await dash("&source=team")).kpis).toMatchObject({ reported: 1, teamHandled: 1, open: 0 });
+      expect((await dash("&source=technician")).kpis).toMatchObject({ reported: 2, teamHandled: 0 });
+      expect((await admin.get(`${API}/dashboard?source=bad`)).status()).toBe(400);
+    } finally {
+      for (const id of ids) psql(`UPDATE repair.tickets SET status = 'closed', closed_reason = coalesce(closed_reason, 'admin_closed'), closed_at = coalesce(closed_at, now()), auto_close_at = NULL WHERE id = '${id}'`);
+      await putCc(admin, category.id, []);
+      await admin.patch(`${SETTINGS}/categories/${category.id}`, { data: { isActive: false, updatedAt: (await (await admin.get(`${SETTINGS}/categories`)).json()).data.find((c: { id: string }) => c.id === category.id).updatedAt } });
+      if (setSuperEmail) psql(`UPDATE platform.users SET email = NULL WHERE id = '${superId}' AND email = '${SUPER_EMAIL}'`);
+    }
+  });
+
+  test.describe("screens", () => {
+    test.use({ storageState: auth("admin") });
+
+    test("แดชบอร์ด: rankings, การแก้ไข filter, underlined SLA link in the Watchlist → อีเมลแจ้งเตือน", async ({ page }) => {
+      test.slow();
+      await page.goto("/dashboard");
+      await expect(page.getByRole("heading", { name: "แดชบอร์ด", level: 1 })).toBeVisible({ timeout: 30_000 });
+      for (const name of ["โซนที่แจ้งซ่อมมากที่สุด", "หมวดงานที่แจ้งบ่อย", "อาการที่พบบ่อยที่สุด"]) await expect(page.getByRole("heading", { name: new RegExp(`^${name}`) })).toBeVisible();
+      await expect(page.getByRole("combobox", { name: /^การแก้ไข:/ })).toBeVisible();
+      await page.getByRole("link", { name: "SLA = วันที่คาดว่าจะเสร็จที่ช่างกำหนดในแต่ละงาน" }).click();
+      await expect(page).toHaveURL(/\/settings\/email#sla-reminder$/);
+      const section = page.locator("#sla-reminder");
+      await expect(section.getByRole("heading", { name: "แจ้งเตือนตาม SLA (วันที่คาดว่าจะเสร็จ)" })).toBeVisible();
+      await expect(section.getByRole("list", { name: "เงื่อนไขการส่งอีเมลแจ้งเตือน SLA" }).getByRole("listitem")).toHaveCount(5);
+      await expect(section.getByText("ยังไม่เริ่มดำเนินการเกิน 1 วัน", { exact: true })).toBeVisible();
+      await expect(section.getByText("แจ้งเตือนช่าง Admin ผู้ดูแล และ CC ทั้งหมดของหมวดงาน")).toBeVisible();
+      await page.goto("/settings/sla");
+      await expect(page.getByRole("heading", { name: "ตั้งค่า SLA", level: 1 })).toHaveCount(0);
+    });
+  });
+});
+
+test.describe("CR-076 repair home", () => {
+  test.use({ storageState: auth("housekeeper_lead") });
+
+  test("the team button has no caption under it", async ({ page }) => {
+    await page.goto("/repair/my");
+    await expect(page.getByRole("link", { name: /บันทึกงานโดยทีม BAM/ })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("แจ้งช่าง หรือบันทึกงานที่ทีมแก้ไขแล้ว")).toHaveCount(0);
+  });
+});

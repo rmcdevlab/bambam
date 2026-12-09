@@ -7,7 +7,7 @@ const repair = [
  "GET technicians", "GET admins",
  "POST tickets/:id/transfer", ...["accept","decline","cancel"].map(op=>`POST tickets/:id/transfer/${op}`),
  "GET contractor-types", "POST contractor-types", "GET contractors", "POST contractors", "GET contractors/:id", "PUT contractors/:id", "GET contractors/:id/jobs",
- "GET admin/overview", "GET asset-types", "GET floors/:id/plan", "GET floors/:id/room-plan", "GET assets/suggest-code", "POST assets", "PUT assets/:id", "POST assets/:id/deactivate", "GET assets/:code",
+ "GET admin/overview", "GET dashboard", "GET asset-types", "GET floors/:id/plan", "GET floors/:id/room-plan", "GET assets/suggest-code", "POST assets", "PUT assets/:id", "POST assets/:id/deactivate", "GET assets/:code",
 ];
 const settings = [
  "GET roles", "POST roles", "PATCH roles/:id", "DELETE roles/:id", "GET permissions", "PUT permissions", "GET users", "GET users/:id", "PUT users/:id/role", "GET audit", "GET audit/actors",

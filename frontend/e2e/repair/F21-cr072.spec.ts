@@ -88,15 +88,21 @@ test.describe("API", () => {
     }
   });
 
-  test("(2) not started 24 h after the report → one reminder to the Admin ผู้ดูแล", async ({ baseURL }, info) => {
+  test("(2) not started 24 h after the report → a reminder to the Admin ผู้ดูแล, again every day until started (CR-077)", async ({ baseURL }, info) => {
     const employee = await as("employee", baseURL);
     psql(`UPDATE platform.users SET email = 'admin@e2e.bambam.test' WHERE is_demo AND employee_code = 'DEMO-ADMIN' AND (email IS NULL OR btrim(email) = '')`);
     const ticket = await report(employee, tag(info, "cr072-remind"));
+    // Another spec's maintenance run may hold the lock (`{ skipped: true }`): wait and try again.
     const run = async () => {
       const ctx = await (await import("@playwright/test")).request.newContext({ baseURL });
-      const res = await ctx.post("/api/internal/maintenance", { headers: { authorization: `Bearer ${stack.apiEnv.APP_SESSION_SECRET}` } });
-      expect(res.status(), await res.text()).toBe(200);
-      await ctx.dispose();
+      try {
+        for (let attempt = 0; ; attempt++) {
+          const res = await ctx.post("/api/internal/maintenance", { headers: { authorization: `Bearer ${stack.apiEnv.APP_SESSION_SECRET}` } });
+          expect(res.status(), await res.text()).toBe(200);
+          if (!(await res.json()).data.skipped || attempt >= 20) return;
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      } finally { await ctx.dispose(); }
     };
     const reminders = () => Number(psql(`SELECT count(*) FROM platform.email_outbox WHERE ref_id = '${ticket.id}' AND topic = 'assess_reminder'`));
 
@@ -110,7 +116,16 @@ test.describe("API", () => {
     expect(psql(`SELECT subject FROM platform.email_outbox WHERE ref_id = '${ticket.id}' AND topic = 'assess_reminder' LIMIT 1`)).toContain("งานรอเริ่มดำเนินการเกิน 1 วัน");
     const sent = reminders();
     await run();
-    expect(reminders()).toBe(sent); // once per ticket
+    expect(reminders()).toBe(sent); // at most once a day
+    // CR-077: a day after the last reminder, still not started → another one.
+    psql(`UPDATE repair.tickets SET assess_reminded_at = now() - interval '25 hours' WHERE id = '${ticket.id}'`);
+    await run();
+    const again = reminders();
+    expect(again).toBeGreaterThan(sent); // (exact count varies: parallel specs change who has an e-mail)
+    // Started (a repairer chosen) → no more reminders.
+    psql(`UPDATE repair.tickets SET work_by = 'in_house', assess_reminded_at = now() - interval '25 hours' WHERE id = '${ticket.id}'`);
+    await run();
+    expect(reminders()).toBe(again);
   });
 });
 

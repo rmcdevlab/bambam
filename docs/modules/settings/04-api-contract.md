@@ -504,6 +504,9 @@ A sample of that mail rendered with the real template from made-up data (images 
 ### 66. PUT /api/v1/settings/email-cc (repair CR-072) — `{ "byCategory": { "<category id>": ["a@x.co"] }, "updatedAt": "…" | null }` → 200 as #65
 Only the categories sent are replaced (`[]` clears one); duplicates (case-insensitive) dropped. 400 `byCategory: REQUIRED | INVALID`, `byCategory.<id>: CATEGORY_NOT_FOUND | INVALID | INVALID_EMAIL | MAX_ITEMS` (10 per category) · 409 `VERSION_CONFLICT`. A real change is audited: action `update`, entity `repair_option`, id `repair.email_cc`, name `สำเนาอีเมล (CC) ตามหมวดงาน`, `changes: [{ field: "CC · ระบบปรับอากาศ", before: "—", after: "a@x.co" }]`.
 
+### ~~67. GET / 68. PUT /api/v1/settings/sla~~ — removed (repair CR-076, owner 2026-12-09)
+The ตั้งค่า SLA page (CR-074) is gone: SLA = the expected date the technician sets on each job. Both routes answer 404. The SLA reminder conditions are shown read-only on อีเมลแจ้งเตือน (`/settings/email#sla-reminder`).
+
 **Role create (#2) since repair CR-066:** `copyFromRoleId` = the Superadmin role → 403 `PERMISSION_GUARD` rule `SUPER_ADMIN` for every caller (also Superadmin).
 
 ---

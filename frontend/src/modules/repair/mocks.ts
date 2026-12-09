@@ -838,6 +838,8 @@ function matches(t: TicketSummary, q: TicketCountsQuery, v: Viewer): boolean {
   if (q.buildingId && !q.buildingId.split(",").includes(t.building.id)) return false; // CR-048: comma list
   if (q.floorId && t.floor.id !== q.floorId) return false;
   if (q.priority && t.priority !== q.priority) return false;
+  // CR-075: the mock viewer looks after ระบบปรับอากาศ.
+  if (q.adminOwner === "me" && t.category?.name !== "ระบบปรับอากาศ") return false;
   return true;
 }
 
@@ -1431,4 +1433,57 @@ export function mockSuggestAssetCode(assetTypeId: string, floorId: string, v: Vi
     const code = `${type.codePrefix}-${found.floor.name}-${n.toString().padStart(3, "0")}`;
     if (!taken.has(code.toLowerCase())) return code;
   }
+}
+
+// ---- CR-074: แดชบอร์ด sample (the numbers of `ui/mockups/dashboard-sla.html`) ----
+
+export function mockSlaDashboard(q: import("./types").DashboardQuery = {}): import("./types").SlaDashboard {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date());
+  const day = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const month = (n: number) => { const [y, m] = today.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };
+  const w = (no: number, title: string, cat: string, icon: string, building: string, floor: string, room: string, who: string, kind: "in_house" | "outside" | "none",
+    priority: "critical" | "high" | "medium" | "low", late: number) => ({
+    id: `00000000-0000-4000-8000-${String(no).padStart(12, "0")}`, ticketNo: `RP-2569-00${no}`, title, category: { name: cat, icon }, building, floor, room,
+    priority, expectedDoneOn: day(-late), status: late >= 1 ? "overdue" as const : "soon" as const, daysLate: late, responsible: { name: who, kind },
+  });
+  const items = [
+    w(1458, "แอร์ไม่เย็น", "ระบบปรับอากาศ", "snowflake", "อาคาร 1", "5", "ห้องประชุม 501", "สมชาย ช่างแอร์", "in_house", "high", 7),
+    w(1461, "ไฟในห้องประชุมไม่ติด", "ไฟฟ้าและแสงสว่าง", "zap", "อาคาร 2", "3", "ห้อง 302", "บจก. ไฟฟ้าดี", "outside", "medium", 5),
+    w(1449, "ปลั๊กไฟช็อต มีกลิ่นไหม้", "ไฟฟ้าและแสงสว่าง", "zap", "อาคาร 3", "2", "แพนทรี", "วิชัย ช่างไฟ", "in_house", "critical", 4),
+    w(1466, "น้ำรั่วจากฝ้า", "ประปาและห้องน้ำ", "droplets", "อาคาร 1", "2", "โถงทางเดิน", "ยังไม่มีผู้ดำเนินการ", "none", "high", 3),
+    w(1470, "ประตูห้องปิดไม่สนิท", "อาคารและโครงสร้าง", "door-open", "อาคาร 2", "1", "ห้อง 105", "สมศักดิ์ ช่างทั่วไป", "in_house", "low", 2),
+    w(1474, "โปรเจกเตอร์ไม่มีภาพ", "ห้องประชุมและโสตฯ", "presentation", "อาคาร 1", "4", "ห้องประชุม 402", "บจก. ออดิโอวิชวล", "outside", "medium", 1),
+    w(1472, "ชักโครกน้ำไหลไม่หยุด", "ประปาและห้องน้ำ", "droplets", "อาคาร 3", "1", "ห้องน้ำชาย", "ประเสริฐ ช่างประปา", "in_house", "high", 0),
+    w(1473, "ปลั๊กไฟใช้งานไม่ได้", "ไฟฟ้าและแสงสว่าง", "zap", "อาคาร 2", "4", "ห้อง 410", "วิชัย ช่างไฟ", "in_house", "medium", 0),
+    w(1477, "แอร์มีน้ำหยด", "ระบบปรับอากาศ", "snowflake", "อาคาร 1", "3", "ห้อง 305", "สมชาย ช่างแอร์", "in_house", "medium", -1),
+  ];
+  const labels: Record<string, string> = { "30d": "30 วันล่าสุด", month: "เดือนนี้", prev: "เดือนก่อน", quarter: "ไตรมาสนี้", year: "ปีนี้" };
+  return {
+    generatedAt: new Date().toISOString(), today,
+    period: { key: q.period ?? "30d", from: day(-29), to: today, label: labels[q.period ?? "30d"] },
+    canSeeEmailRules: true,
+    kpis: { reported: q.source === "team" ? 41 : 312, reportedPrev: 294, teamHandled: q.source === "technician" ? 0 : 41, response: { met: 251, measured: 271, averageHours: 6.4 }, open: 90, oldestOpenDays: 21, overdueOpen: 6,
+      closed: 222, autoClosed: 18, resolution: { met: 205, measured: 212 } },
+    trend: [[268, 257], [290, 276], [275, 259], [301, 280], [318, 261], [86, 49]].map(([reported, closed], i) => ({ month: month(i - 5), reported, closed })),
+    steps: { awaitingAssessment: 28, inRepair: 37, reworking: 5, awaitingRating: 20, oldestAwaitingAssessmentAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), nextAutoCloseAt: new Date(Date.now() + 86_400_000).toISOString() },
+    aging: [["0–1 วัน", 21], ["2–3 วัน", 27], ["4–7 วัน", 18], ["8–15 วัน", 16], ["มากกว่า 15 วัน", 8]].map(([label, count]) => ({ label: label as string, count: count as number })),
+    watch: { overdue: 6, soon: 3, items },
+    rating: { average: 4.8, distribution: [[5, 178], [4, 28], [3, 4], [2, 1], [1, 1]].map(([stars, count]) => ({ stars, count })), rated: 212, closed: 222 },
+    breakdown: {
+      zones: ([["อาคาร 1", "5", 38, "ห้องประชุม 501", 9], ["อาคาร 1", "2", 31, "โถงทางเดิน", 7], ["อาคาร 2", "3", 27, "ห้อง 302", 6], ["อาคาร 3", "1", 22, "ห้องน้ำชาย", 8], ["อาคาร 2", "4", 18, "ห้อง 410", 4], ["อาคาร 1", "4", 15, "ห้องประชุม 402", 5]] as const)
+        .map(([building, floor, count, room, rc]) => ({ building, floor, count, share: Math.round((count / 312) * 1000) / 10, topRoom: { name: room, count: rc } })),
+      categories: ([["ระบบปรับอากาศ", "snowflake", 104, "แอร์ไม่เย็น", 52], ["ไฟฟ้าและแสงสว่าง", "zap", 71, "ไฟไม่ติด", 30], ["ประปาและห้องน้ำ", "droplets", 58, "ชักโครกน้ำไหลไม่หยุด", 19], ["อาคารและโครงสร้าง", "door-open", 39, "ประตูปิดไม่สนิท", 14], ["ห้องประชุมและโสตฯ", "presentation", 25, "โปรเจกเตอร์ไม่มีภาพ", 11]] as const)
+        .map(([name, icon, count, sym, sc]) => ({ name, icon, count, share: Math.round((count / 312) * 1000) / 10, topSymptom: { name: sym, count: sc } })),
+      symptoms: ([["แอร์ไม่เย็น", "ระบบปรับอากาศ", 52], ["ไฟไม่ติด", "ไฟฟ้าและแสงสว่าง", 30], ["น้ำหยด/รั่วซึม", "ระบบปรับอากาศ", 27], ["ชักโครกน้ำไหลไม่หยุด", "ประปาและห้องน้ำ", 19], ["มีเสียงดัง", "ระบบปรับอากาศ", 16], ["ปลั๊กไฟใช้งานไม่ได้", "ไฟฟ้าและแสงสว่าง", 15], ["ประตูปิดไม่สนิท", "อาคารและโครงสร้าง", 14], ["โปรเจกเตอร์ไม่มีภาพ", "ห้องประชุมและโสตฯ", 11]] as const)
+        .map(([name, category, count]) => ({ name, category, count, share: Math.round((count / 312) * 1000) / 10 })),
+    },
+    insights: { topCategory: { name: "ระบบปรับอากาศ", count: 104, share: 33.3 }, topPlace: { name: "อาคาร 1 ชั้น 5", count: 9 },
+      topZone: { name: "อาคาร 1 ชั้น 5", count: 38 }, topSymptom: { name: "แอร์ไม่เย็น", category: "ระบบปรับอากาศ", count: 52 } },
+    filters: {
+      buildings: [{ id: "b1", name: "อาคาร 1" }, { id: "b2", name: "อาคาร 2" }, { id: "b3", name: "อาคาร 3" }],
+      floors: ["1", "2", "3", "4", "5"].map((f) => ({ id: `b1-f${f}`, name: f, buildingId: "b1" })),
+      categories: [{ id: "c-air", name: "ระบบปรับอากาศ" }, { id: "c-elec", name: "ไฟฟ้าและแสงสว่าง" }, { id: "c-plumb", name: "ประปาและห้องน้ำ" }],
+      technicians: [{ id: "t-somchai", name: "สมชาย ช่างแอร์" }, { id: "t-wichai", name: "วิชัย ช่างไฟ" }],
+    },
+  };
 }

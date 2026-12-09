@@ -1,0 +1,56 @@
+-- repair CR-074 / CR-076: the daily SLA reminder and the dashboard. CR-076: SLA = the technician's expected date
+-- (`expected_done_on`); the CR-074 per-category SLA settings and `tickets.sla_*` are gone.
+
+-- name: SlaDigestTickets :many
+-- Open jobs (not yet ซ่อมเสร็จ) whose expected date is tomorrow, today or earlier.
+-- `technician_*` = the responsible in-house technician (assignee, else the holder).
+SELECT t.id, t.ticket_no, t.category_id, c.name AS category_name, t.category_other, t.symptom_other, t.priority,
+       t.expected_done_on, t.work_by, t.created_at, t.send_back_count,
+       b.name AS building_name, f.name AS floor_name, rm.name AS room_name, t.location_detail,
+       ct.name AS contractor_name, COALESCE(asg.name, hp.name) AS technician_name,
+       (SELECT string_agg(s.name, ' · ' ORDER BY ts.sort_order) FROM repair.ticket_symptoms ts
+        JOIN repair.symptoms s ON s.id = ts.symptom_id WHERE ts.ticket_id = t.id) AS symptoms
+FROM repair.tickets t
+LEFT JOIN repair.categories c ON c.id = t.category_id
+JOIN platform.buildings b ON b.id = t.building_id
+JOIN platform.floors f ON f.id = t.floor_id
+LEFT JOIN platform.rooms rm ON rm.id = t.room_id
+LEFT JOIN repair.contractors ct ON ct.id = t.contractor_id
+LEFT JOIN repair.people asg ON asg.id = t.assignee_id
+LEFT JOIN repair.people hp ON hp.id = t.holder_id
+WHERE t.status = 'in_progress' AND t.expected_done_on IS NOT NULL AND t.expected_done_on <= @today::date + 1
+ORDER BY t.expected_done_on, t.created_at, t.id;
+
+-- name: DashboardTickets :many
+-- Dashboard (CR-074): every ticket created since @since plus every ticket not closed yet, with the place / category /
+-- responsible / source filters applied. CR-076 @source: '' (all) · 'technician' (went to a technician) · 'team'
+-- (team-handled records, F04). @responsible: '' (all) · 'in_house' · 'outside' (contractor or CPO) · a technician's id.
+SELECT t.id, t.ticket_no, t.status, t.closed_reason, t.priority, t.category_id, c.name AS category_name, c.icon AS category_icon,
+       t.category_other, t.symptom_other, t.building_id, b.name AS building_name, t.floor_id, f.name AS floor_name,
+       rm.name AS room_name, t.location_detail, t.work_by, t.send_back_count, t.rating,
+       t.created_at, t.assessed_at, t.resolved_at, t.closed_at, t.auto_close_at, t.expected_done_on,
+       t.assignee_id, COALESCE(asg.name, hp.name) AS technician_name, ct.name AS contractor_name,
+       (SELECT string_agg(s.name, ' · ' ORDER BY ts.sort_order) FROM repair.ticket_symptoms ts
+        JOIN repair.symptoms s ON s.id = ts.symptom_id WHERE ts.ticket_id = t.id) AS symptoms,
+       ARRAY(SELECT s.name FROM repair.ticket_symptoms ts JOIN repair.symptoms s ON s.id = ts.symptom_id
+             WHERE ts.ticket_id = t.id ORDER BY ts.sort_order) AS symptom_list
+FROM repair.tickets t
+LEFT JOIN repair.categories c ON c.id = t.category_id
+JOIN platform.buildings b ON b.id = t.building_id
+JOIN platform.floors f ON f.id = t.floor_id
+LEFT JOIN platform.rooms rm ON rm.id = t.room_id
+LEFT JOIN repair.contractors ct ON ct.id = t.contractor_id
+LEFT JOIN repair.people asg ON asg.id = t.assignee_id
+LEFT JOIN repair.people hp ON hp.id = t.holder_id
+WHERE (t.created_at >= @since OR t.status <> 'closed')
+  AND (@source::text = ''
+       OR (@source::text = 'team' AND t.closed_reason = 'team_handled')
+       OR (@source::text = 'technician' AND t.closed_reason IS DISTINCT FROM 'team_handled'))
+  AND (sqlc.narg('building_id')::uuid IS NULL OR t.building_id = sqlc.narg('building_id')::uuid)
+  AND (sqlc.narg('floor_id')::uuid IS NULL OR t.floor_id = sqlc.narg('floor_id')::uuid)
+  AND (sqlc.narg('category_id')::uuid IS NULL OR t.category_id = sqlc.narg('category_id')::uuid)
+  AND (@responsible::text = ''
+       OR (@responsible::text = 'in_house' AND t.work_by = 'in_house')
+       OR (@responsible::text = 'outside' AND t.work_by IN ('contractor', 'cpo'))
+       OR (@responsible::text NOT IN ('in_house', 'outside') AND t.assignee_id::text = @responsible::text))
+ORDER BY t.created_at;
