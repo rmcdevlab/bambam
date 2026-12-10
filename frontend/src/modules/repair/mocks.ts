@@ -290,6 +290,10 @@ export const mockBuildings: Building[] = [
     floors: [{
       id: "c014f100-0000-4000-8000-000000000001", name: "ลานจอดรถ", level: 1,
       rooms: [{ id: "c014e000-0000-4000-8000-000000000001", name: "ลานจอดรถ", areaType: "parking" }],
+    }, {
+      // CR-084: the reporter types where it is.
+      id: "c084f100-0000-4000-8000-000000000001", name: "อื่น ๆ", level: 2,
+      rooms: [{ id: "c084e000-0000-4000-8000-000000000001", name: "อื่น ๆ", areaType: "other", isOther: true }],
     }],
   },
   {

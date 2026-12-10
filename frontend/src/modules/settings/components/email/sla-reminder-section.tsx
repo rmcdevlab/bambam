@@ -14,8 +14,8 @@ const STEPS = [
   { when: "รับเรื่อง + 1 วัน", title: "ยังไม่เริ่มดำเนินการเกิน 1 วัน", who: "ผู้แจ้งส่งฟอร์มแล้ว 24 ชม. ยังไม่มีใครกดเริ่มดำเนินการ ส่งถึง Admin ผู้ดูแลเคส วันละครั้งจนกว่าจะกดเริ่มดำเนินการ", icon: Hourglass, tone: "bg-muted text-muted-foreground", chip: "bg-muted text-foreground" },
   { when: "T − 1", title: "ก่อนวันที่คาดว่าจะเสร็จ 1 วัน", who: "ส่งถึงช่างผู้รับผิดชอบ", icon: CalendarClock, tone: "bg-secondary text-primary", chip: "bg-secondary text-secondary-foreground" },
   { when: "T", title: "วันที่คาดว่าจะเสร็จ", who: "ส่งถึงช่างผู้รับผิดชอบ ให้เร่งดำเนินการ", icon: Megaphone, tone: "bg-primary/10 text-primary", chip: "bg-primary text-primary-foreground" },
-  { when: "T + 1", title: "เกินกำหนด 1 วัน", who: "แจ้งเตือนช่าง Admin ผู้ดูแล และ CC ทั้งหมดของหมวดงาน", icon: TriangleAlert, tone: "bg-gold/15 text-warning", chip: "bg-gold/15 text-warning" },
-  { when: "T + n", title: "เกินกำหนดต่อเนื่อง", who: "แจ้งเตือนช่าง Admin ผู้ดูแล และ CC ทั้งหมด ทุกวันจนกว่าจะซ่อมเสร็จ", icon: RefreshCw, tone: "bg-priority-critical/10 text-priority-critical", chip: "bg-priority-critical/10 text-priority-critical" },
+  { when: "T + 1", title: "เกินกำหนด 1 วัน", who: "แจ้งเตือนช่าง Admin ผู้ดูแล และ CC เกินกำหนด SLA ของหมวดงาน", icon: TriangleAlert, tone: "bg-gold/15 text-warning", chip: "bg-gold/15 text-warning" },
+  { when: "T + n", title: "เกินกำหนดต่อเนื่อง", who: "แจ้งเตือนช่าง Admin ผู้ดูแล และ CC เกินกำหนด SLA ทุกวันจนกว่าจะซ่อมเสร็จ", icon: RefreshCw, tone: "bg-priority-critical/10 text-priority-critical", chip: "bg-priority-critical/10 text-priority-critical" },
 ] as const;
 
 export function SlaReminderSection() {

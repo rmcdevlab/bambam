@@ -105,7 +105,11 @@ const FIELD_STEP: Record<string, StepKey> = {
 type Draft = { v: 1; savedAt: number; step: string; values: Partial<Values>; photos: Photo[]; teamPhotos?: Photo[]; photoCount?: number };
 const draftStep = (s: string): StepKey => (s === "location" ? "location" : s === "photo" || s === "review" || s === "send" ? "send" : "problem");
 
-function validate(values: Values, photos: PhotoItem[], teamPhotos: PhotoItem[] = [], team = false, blocked = false): Record<string, string> {
+/** CR-084: a floor whose only spot is typed by the reporter (พื้นที่ภายนอกอาคาร → อื่น ๆ) — picked with the floor. */
+const freeSpotRoom = (floor?: Floor) => (floor?.rooms.length === 1 && floor.rooms[0].isOther ? floor.rooms[0].id : "");
+
+/** `freeSpot` (CR-084): the picked spot is typed by the reporter, so บอกจุดเพิ่มเติม is required. */
+function validate(values: Values, photos: PhotoItem[], teamPhotos: PhotoItem[] = [], team = false, blocked = false, freeSpot = false): Record<string, string> {
   const e: Record<string, string> = {};
   if (!values.categoryId) e.categoryId = "กรุณาเลือกหมวดงาน";
   else if (!values.symptomIds.length && !values.symptomOtherOn) e.symptomIds = "เลือกอาการอย่างน้อย 1 ข้อ";
@@ -114,6 +118,7 @@ function validate(values: Values, photos: PhotoItem[], teamPhotos: PhotoItem[] =
   else if (!values.floorId) e.floorId = "กรุณาเลือกชั้น";
   else if (!values.roomId) e.roomId = "เลือกห้องหรือจุดที่เกิด";
   if (values.locationDetail.length > MAX_LOCATION) e.locationDetail = "ไม่เกิน 100 ตัวอักษร";
+  else if (freeSpot && values.roomId && !values.locationDetail.trim()) e.locationDetail = "กรุณาระบุจุดที่เกิด";
   else if (blocked) e.duplicateSpot = SPOT_REQUIRED; // BR-F03-2 (CR-021, CR-025): another spot, or follow the case
   if (values.details.length > MAX_DETAILS) e.details = "ไม่เกิน 500 ตัวอักษร";
   const photoWait = photoBlocker(photos);
@@ -345,7 +350,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
   const building = buildings.find((b) => b.id === values.buildingId);
   const floor = building?.floors.find((f) => f.id === values.floorId);
   const room = floor?.rooms.find((r) => r.id === values.roomId);
-  const checks = validate(values, photos, teamPhotos, team, blocked);
+  const checks = validate(values, photos, teamPhotos, team, blocked, !!room?.isOther);
   const shown = { ...Object.fromEntries(Object.entries(checks).filter(([k]) => attempted.includes(FIELD_STEP[k]))), ...serverErrors };
   const stepDone = (key: StepKey) => !Object.keys(checks).some((k) => FIELD_STEP[k] === key);
   // CR-034 (BR-F02-1a): ถัดไป / the final button cannot be pressed while this step has a missing field; the hint says what.
@@ -847,7 +852,9 @@ function LocationStep({ values, buildings, building, floor, errors, onChange, sp
   onChange: (patch: Partial<Values>) => void; spotRequired: boolean;
 }) {
   const desktop = useIsDesktop();
-  const parking = (b: Building) => b.floors.every((f) => f.rooms.every((r) => r.areaType === "parking"));
+  // CR-084: the typed spot (อื่น ๆ) does not stop พื้นที่ภายนอกอาคาร from being a car-park place.
+  const parking = (b: Building) => b.floors.some((f) => f.rooms.some((r) => r.areaType === "parking")) && b.floors.every((f) => f.rooms.every((r) => r.areaType === "parking" || r.isOther));
+  const freeSpot = !!freeSpotRoom(floor), otherPicked = !!floor?.rooms.find((r) => r.id === values.roomId)?.isOther;
   return <div className="space-y-4">
     <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
       <div data-field="buildingId">
@@ -864,14 +871,14 @@ function LocationStep({ values, buildings, building, floor, errors, onChange, sp
         {!desktop ? <Picker id="floorId" aria-labelledby="floor-label" aria-describedby="floorId-error" title="ชั้น" context={building?.name}
           placeholder={building ? "เลือกชั้น" : "เลือกอาคารก่อน"} disabled={!building}
           searchable searchPlaceholder="ค้นหาชั้น" emptyText="ไม่พบชั้นที่ค้นหา" invalid={!!errors.floorId}
-          value={values.floorId} onValueChange={(id) => { if (id !== values.floorId) onChange({ floorId: id, roomId: "" }); }}
+          value={values.floorId} onValueChange={(id) => { if (id !== values.floorId) onChange({ floorId: id, roomId: freeSpotRoom(building?.floors.find((f) => f.id === id)) }); }}
           options={(building?.floors ?? []).map((f): PickerOption => ({ value: f.id, label: floorLabel(f.name) }))} />
         : building ? <div role="radiogroup" aria-labelledby="floor-label" aria-describedby="floorId-error" className="flex flex-wrap gap-2">
           {building.floors.map((f) => {
             const on = values.floorId === f.id;
             return <label key={f.id} aria-label={floorLabel(f.name)} className={cn("grid min-h-11 min-w-12 cursor-pointer place-items-center rounded-sm border bg-card px-3 text-sm focus-within:ring-2 focus-within:ring-ring",
               on ? "border-primary bg-secondary font-semibold text-secondary-foreground ring-1 ring-primary" : errors.floorId ? "border-destructive" : "hover:border-primary/40")}>
-              <input type="radio" name="floor" value={f.id} checked={on} onChange={() => onChange({ floorId: f.id, roomId: "" })} className="sr-only" />
+              <input type="radio" name="floor" value={f.id} checked={on} onChange={() => onChange({ floorId: f.id, roomId: freeSpotRoom(f) })} className="sr-only" />
               {f.name}
             </label>;
           })}
@@ -880,7 +887,15 @@ function LocationStep({ values, buildings, building, floor, errors, onChange, sp
       </div>
     </div>
 
-    <div data-field="roomId">
+    {freeSpot ? <div data-field="locationDetail" className="space-y-2">
+      {/* CR-084: no list to pick from — the reporter types where it is (the spot itself is picked with the floor). */}
+      <Label htmlFor="locationDetail" required>ระบุจุดที่เกิด</Label>
+      <Input id="locationDetail" value={values.locationDetail} maxLength={MAX_LOCATION} onChange={(e) => onChange({ locationDetail: e.target.value })}
+        placeholder="เช่น หน้าป้อมยาม ทางเข้าโกดัง 3 ริมรั้วด้านถนน" aria-invalid={!!(errors.locationDetail || errors.roomId)} aria-describedby="locationDetail-hint locationDetail-error"
+        className="h-11 rounded-sm bg-card px-3.5 text-base" />
+      <p id="locationDetail-hint" className="text-[13px] leading-5 text-muted-foreground">บอกจุดให้ช่างหาเจอ เช่น ใกล้อาคารไหน หรือมีอะไรเป็นจุดสังเกต</p>
+      <FieldError id="locationDetail-error" message={errors.locationDetail ?? errors.roomId} />
+    </div> : <><div data-field="roomId">
       {!floor && <Label id="room-label" required>ห้องหรือจุดที่เกิด</Label>}
       <div>
         {floor ? <RoomPlanPicker floorId={floor.id} value={values.roomId} onPick={(roomId) => onChange({ roomId })}
@@ -896,10 +911,10 @@ function LocationStep({ values, buildings, building, floor, errors, onChange, sp
     </div>
 
     <div data-field="locationDetail">
-      <Label htmlFor="locationDetail" required={spotRequired} help={spotRequired ? "จำเป็นเมื่อพบงานที่ตรงกัน" : undefined} optional={!spotRequired}>บอกจุดเพิ่มเติม</Label>
+      <Label htmlFor="locationDetail" required={spotRequired || otherPicked} help={spotRequired && !otherPicked ? "จำเป็นเมื่อพบงานที่ตรงกัน" : undefined} optional={!spotRequired && !otherPicked}>{otherPicked ? "ระบุจุดที่เกิด" : "บอกจุดเพิ่มเติม"}</Label>
       <Input id="locationDetail" value={values.locationDetail} maxLength={MAX_LOCATION} onChange={(e) => onChange({ locationDetail: e.target.value })} placeholder="เช่น ฝั่งหน้าต่าง เครื่องที่ 2" aria-invalid={!!errors.locationDetail} aria-describedby="locationDetail-error" className="h-11 rounded-sm bg-card px-3.5 text-base" />
       <FieldError id="locationDetail-error" message={errors.locationDetail} />
-    </div>
+    </div></>}
   </div>;
 }
 

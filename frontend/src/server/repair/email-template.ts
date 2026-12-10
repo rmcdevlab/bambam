@@ -86,6 +86,7 @@ function headline(v: TicketEmailView) {
   if (has("transfer_accepted")) return "Admin รับงานที่คุณโยกแล้ว";
   if (has("transfer_declined")) return "Admin ไม่รับงานที่คุณโยก";
   if (has("transfer_cancelled")) return "ยกเลิกการโยกงานให้คุณแล้ว";
+  if (has("transfer_taken")) return "Admin รับงานของคุณไปดูแลเอง"; // CR-084
   return v.events[0]?.title || "อัปเดตงานแจ้งซ่อม";
 }
 

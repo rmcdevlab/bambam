@@ -1,5 +1,7 @@
 # S06 — ติดตามงานซ่อม
 
+> **CR-084 (2026-12-10, owner):** hero headline `เรื่องอาคารและสถานที่... ให้เราช่วยดูแล` (was `เรื่องซ่อม...`); report button `แจ้งเปิดเคสใหม่` (was `แจ้งซ่อมใหม่`). Home card and S03 heading unchanged.
+
 > **CR-081 (2026-12-09, owner):** status filter `รอประเมินงาน` (step `awaiting_date`) after `รับเรื่องแล้ว`; caption `ช่างยังไม่ระบุวันที่คาดว่าจะเสร็จ`, date column `ยังไม่ระบุวัน`.
 > **CR-081 (2026-12-09, owner):** every "ประเมินตรวจงาน" now reads "ประเมินความพึงพอใจ" (step `awaiting_rating` = `รอประเมินความพึงพอใจ`, reporter `รอคุณประเมินความพึงพอใจ`).
 

@@ -1,5 +1,7 @@
 # S11 — คิวงาน (Admin)
 
+> **CR-084 (2026-12-10, owner):** the row `โยกงาน` (icon in the table, button on cards) opens the S07 menu `โยกมาที่ฉัน` / `โยกให้ Admin คนอื่น`; `โยกมาที่ฉัน` is greyed when the row's Admin ผู้ดูแล is only the caller.
+
 > **CR-083 (2026-12-09, owner):** column **Admin ผู้ดูแล** (after ความเร่งด่วน, before จัดการงาน) on every tab except `รอคุณรับ` and `ทีมกำลังแก้`: the names (the viewer first as `{name} (คุณ)`) over a muted source line `ตามหมวดงาน` / `รับงานโยก`; nobody set → muted `Admin ทุกคน` · `หมวดนี้ยังไม่มี Admin ผู้ดูแล`. Cards (below `lg`): meta line `Admin ผู้ดูแล {names}`. Data: #6 row `ownerAdmin`.
 
 > **CR-081 (2026-12-09, owner):** tab `รอประเมินงาน` (route `tab=date`) between `รับเรื่อง` and `กำลังดำเนินการ` — step `awaiting_date` (started without an expected date), count `awaitingDate`, empty `ไม่มีงานที่รอประเมินงาน · งานที่ช่างเริ่มโดยยังไม่ระบุวันที่คาดว่าจะเสร็จจะขึ้นที่นี่`; `กำลังดำเนินการ` now holds dated jobs only. Tab `รอประเมินความพึงพอใจ` (short `รอประเมิน`).

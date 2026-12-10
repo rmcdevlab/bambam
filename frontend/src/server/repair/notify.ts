@@ -11,7 +11,8 @@ import { ccFor } from "./email-cc";
 // CR-063: one e-mail per person for every action that adds to a ticket's timeline (incl. the report itself).
 // Recipients: reporter, followers, the responsible technician(s) and the Admins (CR-065: the owner Admin → the
 // category's Admins → every Admin, in `ListTicketEmailRecipients`). Transfer actions (CR-065, BR-F32-6) mail only the
-// Admin on the other side: request / cancel → the receiver, accept / decline → the sender. The person who acted gets nothing,
+// Admin on the other side: request / cancel → the receiver, accept / decline → the sender, taken (CR-084) → the Admin
+// ผู้ดูแล it was taken from. The person who acted gets nothing,
 // except the reporter, who gets a receipt of their own report. Staff (technician / Admin) see the same staff-only facts
 // as on S07 (priority, contractor and technician names); reporters and followers do not. No cost, no photos.
 // The look and the copy live in `email-template.ts` (pure, previewable with `npm run email:preview`).
@@ -78,6 +79,7 @@ function describe(e: Row, history: Row[], t: Row, staff: boolean): Line {
     case "transfer_accepted": return { ...base, title: "รับงาน", detail: `${d.to?.name ?? actor} เป็น Admin ผู้ดูแลงาน` };
     case "transfer_declined": return { ...base, title: "ไม่รับงาน", detail: e.note ? `เหตุผล: ${e.note}` : "" };
     case "transfer_cancelled": return { ...base, title: "ยกเลิกการโยกงาน", detail: d.to?.name ? `ที่โยกให้ ${d.to.name}` : "" };
+    case "transfer_taken": return { ...base, title: "รับงานมาดูแลเอง", detail: join(`${d.to?.name ?? actor} เป็น Admin ผู้ดูแลงานแทน`, e.note && `หมายเหตุ: ${e.note}`) }; // CR-084
     default: return { ...base, title: "อัปเดตงาน", detail: e.note ?? "" };
   }
 }
@@ -103,9 +105,11 @@ function view(r: Recipient, t: Row, symptoms: string[], lines: Line[], types: st
 }
 
 async function transferRecipients(db: DB, events: Row[]): Promise<Row[]> {
-  const ids = events.map((e) => {
+  const ids = events.flatMap((e) => {
     const d = e.data ?? {};
-    return e.type === "transfer_accepted" || e.type === "transfer_declined" ? d.from?.id : d.auto ? null : d.to?.id;
+    // CR-084: taken → the Admin ผู้ดูแล it was taken from (owner, else the category's Admins).
+    if (e.type === "transfer_taken") return ((d.from ?? []) as Row[]).map((p) => p.id);
+    return [e.type === "transfer_accepted" || e.type === "transfer_declined" ? d.from?.id : d.auto ? null : d.to?.id];
   }).filter(Boolean) as string[];
   if (!ids.length) return [];
   return (await rows("repair.PeopleEmails", { ids }, db)).filter((p) => p.email && String(p.email).trim()).map((p): Row => ({ ...p, role: "transfer" }));

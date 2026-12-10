@@ -56,7 +56,9 @@ export type TicketAction = "assess" | "resolve" | "confirm" | "send_back" | "han
   /** CR-064: change who does the work (#38) on an assessed open job — technician (`repair.ticket.work`). */
   | "change_repairer"
   /** CR-065 (F32): move to another Admin (#40) · accept / decline a move to me (#41 / #42) · cancel my move (#43). */
-  | "transfer" | "accept_transfer" | "decline_transfer" | "cancel_transfer";
+  | "transfer" | "accept_transfer" | "decline_transfer" | "cancel_transfer"
+  /** CR-084: make myself the job's Admin ผู้ดูแล at once (#43a) — not when I already am its only one. */
+  | "take_transfer";
 
 /** CR-064: `REPAIRER_REQUIRED` = a CPO job; name the repairer (#38) first. */
 /** CR-072: `DATE_REQUIRED` — started without a date ("ยังไม่สามารถระบุวันที่ได้"); set the date first. */
@@ -82,7 +84,9 @@ export type TimelineEventType =
   /** CR-064: who does the work changed — `data.fromRepairer` → `data.toRepairer`, `note` = optional reason. */
   | "repairer_changed"
   /** CR-065 (staff only): โยกงาน — requested (`note` = reason) · accepted · declined (`note` = reason) · cancelled (`data.auto` = closed). */
-  | "transfer_requested" | "transfer_accepted" | "transfer_declined" | "transfer_cancelled";
+  | "transfer_requested" | "transfer_accepted" | "transfer_declined" | "transfer_cancelled"
+  /** CR-084 (staff only): an Admin took the job (`data.to`) from `data.from` (the previous Admin ผู้ดูแล, may be empty); `note` = optional. */
+  | "transfer_taken";
 
 // ---- shared objects ----
 
@@ -181,7 +185,7 @@ export type TimelineEventData = {
   /** CR-072: `assessed` with no date — why the date cannot be given yet (the reporter sees it). */
   undatedReason?: string;
   /** `priority_changed` (old rows): Priority; CR-065 transfer events: the Admins (PersonRef). */
-  from?: Priority | PersonRef;
+  from?: Priority | PersonRef | PersonRef[];
   to?: Priority | PersonRef;
   /** `assessment_changed`: why the date moved, shown to the reporter (CR-008). */
   reason?: string;
@@ -252,7 +256,8 @@ export type Category = {
 // ---- #2 GET /repair/buildings ----
 
 /** A place on a floor (CR-014, `platform.rooms`). */
-export type Room = { id: string; name: string; areaType: AreaType };
+/** CR-084: `isOther` = the reporter types the place (บอกจุดเพิ่มเติม required), e.g. พื้นที่ภายนอกอาคาร → อื่น ๆ. */
+export type Room = { id: string; name: string; areaType: AreaType; isOther?: boolean };
 
 /** `rooms`: active rooms by sort order; every floor has `พื้นที่ส่วนกลางชั้น {n}` (CR-014). */
 export type Floor = { id: string; name: string; level: number; rooms: Room[] };
@@ -672,7 +677,7 @@ export type AssetLookup = {
 export type RepairErrorCode =
   | "UNAUTHENTICATED"
   // CR-065 (#39–#43)
-  | "TRANSFER_PENDING" | "TRANSFER_NOT_PENDING" | "TRANSFER_TARGET_INVALID" | "NOT_TRANSFER_TARGET" | "NOT_TRANSFER_SENDER"
+  | "TRANSFER_PENDING" | "TRANSFER_NOT_PENDING" | "TRANSFER_TARGET_INVALID" | "NOT_TRANSFER_TARGET" | "NOT_TRANSFER_SENDER" | "ALREADY_ADMIN_OWNER"
   /** CR-066: #12 while the send-back switch is off. */
   | "SEND_BACK_DISABLED"
   | "VALIDATION_FAILED"

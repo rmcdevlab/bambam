@@ -126,6 +126,8 @@ export async function create(u:User,b:Row) {
   const cat=await one("repair.LockActiveCategory",{id:categoryId},db,"MASTER_DATA_CHANGED");
   if(categoryOther&&!cat.is_other)invalid({categoryOther:"NOT_ALLOWED"});
   for(const [name,args]of [["repair.ActiveFloorInBuilding",{floor_id:floorId,building_id:buildingId}],["repair.ActiveRoomOnFloor",{room_id:roomId,floor_id:floorId}]] as const){if(!Object.values(await one(name,args,db))[0])fail("MASTER_DATA_CHANGED");}
+  // CR-084: a spot whose place the reporter types (พื้นที่ภายนอกอาคาร → อื่น ๆ) needs บอกจุดเพิ่มเติม.
+  if(!location&&(await one("repair.RoomIsOther",{id:roomId},db)).is_other)invalid({locationDetail:"REQUIRED"});
   if(!cat.is_other&&!Object.values(await one("repair.CategoryUsedInBuilding",{category_id:categoryId,building_id:buildingId},db))[0])fail("CATEGORY_NOT_FOR_BUILDING");
   const priorities=await rows("repair.ActiveSymptomPriorities",{category_id:categoryId,ids:symptoms},db);if(priorities.length!==symptoms.length)fail("MASTER_DATA_CHANGED");
   await query("repair.LockDuplicateKey",{key:`${categoryId}:${floorId}:${roomId}`},db);

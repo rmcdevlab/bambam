@@ -110,7 +110,7 @@ test.describe("desktop", () => {
 
   test("AC5: no สแกน QR on S06 / Home; /repair/scan is the manual card (empty / not found / found)", async ({ page }) => {
     await page.goto("/repair/my");
-    await expect(page.getByRole("link", { name: "แจ้งซ่อมใหม่" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "แจ้งเปิดเคสใหม่" })).toBeVisible();
     await expect(page.getByRole("link", { name: "สแกน QR" })).toHaveCount(0);
     await page.goto("/");
     await expect(page.getByRole("link", { name: "แจ้งซ่อมใหม่" })).toBeVisible();

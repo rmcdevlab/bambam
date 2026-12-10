@@ -28,6 +28,7 @@ const messages: Partial<Record<RepairErrorCode, string>> = {
   TRANSFER_TARGET_INVALID: "ผู้รับไม่มีสิทธิ์โยกงานแล้ว เลือกคนอื่น",
   NOT_TRANSFER_TARGET: "เฉพาะ Admin ที่ได้รับการโยกงานเท่านั้นที่ทำรายการนี้ได้",
   NOT_TRANSFER_SENDER: "เฉพาะผู้โยกงานเท่านั้นที่ยกเลิกได้",
+  ALREADY_ADMIN_OWNER: "คุณเป็น Admin ผู้ดูแลงานนี้อยู่แล้ว", // CR-084
   INVALID_STATE: "งานนี้มีการเปลี่ยนแปลง โหลดข้อมูลล่าสุดให้แล้ว",
   ASSESSMENT_REQUIRED: "กดเริ่มดำเนินการ (กำหนดวันที่คาดว่าจะเสร็จ และผู้ดำเนินการซ่อม) ก่อนบันทึกผล", // CR-034 copy
   ASSIGNEE_INVALID: "ช่างคนนี้รับงานซ่อมไม่ได้แล้ว เลือกคนอื่น", // CR-034 (#9)
@@ -98,7 +99,7 @@ const createTicketFieldMessages: Record<string, Partial<Record<FieldCode, string
   buildingId: { REQUIRED: "กรุณาเลือกอาคาร", INVALID: "กรุณาเลือกอาคาร" },
   floorId: { REQUIRED: "กรุณาเลือกชั้น", INVALID: "กรุณาเลือกชั้น" },
   roomId: { REQUIRED: "เลือกห้องหรือจุดที่เกิด", INVALID: "เลือกห้องหรือจุดที่เกิด" },
-  locationDetail: { TOO_LONG: "ไม่เกิน 100 ตัวอักษร" },
+  locationDetail: { TOO_LONG: "ไม่เกิน 100 ตัวอักษร", REQUIRED: "กรุณาระบุจุดที่เกิด" }, // CR-084 REQUIRED: free-text spot
   photoIds: {
     MIN_ITEMS: "แนบรูปอย่างน้อย 1 รูป",
     MAX_ITEMS: "แนบได้สูงสุด 5 รูป",

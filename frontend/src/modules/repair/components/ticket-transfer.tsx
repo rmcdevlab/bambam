@@ -1,31 +1,37 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, ArrowLeftRight, Check, Loader2, X } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, ArrowRight, Check, ChevronRight, Loader2, UserRoundCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/shared/confirm-action";
 import { FormDialog } from "@/components/shared/form-dialog";
 import { Button } from "@/components/ui/button";
 import { DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { acceptTransfer, cancelTransfer, declineTransfer, getTransferTargets, transferTicket } from "../api";
+import { acceptTransfer, cancelTransfer, declineTransfer, getTransferTargets, takeTransfer, transferTicket } from "../api";
 import { errorCode, errorMessage, fieldErrors } from "../errors";
-import type { TicketDetail, TicketTransfer, TransferTarget } from "../types";
+import type { OwnerAdmin, TicketDetail, TicketTransfer, TransferTarget } from "../types";
 import { dateTime } from "./ticket-presentation";
 
 // CR-065 (F32) โยกงาน — Admin only; which buttons show comes from `allowedActions` (S07) or the row (S11):
 //   send  → `โยกงาน` dialog (Admin + reason) → confirm → waits for the receiver
 //   receiver → `รับงาน` (confirm) · `ไม่รับ` (reason) · sender → `ยกเลิกการโยก` (confirm)
+//   CR-084: `โยกงาน` opens a menu — `โยกมาที่ฉัน` (take: confirm + optional note → the caller is the Admin ผู้ดูแล at
+//   once, the previous one is mailed) or `โยกให้ Admin คนอื่น` (the send dialog above). No extra button.
 // Every result returns the fresh TicketDetail; a stale move (decided meanwhile) → toast + `onStale` (refetch).
 
-type Ticket = { id: string; ticketNo: string; pendingTransfer?: TicketTransfer | null };
-type Open = { kind: "send"; ticket: Ticket } | { kind: "decline"; ticket: Ticket } | null;
+type Ticket = { id: string; ticketNo: string; pendingTransfer?: TicketTransfer | null; ownerAdmin?: OwnerAdmin | null };
+type Open = { kind: "send"; ticket: Ticket } | { kind: "decline"; ticket: Ticket } | { kind: "take"; ticket: Ticket } | null;
 const sheetLike = "top-auto bottom-0 max-h-[92dvh] w-full max-w-none translate-y-0 overflow-y-auto rounded-b-none rounded-t-xl sm:top-1/2 sm:bottom-auto sm:max-w-lg sm:-translate-y-1/2 sm:rounded-xl";
-const STALE = new Set(["TRANSFER_NOT_PENDING", "TRANSFER_PENDING", "TICKET_CLOSED", "NOT_TRANSFER_TARGET", "NOT_TRANSFER_SENDER"]);
+const STALE = new Set(["TRANSFER_NOT_PENDING", "TRANSFER_PENDING", "TICKET_CLOSED", "NOT_TRANSFER_TARGET", "NOT_TRANSFER_SENDER", "ALREADY_ADMIN_OWNER", "INVALID_STATE"]);
+
+/** CR-084: the caller is already the job's only Admin ผู้ดูแล → nothing to take. */
+export const ownsAlone = (t: Pick<Ticket, "ownerAdmin">, meId: string) => t.ownerAdmin?.admins.length === 1 && t.ownerAdmin.admins[0].id === meId;
 
 /** `ticket` = the S07 ticket; S11 passes the row to each call instead. */
-export function useTransferActions(ticket: Ticket | null, onDone: (t: TicketDetail) => void, onStale: () => void) {
+export function useTransferActions(ticket: Ticket | null, onDone: (t: TicketDetail) => void, onStale: () => void, meId = "") {
   const [open, setOpen] = useState<Open>(null);
   const [confirm, confirmDialog] = useConfirm();
   const [busy, setBusy] = useState(false);
@@ -54,6 +60,8 @@ export function useTransferActions(ticket: Ticket | null, onDone: (t: TicketDeta
   const dialogs = <>
     {open?.kind === "send" && <SendDialog ticket={open.ticket} confirm={confirm} onOpenChange={close}
       onDone={(t, to) => { setOpen(null); onDone(t); toast.success(`โยกงานแล้ว รอ ${to} รับงาน`); }} onStale={() => { setOpen(null); onStale(); }} />}
+    {open?.kind === "take" && <TakeDialog ticket={open.ticket} meId={meId} onOpenChange={close}
+      onDone={(t) => { setOpen(null); onDone(t); toast.success(`คุณเป็น Admin ผู้ดูแลงาน ${t.ticketNo} แล้ว`); }} onStale={() => { setOpen(null); onStale(); }} />}
     {open?.kind === "decline" && <DeclineDialog ticket={open.ticket} from={from} onOpenChange={close}
       onDone={(t) => { setOpen(null); onDone(t); toast.success(`ไม่รับงานแล้ว แจ้ง ${from} ทางอีเมลแล้ว`); }} onStale={() => { setOpen(null); onStale(); }} />}
     {confirmDialog}
@@ -62,6 +70,7 @@ export function useTransferActions(ticket: Ticket | null, onDone: (t: TicketDeta
     busy,
     send: (t: Ticket | null = ticket) => { if (t) setOpen({ kind: "send", ticket: t }); },
     decline: (t: Ticket | null = ticket) => { if (t) setOpen({ kind: "decline", ticket: t }); },
+    take: (t: Ticket | null = ticket) => { if (t) setOpen({ kind: "take", ticket: t }); },
     accept, cancel, dialogs,
   };
 }
@@ -135,6 +144,98 @@ function SendDialog({ ticket, confirm, onOpenChange, onDone, onStale }: { ticket
         </div>
         <DialogFooter className="gap-2"><DialogClose asChild><Button type="button" variant="outline" disabled={busy}>ยกเลิก</Button></DialogClose>
           <Button type="submit" disabled={busy || !targets?.length}>{busy ? <Loader2 className="animate-spin" aria-hidden /> : <ArrowLeftRight aria-hidden />}โยกงาน</Button></DialogFooter>
+      </form>
+    </DialogContent>
+  </FormDialog>;
+}
+
+/**
+ * CR-084: the `โยกงาน` menu — `โยกมาที่ฉัน` first (greyed with the reason when the caller already looks after the job
+ * alone), then `โยกให้ Admin คนอื่น`. `children` = the trigger (S07 outline button, S11 row button / icon).
+ */
+export function TransferMenu({ children, canTake, onTake, onSend, align = "end" }: {
+  children: React.ReactNode; canTake: boolean; onTake: () => void; onSend: () => void; align?: "start" | "end";
+}) {
+  // Owner 2026-12-10: each option reads as a button — pointer, outline + tint on hover / focus, press feedback, chevron.
+  // The base item recolours every child's `color` on focus (accent-foreground): the icons are drawn with `stroke`
+  // classes instead (lucide strokes with currentColor, a CSS `stroke` wins), captions stay muted, and the hover tint
+  // (primary/5) differs from the soft badge (secondary) so nothing blends in.
+  const item = "min-h-16 cursor-pointer items-center gap-3 rounded-lg border border-transparent px-2.5 py-2.5 transition-colors hover:border-primary/30 hover:bg-primary/5 focus:border-primary/30 focus:bg-primary/5 active:bg-primary/10";
+  const hovered = "group-hover/dropdown-menu-item:shadow-md group-focus/dropdown-menu-item:shadow-md";
+  const chevron = <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-hover/dropdown-menu-item:translate-x-0.5 group-hover/dropdown-menu-item:text-primary group-focus/dropdown-menu-item:text-primary" />;
+  const badge = "grid size-9 shrink-0 place-items-center rounded-lg transition-[background-color,box-shadow,color]";
+  return <DropdownMenu modal={false}>
+    <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+    <DropdownMenuContent align={align} sideOffset={6} className="w-[min(20rem,calc(100vw-2rem))] space-y-1 p-1.5">
+      <DropdownMenuLabel className="px-2.5 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">โยกงานไปที่</DropdownMenuLabel>
+      <DropdownMenuItem className={item} disabled={!canTake} onSelect={onTake} data-testid="transfer-take">
+        <span aria-hidden className={cn(badge, hovered, "bg-primary ring-primary/20 group-hover/dropdown-menu-item:ring-4 group-focus/dropdown-menu-item:ring-4")}><UserRoundCheck className="size-4.5 stroke-primary-foreground" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] leading-5 font-semibold">โยกมาที่ฉัน</span>
+          <span className="mt-0.5 block text-[13px] leading-5 text-muted-foreground!">{canTake ? "เป็น Admin ผู้ดูแลทันที ไม่ต้องรอใครกดรับ" : "คุณเป็น Admin ผู้ดูแลงานนี้อยู่แล้ว"}</span>
+        </span>
+        {canTake && chevron}
+      </DropdownMenuItem>
+      <DropdownMenuItem className={item} onSelect={onSend} data-testid="transfer-send">
+        <span aria-hidden className={cn(badge, hovered, "bg-secondary group-hover/dropdown-menu-item:bg-primary group-focus/dropdown-menu-item:bg-primary")}>
+          <ArrowLeftRight className="size-4.5 stroke-primary transition-[stroke] group-hover/dropdown-menu-item:stroke-primary-foreground group-focus/dropdown-menu-item:stroke-primary-foreground" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] leading-5 font-semibold">โยกให้ Admin คนอื่น</span>
+          <span className="mt-0.5 block text-[13px] leading-5 text-muted-foreground!">ผู้รับต้องกดรับงานก่อน งานจึงจะย้ายไป</span>
+        </span>
+        {chevron}
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
+
+/** CR-084 `โยกมาที่ฉัน`: who looks after it now → you, optional note → #43a. */
+function TakeDialog({ ticket, meId, onOpenChange, onDone, onStale }: { ticket: Ticket; meId: string; onOpenChange: (o: boolean) => void; onDone: (t: TicketDetail) => void; onStale: () => void }) {
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const owner = ticket.ownerAdmin;
+  const others = (owner?.admins ?? []).filter((a) => a.id !== meId);
+  const now = others.length ? others.map((a) => a.name).join(", ") : owner?.kind === "all" || !owner ? "ยังไม่มีผู้ดูแลเฉพาะ" : "คุณ";
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); e.stopPropagation();
+    setBusy(true); setError("");
+    try { onDone(await takeTransfer(ticket.id, note.trim() ? { reason: note.trim() } : {})); }
+    catch (err) {
+      const fields = fieldErrors(err, { reason: { TOO_LONG: "ไม่เกิน 500 ตัวอักษร" } });
+      if (fields.reason) setError(fields.reason);
+      else { toast.error(errorMessage(err)); if (STALE.has(errorCode(err) ?? "")) onStale(); }
+    } finally { setBusy(false); }
+  }
+  return <FormDialog open onOpenChange={(o) => { if (!busy) onOpenChange(o); }}>
+    <DialogContent className={sheetLike}>
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <DialogHeader><DialogTitle className="text-lg">โยกงานมาที่คุณ</DialogTitle>
+          <DialogDescription>{ticket.ticketNo} · มีผลทันที ไม่ต้องรอใครกดรับ</DialogDescription></DialogHeader>
+        <div className="flex items-stretch gap-2" aria-label="Admin ผู้ดูแลงาน">
+          <div className="min-w-0 flex-1 rounded-lg border bg-muted/40 px-3.5 py-2.5">
+            <p className="text-xs text-muted-foreground">ผู้ดูแลตอนนี้</p>
+            <p className="mt-0.5 text-[15px] leading-5 font-medium wrap-break-word">{now}</p>
+          </div>
+          <span aria-hidden className="grid shrink-0 place-items-center text-muted-foreground"><ArrowRight className="size-5" /></span>
+          <div className="min-w-0 flex-1 rounded-lg border border-primary/40 bg-secondary px-3.5 py-2.5">
+            <p className="text-xs text-muted-foreground">ผู้ดูแลใหม่</p>
+            <p className="mt-0.5 text-[15px] leading-5 font-semibold text-primary">คุณ</p>
+          </div>
+        </div>
+        <ul className="space-y-1.5 text-sm leading-5.5 text-muted-foreground">
+          <li className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />คุณจะได้รับอีเมลอัปเดตของงานนี้ และทำขั้นตอนของช่างได้</li>
+          {others.length > 0 && <li className="flex gap-2"><Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />{others.map((a) => a.name).join(", ")} จะได้รับอีเมลแจ้ง และไม่ได้รับอีเมลของงานนี้อีก</li>}
+        </ul>
+        <div className="space-y-2">
+          <div className="flex items-baseline justify-between"><label htmlFor="take-note" className="text-[15px] font-semibold">หมายเหตุ <span className="font-normal text-muted-foreground">(ไม่บังคับ)</span></label>
+            <span className="text-xs text-muted-foreground" aria-hidden>{[...note].length}/500</span></div>
+          <Textarea id="take-note" value={note} onChange={(e) => { setNote(e.target.value); setError(""); }} maxLength={500} rows={2}
+            placeholder="เช่น งานนี้อยู่ในพื้นที่ที่ฉันดูแล" aria-invalid={!!error} aria-describedby="take-note-error" className="rounded-sm bg-card px-3.5 py-2.5 text-base" />
+          <FieldError id="take-note-error" message={error} />
+        </div>
+        <DialogFooter className="gap-2"><DialogClose asChild><Button type="button" variant="outline" disabled={busy}>ยกเลิก</Button></DialogClose>
+          <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" aria-hidden /> : <UserRoundCheck aria-hidden />}โยกมาที่ฉัน</Button></DialogFooter>
       </form>
     </DialogContent>
   </FormDialog>;

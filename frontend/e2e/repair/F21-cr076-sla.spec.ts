@@ -11,6 +11,8 @@ import { API, as, auth, bangkokDay, myId, report, tag } from "./helpers";
 
 const SETTINGS = "/api/v1/settings";
 const SUPER_EMAIL = "sla-super@e2e.bambam.test", CC = "sla-cc@e2e.bambam.test", ADMIN_EMAIL = "admin@e2e.bambam.test";
+// CR-084: the ticket-mail CC list is separate — it never gets the SLA reminder.
+const TICKET_CC = "sla-ticket-cc@e2e.bambam.test";
 const REASON_ADMIN = "Admin ผู้ดูแลงานที่เกินกำหนด", REASON_CC = "สำเนา (CC) ของหมวดงานที่มีงานเกินกำหนด";
 
 /** One maintenance run. Another spec's run may hold the maintenance lock (`{ skipped: true }`): wait and try again. */
@@ -27,11 +29,11 @@ async function maintenance(baseURL: string | undefined, force: boolean) {
   } finally { await ctx.dispose(); }
 }
 
-async function putCc(admin: APIRequestContext, categoryId: string, emails: string[]) {
+async function putCc(admin: APIRequestContext, categoryId: string, emails: string[], ticketEmails: string[] = []) {
   // Another spec may save the CC list at the same moment (409 VERSION_CONFLICT): read again and retry.
   for (let attempt = 0; ; attempt++) {
     const now = (await (await admin.get(`${SETTINGS}/email-cc`)).json()).data as { updatedAt: string | null };
-    const res = await admin.put(`${SETTINGS}/email-cc`, { data: { byCategory: { [categoryId]: emails }, updatedAt: now.updatedAt } });
+    const res = await admin.put(`${SETTINGS}/email-cc`, { data: { byCategory: { [categoryId]: ticketEmails }, slaByCategory: { [categoryId]: emails }, updatedAt: now.updatedAt } });
     if (res.status() === 409 && attempt < 10) continue;
     expect(res.status(), await res.text()).toBe(200);
     return;
@@ -60,7 +62,7 @@ test.describe("CR-076 SLA = expected date", () => {
     const category = (await created.json()).data as { id: string; name: string };
     const ids: string[] = [];
     try {
-      await putCc(admin, category.id, [CC]);
+      await putCc(admin, category.id, [CC], [TICKET_CC]);
       // the SLA settings are gone
       expect((await admin.get(`${SETTINGS}/sla`)).status()).toBe(404);
 
@@ -85,6 +87,7 @@ test.describe("CR-076 SLA = expected date", () => {
       expect(ccMail?.[1]).toBe("cc");
       expect(ccMail?.[3]).toContain(REASON_CC);
       expect(ccMail?.[3]).not.toContain(soon.ticketNo);
+      expect(lateMails.some((m) => m[0] === TICKET_CC)).toBe(false); // CR-084
       // T − 1: the technician only
       const soonMails = mailsFor(soon.ticketNo);
       expect(soonMails.map((m) => m[0])).toContain(SUPER_EMAIL);
@@ -135,7 +138,7 @@ test.describe("CR-076 SLA = expected date", () => {
       await expect(section.getByRole("heading", { name: "แจ้งเตือนตาม SLA (วันที่คาดว่าจะเสร็จ)" })).toBeVisible();
       await expect(section.getByRole("list", { name: "เงื่อนไขการส่งอีเมลแจ้งเตือน SLA" }).getByRole("listitem")).toHaveCount(5);
       await expect(section.getByText("ยังไม่เริ่มดำเนินการเกิน 1 วัน", { exact: true })).toBeVisible();
-      await expect(section.getByText("แจ้งเตือนช่าง Admin ผู้ดูแล และ CC ทั้งหมดของหมวดงาน")).toBeVisible();
+      await expect(section.getByText("แจ้งเตือนช่าง Admin ผู้ดูแล และ CC เกินกำหนด SLA ของหมวดงาน")).toBeVisible();
       await page.goto("/settings/sla");
       await expect(page.getByRole("heading", { name: "ตั้งค่า SLA", level: 1 })).toHaveCount(0);
     });

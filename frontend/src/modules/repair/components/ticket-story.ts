@@ -60,7 +60,7 @@ function repairerLabel(r: RepairerSnapshot | undefined, names: boolean) {
   return name ? `${workByLabel(r.workBy)} (${name})` : workByLabel(r.workBy) || "—";
 }
 
-const TRANSFERS: TimelineEvent["type"][] = ["transfer_requested", "transfer_accepted", "transfer_declined", "transfer_cancelled"];
+const TRANSFERS: TimelineEvent["type"][] = ["transfer_requested", "transfer_accepted", "transfer_declined", "transfer_cancelled", "transfer_taken"];
 const admin = (p: unknown) => (p && typeof p === "object" && "name" in p ? (p as PersonRef).name : undefined);
 
 export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: string): Story {
@@ -164,6 +164,10 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
         title = "ไม่รับงาน"; detail = [actor, e.note && `เหตุผล: ${e.note}`].filter(Boolean).join(" · "); break;
       case "transfer_cancelled":
         title = "ยกเลิกการโยกงาน"; detail = e.data.auto ? "ยกเลิกเพราะปิดงานแล้ว" : [actor, admin(e.data.to) && `ที่โยกให้ ${admin(e.data.to)}`].filter(Boolean).join(" · "); break;
+      case "transfer_taken": { // CR-084
+        const from = (Array.isArray(e.data.from) ? e.data.from : []).map(admin).filter(Boolean).join(", ");
+        title = "รับงานมาดูแลเอง"; detail = [`${admin(e.data.to) ?? actor} เป็น Admin ผู้ดูแลงาน`, from && `แทน ${from}`, e.note && `หมายเหตุ: ${e.note}`].filter(Boolean).join(" · "); break;
+      }
       case "progress_updated":
         items.set(e.id, { id: e.id, at: e.at, title: "อัปเดตความคืบหน้า", detail: e.note ?? "", photos: e.photos, kind: "progress", by: e.actor?.id === meId ? "คุณ" : actor || "ช่าง" });
         continue;

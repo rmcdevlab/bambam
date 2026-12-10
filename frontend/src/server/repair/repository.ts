@@ -42,7 +42,7 @@ export async function summary(r:Row,u:User,db?:DB) {
  pendingTransfer:transferOf(pending)};
 }
 /** CR-065: transfer events are staff only; CR-066: only for people who can move jobs (`repair.ticket.transfer`, Admin / Superadmin). */
-const TRANSFER_EVENTS=new Set(["transfer_requested","transfer_accepted","transfer_declined","transfer_cancelled"]);
+const TRANSFER_EVENTS=new Set(["transfer_requested","transfer_accepted","transfer_declined","transfer_cancelled","transfer_taken"]);
 /** CR-064: contractor names stay staff-only (`view_all`, like `TicketSummary.contractor`) in repairer_changed too. */
 function eventData(e:Row,u:User) {
  const d=e.data??{};
@@ -70,7 +70,9 @@ export async function detail(id:string,u:User,db?:DB) {
  // CR-065 (F32): move (Admin, nothing pending) · accept / decline (the receiver) · cancel (the sender).
  const pending=r.status!=="closed"?(await rows("repair.PendingTransfersForTickets",{ticket_ids:[id]},db))[0]:undefined;
  // CR-079: an open team job (team_working) has no technician / Admin owner working it yet → nothing to move.
- if(r.status!=="closed"&&r.status!=="team_working"&&!pending&&u.permissions.includes("repair.ticket.transfer"))actions.push("transfer");
+ if(r.status!=="closed"&&r.status!=="team_working"&&!pending&&u.permissions.includes("repair.ticket.transfer")){actions.push("transfer");
+  // CR-084: โยกมาที่ตัวเอง — unless the caller already is the job's only Admin ผู้ดูแล.
+  if(!(ownerAdmin?.admins.length===1&&ownerAdmin.admins[0].id===u.id))actions.push("take_transfer");}
  if(pending?.to_id===u.id)actions.push("accept_transfer","decline_transfer");
  if(pending?.from_id===u.id)actions.push("cancel_transfer");
  // F05 + CR-079: forward a team job (closed by the team, or still open) · close an open one (the lead who opened it, or Admin).
@@ -87,7 +89,7 @@ export async function detail(id:string,u:User,db?:DB) {
 }
 export async function buildings() {
  const [b,f,r]=await Promise.all([rows("repair.ListActiveBuildings"),rows("repair.ListActiveFloors"),rows("repair.ListActiveRooms")]);
- return b.map(b=>({id:b.id,name:b.name,buildingType:ref(b,"building_type"),floors:f.filter(f=>f.building_id===b.id).map(f=>({id:f.id,name:f.name,level:f.level,rooms:r.filter(r=>r.floor_id===f.id).map(r=>({id:r.id,name:r.name,areaType:r.area_type}))}))}));
+ return b.map(b=>({id:b.id,name:b.name,buildingType:ref(b,"building_type"),floors:f.filter(f=>f.building_id===b.id).map(f=>({id:f.id,name:f.name,level:f.level,rooms:r.filter(r=>r.floor_id===f.id).map(r=>({id:r.id,name:r.name,areaType:r.area_type,...(r.is_other?{isOther:true}:{})}))}))})); // CR-084 isOther
 }
 export async function categories() {
  const [cats,syms,links]=await Promise.all([rows("repair.ListActiveCategories"),rows("repair.ListActiveSymptoms"),rows("repair.ListCategoryBuildingTypes")]);

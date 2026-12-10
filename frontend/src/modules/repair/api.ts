@@ -291,6 +291,11 @@ export function cancelTransfer(id: string): Promise<TicketDetail> {
   return transfersChanged(http.post<TicketDetail>(`${ticketPath(id)}/transfer/cancel`, {}));
 }
 
+/** #43a (CR-084): โยกงานมาที่ตัวเอง — the caller becomes the Admin ผู้ดูแล at once; `reason` optional. */
+export function takeTransfer(id: string, req: { reason?: string } = {}): Promise<TicketDetail> {
+  return transfersChanged(http.post<TicketDetail>(`${ticketPath(id)}/transfer/take`, req));
+}
+
 // ---- #21 admin close (Stage 3, F08-B) ----
 
 /** S07 / S11: admin closes any open ticket with a reason → `closed` / `admin_closed`. 409 `TICKET_CLOSED` when already closed. */

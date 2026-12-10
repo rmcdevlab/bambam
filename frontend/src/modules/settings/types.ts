@@ -427,8 +427,10 @@ export type SaveEmailRulesInput = { cells: Record<string, boolean>; noOwnerFallb
 export type EmailPreview = { subject: string; html: string };
 
 /** repair CR-072 #65 / #66: สำเนาอีเมล (CC) ตามหมวดงาน — each category's copy addresses (max 10). `updatedAt` is sent back on save. */
-export type EmailCcCategory = { id: string; name: string; icon: string; isActive: boolean; emails: string[] };
+/** `emails` = CC on every ticket mail of the category (CR-072) · `slaEmails` = CC on the SLA reminder from T + 1 (CR-084). */
+export type EmailCcCategory = { id: string; name: string; icon: string; isActive: boolean; emails: string[]; slaEmails: string[] };
 export type EmailCc = { categories: EmailCcCategory[]; updatedAt: string | null; updatedBy: PersonRef | null };
 /** Only the categories sent are replaced; `[]` clears one. Errors: VALIDATION_FAILED (`byCategory.<id>` INVALID_EMAIL / MAX_ITEMS / CATEGORY_NOT_FOUND), VERSION_CONFLICT. */
-export type SaveEmailCcInput = { byCategory: Record<string, string[]>; updatedAt: string | null };
+/** At least one map; the categories sent are replaced in that list (CR-084: `slaByCategory`). */
+export type SaveEmailCcInput = { byCategory?: Record<string, string[]>; slaByCategory?: Record<string, string[]>; updatedAt: string | null };
 

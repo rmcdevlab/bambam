@@ -490,9 +490,9 @@ export async function getEmailPreview(group: EmailGroup, relationship: EmailRela
 
 let mockEmailCc: EmailCc = {
   categories: [
-    { id: "c-air", name: "ระบบปรับอากาศ", icon: "snowflake", isActive: true, emails: ["facility.manager@example.com"] },
-    { id: "c-elec", name: "ไฟฟ้าและแสงสว่าง", icon: "zap", isActive: true, emails: [] },
-    { id: "c-plumb", name: "ประปาและห้องน้ำ", icon: "droplets", isActive: true, emails: [] },
+    { id: "c-air", name: "ระบบปรับอากาศ", icon: "snowflake", isActive: true, emails: ["facility.manager@example.com"], slaEmails: ["facility.manager@example.com", "head.facility@example.com"] },
+    { id: "c-elec", name: "ไฟฟ้าและแสงสว่าง", icon: "zap", isActive: true, emails: [], slaEmails: [] },
+    { id: "c-plumb", name: "ประปาและห้องน้ำ", icon: "droplets", isActive: true, emails: [], slaEmails: [] },
   ],
   updatedAt: null, updatedBy: null,
 };
@@ -506,7 +506,7 @@ export async function getEmailCc(): Promise<EmailCc> {
 /** #66 PUT /settings/email-cc. */
 export async function saveEmailCc(req: SaveEmailCcInput): Promise<EmailCc> {
   if (env.useMocks) return mockWrite(() => (mockEmailCc = {
-    categories: mockEmailCc.categories.map((c) => (req.byCategory[c.id] ? { ...c, emails: req.byCategory[c.id] } : c)),
+    categories: mockEmailCc.categories.map((c) => ({ ...c, emails: req.byCategory?.[c.id] ?? c.emails, slaEmails: req.slaByCategory?.[c.id] ?? c.slaEmails })),
     updatedAt: new Date().toISOString(), updatedBy: mockActor(),
   }), PERM.settingsRepairOptions);
   return http.put<EmailCc>(`${BASE}/email-cc`, req);

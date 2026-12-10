@@ -72,8 +72,8 @@ export const EMAIL_GROUP_SPEC: Record<EmailGroup, { label: string; hint: string;
     cells: { reporter: OPTION, subscriber: OPTION, technician: OPTION, admin: OPTION },
   },
   transfer: {
-    label: "โยกงาน", hint: "ขอโยก รับ ไม่รับ หรือยกเลิก — ส่งถึง Admin อีกฝั่งเท่านั้น",
-    events: ["transfer_requested", "transfer_accepted", "transfer_declined", "transfer_cancelled"],
+    label: "โยกงาน", hint: "ขอโยก รับ ไม่รับ ยกเลิก หรือรับงานมาดูแลเอง — ส่งถึง Admin อีกฝั่งเท่านั้น",
+    events: ["transfer_requested", "transfer_accepted", "transfer_declined", "transfer_cancelled", "transfer_taken"],
     cells: {
       reporter: { kind: "na", reason: ADMIN_ONLY }, subscriber: { kind: "na", reason: ADMIN_ONLY }, technician: { kind: "na", reason: ADMIN_ONLY },
       admin: { kind: "locked", reason: "Admin อีกฝั่งต้องตอบรับหรือรู้ผล" },

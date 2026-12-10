@@ -12,7 +12,7 @@ import { API, as, auth, bangkokDay, myId, PLACE, report, tag } from "./helpers";
 // CC is a global setting: only the desktop project changes it, and it is cleared in `finally`.
 
 const SETTINGS = "/api/v1/settings";
-const CC = "cc-manager@e2e.bambam.test";
+const CC = "cc-manager@e2e.bambam.test", SLA_CC = "cc-sla-only@e2e.bambam.test";
 
 const detail = async (api: APIRequestContext, id: string) => (await (await api.get(`${API}/tickets/${id}`)).json()).data;
 
@@ -82,17 +82,25 @@ test.describe("API", () => {
       const ok = await put([CC, CC.toUpperCase()]);
       expect(ok.status(), await ok.text()).toBe(200);
       expect((await ok.json()).data.categories.find((c: { id: string }) => c.id === category.id).emails).toEqual([CC]); // duplicates dropped
+      // CR-084: the SLA list is its own — validated the same way, saved without touching the ticket-mail list
+      const putSla = async (emails: unknown[]) => admin.put(`${SETTINGS}/email-cc`, { data: { slaByCategory: { [category.id]: emails }, updatedAt: (await get()).updatedAt } });
+      expect((await (await putSla(["nope"])).json()).error.fields).toMatchObject({ [`slaByCategory.${category.id}`]: "INVALID_EMAIL" });
+      const sla = await putSla([SLA_CC]);
+      expect(sla.status(), await sla.text()).toBe(200);
+      expect((await sla.json()).data.categories.find((c: { id: string }) => c.id === category.id)).toMatchObject({ emails: [CC], slaEmails: [SLA_CC] });
 
       const ticket = await report(employee, tag(info, "cr072-cc"));
       const rows = psql(`SELECT recipient_role FROM platform.email_outbox WHERE ref_id = '${ticket.id}' AND topic = 'created' AND '${CC}' = ANY(cc_emails)`);
       expect(rows.split("\n").filter(Boolean)).toHaveLength(1); // one copy per action
       expect(Number(psql(`SELECT count(*) FROM platform.email_outbox WHERE ref_id = '${ticket.id}' AND to_email = '${CC}'`))).toBe(0);
+      expect(Number(psql(`SELECT count(*) FROM platform.email_outbox WHERE ref_id = '${ticket.id}' AND ('${SLA_CC}' = ANY(cc_emails) OR to_email = '${SLA_CC}')`))).toBe(0); // CR-084
       expect(Number(psql(`SELECT count(*) FROM platform.audit_log WHERE target_id = 'repair.email_cc'`))).toBeGreaterThan(0);
 
       // only `settings.repair_options.manage`
       expect((await (await as("employee", baseURL)).get(`${SETTINGS}/email-cc`)).status()).toBe(403);
     } finally {
       expect((await put([])).status()).toBe(200);
+      expect((await admin.put(`${SETTINGS}/email-cc`, { data: { slaByCategory: { [category.id]: [] }, updatedAt: (await get()).updatedAt } })).status()).toBe(200);
     }
   });
 

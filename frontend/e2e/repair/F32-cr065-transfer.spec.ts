@@ -148,6 +148,72 @@ test.describe("API", () => {
   });
 });
 
+// CR-084: โยกงานมาที่ตัวเอง — at once, no accept step; the previous Admin ผู้ดูแล is mailed and stops getting the ticket mail.
+test.describe("CR-084 take", () => {
+  test("AC6 API: take → owner at once, transfer_taken (staff only), mail to the previous owner; rules", async ({ baseURL }, info) => {
+    const admin = await as("admin", baseURL), employee = await as("employee", baseURL), lead = await as("housekeeper_lead", baseURL);
+    const ticket = await report(employee, tag(info));
+    expect((await (await admin.get(`${API}/tickets/${ticket.id}`)).json()).data.allowedActions).toContain("take_transfer");
+    // only Admins (`repair.ticket.transfer`)
+    expect((await lead.post(`${API}/tickets/${ticket.id}/transfer/take`, { data: {} })).status()).toBe(403);
+    expect((await (await admin.post(`${API}/tickets/${ticket.id}/transfer/take`, { data: { reason: "x".repeat(501) } })).json()).error.fields).toMatchObject({ reason: "TOO_LONG" });
+
+    // the demo Admin takes it first (no note), then the second Admin takes it from them (with a note)
+    const first = await admin.post(`${API}/tickets/${ticket.id}/transfer/take`, { data: {} });
+    expect(first.status(), await first.text()).toBe(200);
+    const mineNow = (await first.json()).data;
+    expect(mineNow.ownerAdmin).toMatchObject({ kind: "owner", admins: [{ id: adminId }] });
+    expect(mineNow.allowedActions).not.toContain("take_transfer"); // already its only Admin ผู้ดูแล
+    expect(mineNow.pendingTransfer ?? null).toBeNull();
+    const twice = await admin.post(`${API}/tickets/${ticket.id}/transfer/take`, { data: {} });
+    expect([twice.status(), (await twice.json()).error.code]).toEqual([409, "ALREADY_ADMIN_OWNER"]);
+
+    const taken = await second.post(`${API}/tickets/${ticket.id}/transfer/take`, { data: { reason: "อยู่ในพื้นที่ที่ฉันดูแล" } });
+    expect(taken.status(), await taken.text()).toBe(200);
+    const detail = (await taken.json()).data;
+    expect(detail.ownerAdmin).toMatchObject({ kind: "owner", admins: [{ id: secondId }] });
+    const line = (detail.timeline as { type: string; note: string | null; data: { from?: { id: string }[]; to?: { id: string } } }[]).find((e) => e.type === "transfer_taken" && e.data.to?.id === secondId)!;
+    expect(line.note).toBe("อยู่ในพื้นที่ที่ฉันดูแล");
+    expect(line.data.from?.map((p) => p.id)).toEqual([adminId]);
+    // staff only
+    expect(((await (await employee.get(`${API}/tickets/${ticket.id}`)).json()).data.timeline as { type: string }[]).some((e) => e.type === "transfer_taken")).toBe(false);
+    // mail: the previous owner only (not the one who took it)
+    const mails = outbox(ticket.id, "transfer_taken");
+    expect(to(mails)).toContain(adminId);
+    expect(to(mails.filter((m) => m.text_body.includes("อยู่ในพื้นที่ที่ฉันดูแล")))).not.toContain(secondId);
+    expect(mails.find((m) => m.to_user_id === adminId)!.subject).toContain("Admin รับงานของคุณไปดูแลเอง");
+
+    // the ticket mail now goes to the new owner Admin, not the previous one
+    await assess(second, ticket.id);
+    const after = outbox(ticket.id, "assessed").filter((m) => m.recipient_role === "admin");
+    expect(to(after)).not.toContain(adminId);
+
+    // a waiting move must be settled first
+    expect((await move(second, ticket.id, adminId)).status()).toBe(200);
+    const blocked = await admin.post(`${API}/tickets/${ticket.id}/transfer/take`, { data: {} });
+    expect([blocked.status(), (await blocked.json()).error.code]).toEqual([409, "TRANSFER_PENDING"]);
+    expect((await second.post(`${API}/tickets/${ticket.id}/transfer/cancel`)).status()).toBe(200);
+  });
+
+  test("AC7 S07: โยกงาน → โยกมาที่ฉัน → confirm; the option is greyed once it is mine", async ({ browser, baseURL }, info) => {
+    const employee = await as("employee", baseURL);
+    const ticket = await report(employee, tag(info));
+    const page = await (await browser.newContext({ storageState: auth("cr065-second") })).newPage();
+    await page.goto(`/repair/tickets/${ticket.id}`);
+    await page.getByRole("button", { name: "โยกงาน", exact: true }).click();
+    await page.getByRole("menuitem", { name: /โยกมาที่ฉัน/ }).click();
+    const dialog = page.getByRole("dialog", { name: "โยกงานมาที่คุณ" });
+    await expect(dialog).toContainText("ผู้ดูแลใหม่");
+    await dialog.getByLabel(/หมายเหตุ/).fill("รับไปดูเอง");
+    await dialog.getByRole("button", { name: "โยกมาที่ฉัน" }).click();
+    await expect(page.getByText(`คุณเป็น Admin ผู้ดูแลงาน ${ticket.ticketNo} แล้ว`)).toBeVisible();
+    await expect(page.getByText(/รับงานมาดูแลเอง/).first()).toBeVisible();
+    await page.getByRole("button", { name: "โยกงาน", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: /โยกมาที่ฉัน/ })).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("menuitem", { name: /โยกมาที่ฉัน/ })).toContainText("คุณเป็น Admin ผู้ดูแลงานนี้อยู่แล้ว");
+  });
+});
+
 test.describe("S07 / S11", () => {
   test("AC3: the sender moves from S07, the receiver accepts on S11 after the confirm", async ({ browser, baseURL }, info) => {
     test.slow();
@@ -157,6 +223,7 @@ test.describe("S07 / S11", () => {
     const senderPage = await (await browser.newContext({ storageState: auth("admin") })).newPage();
     await senderPage.goto(`/repair/tickets/${ticket.id}`);
     await senderPage.getByRole("button", { name: "โยกงาน", exact: true }).click();
+    await senderPage.getByRole("menuitem", { name: /โยกให้ Admin คนอื่น/ }).click(); // CR-084: the button opens a menu
     const dialog = senderPage.getByRole("dialog");
     await dialog.getByRole("radio", { name: NAME }).check();
     await dialog.getByLabel("เหตุผล").fill("ช่วยดูแลงานนี้ต่อ");

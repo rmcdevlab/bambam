@@ -296,58 +296,64 @@
     ]
   },
   "repair.ListActiveCategories": {
-    "sql": "\nSELECT id, name, icon, default_priority, is_other FROM repair.categories\r\nWHERE is_active\r\nORDER BY is_other, sort_order, name;",
+    "sql": "\nSELECT id, name, icon, default_priority, is_other FROM repair.categories\nWHERE is_active\nORDER BY is_other, sort_order, name;",
     "params": []
   },
   "repair.ListCategoryBuildingTypes": {
-    "sql": "\nSELECT cbt.category_id, cbt.building_type_id FROM repair.category_building_types cbt\r\nJOIN platform.building_types bt ON bt.id = cbt.building_type_id AND bt.is_active\r\nORDER BY cbt.category_id, bt.sort_order, bt.name;",
+    "sql": "\nSELECT cbt.category_id, cbt.building_type_id FROM repair.category_building_types cbt\nJOIN platform.building_types bt ON bt.id = cbt.building_type_id AND bt.is_active\nORDER BY cbt.category_id, bt.sort_order, bt.name;",
     "params": []
   },
   "repair.ListActiveSymptoms": {
-    "sql": "SELECT s.id, s.category_id, s.name, s.priority FROM repair.symptoms s\r\nJOIN repair.categories c ON c.id = s.category_id\r\nWHERE s.is_active AND c.is_active\r\nORDER BY s.sort_order, s.name;",
+    "sql": "SELECT s.id, s.category_id, s.name, s.priority FROM repair.symptoms s\nJOIN repair.categories c ON c.id = s.category_id\nWHERE s.is_active AND c.is_active\nORDER BY s.sort_order, s.name;",
     "params": []
   },
   "repair.ListActiveBuildings": {
-    "sql": "SELECT b.id, b.name, bt.id AS building_type_id, bt.name AS building_type_name, b.model_key\r\nFROM platform.buildings b\r\nJOIN platform.building_types bt ON bt.id = b.building_type_id\r\nWHERE b.is_active\r\nORDER BY b.sort_order, b.name;",
+    "sql": "SELECT b.id, b.name, bt.id AS building_type_id, bt.name AS building_type_name, b.model_key\nFROM platform.buildings b\nJOIN platform.building_types bt ON bt.id = b.building_type_id\nWHERE b.is_active\nORDER BY b.sort_order, b.name;",
     "params": []
   },
   "repair.ListActiveFloors": {
-    "sql": "SELECT f.id, f.building_id, f.name, f.level FROM platform.floors f\r\nJOIN platform.buildings b ON b.id = f.building_id\r\nWHERE f.is_active AND b.is_active\r\nORDER BY f.level;",
+    "sql": "SELECT f.id, f.building_id, f.name, f.level FROM platform.floors f\nJOIN platform.buildings b ON b.id = f.building_id\nWHERE f.is_active AND b.is_active\nORDER BY f.level;",
     "params": []
   },
   "repair.ListActiveRooms": {
-    "sql": "\nSELECT r.id, r.floor_id, r.name, r.area_type FROM platform.rooms r\r\nWHERE r.is_active\r\nORDER BY r.sort_order, r.name;",
+    "sql": "\n\nSELECT r.id, r.floor_id, r.name, r.area_type, r.is_other FROM platform.rooms r\nWHERE r.is_active\nORDER BY r.sort_order, r.name;",
     "params": []
   },
   "repair.LockActiveCategory": {
-    "sql": "\n\nSELECT default_priority, is_other FROM repair.categories\r\nWHERE id = $1 AND is_active\r\nFOR NO KEY UPDATE;",
+    "sql": "\n\nSELECT default_priority, is_other FROM repair.categories\nWHERE id = $1 AND is_active\nFOR NO KEY UPDATE;",
     "params": [
       "id"
     ]
   },
   "repair.ActiveSymptomPriorities": {
-    "sql": "\nSELECT priority FROM repair.symptoms\r\nWHERE id = ANY($1::uuid[]) AND category_id = $2 AND is_active;",
+    "sql": "\nSELECT priority FROM repair.symptoms\nWHERE id = ANY($1::uuid[]) AND category_id = $2 AND is_active;",
     "params": [
       "ids",
       "category_id"
     ]
   },
   "repair.ActiveFloorInBuilding": {
-    "sql": "SELECT EXISTS (\r\n    SELECT 1 FROM platform.floors f\r\n    JOIN platform.buildings b ON b.id = f.building_id\r\n    WHERE f.id = $1 AND f.building_id = $2 AND f.is_active AND b.is_active\r\n);",
+    "sql": "SELECT EXISTS (\n    SELECT 1 FROM platform.floors f\n    JOIN platform.buildings b ON b.id = f.building_id\n    WHERE f.id = $1 AND f.building_id = $2 AND f.is_active AND b.is_active\n);",
     "params": [
       "floor_id",
       "building_id"
     ]
   },
   "repair.ActiveRoomOnFloor": {
-    "sql": "\nSELECT EXISTS (\r\n    SELECT 1 FROM platform.rooms r\r\n    WHERE r.id = $1 AND r.floor_id = $2 AND r.is_active\r\n);",
+    "sql": "\nSELECT EXISTS (\n    SELECT 1 FROM platform.rooms r\n    WHERE r.id = $1 AND r.floor_id = $2 AND r.is_active\n);",
     "params": [
       "room_id",
       "floor_id"
     ]
   },
+  "repair.RoomIsOther": {
+    "sql": "\nSELECT is_other FROM platform.rooms WHERE id = $1;",
+    "params": [
+      "id"
+    ]
+  },
   "repair.CategoryUsedInBuilding": {
-    "sql": "\nSELECT EXISTS (\r\n    SELECT 1 FROM platform.buildings b\r\n    JOIN repair.category_building_types cbt ON cbt.building_type_id = b.building_type_id\r\n    WHERE b.id = $1 AND cbt.category_id = $2\r\n);",
+    "sql": "\nSELECT EXISTS (\n    SELECT 1 FROM platform.buildings b\n    JOIN repair.category_building_types cbt ON cbt.building_type_id = b.building_type_id\n    WHERE b.id = $1 AND cbt.category_id = $2\n);",
     "params": [
       "building_id",
       "category_id"
@@ -358,7 +364,7 @@
     "params": []
   },
   "repair.NextTicketCounter": {
-    "sql": "\nINSERT INTO repair.ticket_counters (year, last_no) VALUES ($1, 1)\r\nON CONFLICT (year) DO UPDATE SET last_no = repair.ticket_counters.last_no + 1, updated_at = now()\r\nRETURNING last_no;",
+    "sql": "\nINSERT INTO repair.ticket_counters (year, last_no) VALUES ($1, 1)\nON CONFLICT (year) DO UPDATE SET last_no = repair.ticket_counters.last_no + 1, updated_at = now()\nRETURNING last_no;",
     "params": [
       "year"
     ]

@@ -13,9 +13,10 @@ import { renderSlaDigestEmail, type SlaDigestItem, type SlaDigestSection } from 
 // Every day at 09:00 (Asia/Bangkok) one e-mail per address, all its jobs in it (T = expected date):
 //   T − 1  → the responsible technician
 //   T      → the responsible technician, to hurry
-//   T + 1, T + n (daily until ซ่อมเสร็จ) → the responsible technician + the Admin ผู้ดูแล + the category's CC addresses
+//   T + 1, T + n (daily until ซ่อมเสร็จ) → the responsible technician + the Admin ผู้ดูแล + the category's SLA CC addresses
 // Responsible technician = assignee / holder; none → the Admin ผู้ดูแล. Admin ผู้ดูแล = owner Admin (moved job) → the
-// category's Admins → every Admin when the e-mail settings say so (CR-067). CC = settings อีเมลแจ้งเตือน (CR-072); a CC
+// category's Admins → every Admin when the e-mail settings say so (CR-067). CC = settings อีเมลแจ้งเตือน → the category's
+// "เกินกำหนด SLA" list (CR-084: its own list, not the ticket-mail CC of CR-072); a CC
 // address gets its own daily mail with the overdue jobs of its categories (one mail per address, so it cannot ride on
 // someone else's mail). Jobs not started yet have no expected date: the CR-072 24 h reminder covers them.
 
@@ -96,10 +97,10 @@ export async function runSlaDigest(db: DB, now = new Date(), force = false): Pro
     // T − 1 / T / T + n: the responsible technician (none → the Admin ผู้ดูแล).
     for (const p of techs.length ? techs : admins) put(boxFor(p.email, p.id, p.name), "responsible", bucket, item);
     if (bucket !== "overdue") continue;
-    // T + 1 onwards: the Admin ผู้ดูแล and the category's CC addresses as well.
+    // T + 1 onwards: the Admin ผู้ดูแล and the category's SLA CC addresses as well.
     for (const p of admins) put(boxFor(p.email, p.id, p.name), "escalation", bucket, item);
     if (t.category_id) {
-      if (!ccOf.has(t.category_id)) ccOf.set(t.category_id, await ccFor(db, t.category_id));
+      if (!ccOf.has(t.category_id)) ccOf.set(t.category_id, await ccFor(db, t.category_id, "sla")); // CR-084: the SLA CC list
       for (const e of ccOf.get(t.category_id)!) put(boxFor(e, null, ""), "cc", bucket, item);
     }
   }

@@ -30,17 +30,38 @@ export async function admins(u: User, url: URL) {
   }));
 }
 
-/** #40–#43. `op` = request (no 4th segment) · accept · decline · cancel. */
+/**
+ * CR-084: the Admin ผู้ดูแล of a ticket as the mail sees it — the owner Admin, else the category's Admins (the
+ * every-Admin fallback is left out: nobody in particular looked after it).
+ */
+export async function responsibleAdmins(id: string, db: DB) {
+  const owners = await rows("repair.TicketAdminOwners", { ticket_id: id }, db);
+  const owner = owners.find((r) => r.kind === "owner");
+  return owner ? [owner] : owners.filter((r) => r.kind === "category");
+}
+
+/** #40–#43, #43a. `op` = request (no 4th segment) · accept · decline · cancel · take (CR-084). */
 export async function act(id: string, op: string, u: User, b: Row) {
-  if (!["request", "accept", "decline", "cancel"].includes(op)) fail("NOT_FOUND", "not_found");
-  if (op === "request") permit(u.permissions, TRANSFER);
+  if (!["request", "accept", "decline", "cancel", "take"].includes(op)) fail("NOT_FOUND", "not_found");
+  if (op === "request" || op === "take") permit(u.permissions, TRANSFER);
   await transaction(async (db) => {
     const t = await one("repair.LockTicket", { id }, db, "TICKET_NOT_FOUND"), now = new Date();
     if (t.status === "closed") fail("TICKET_CLOSED", "conflict");
     // CR-079: an open team job is not moved (no technician / Admin owner works it yet).
-    if (op === "request" && t.status === "team_working") fail("INVALID_STATE", "conflict");
+    if ((op === "request" || op === "take") && t.status === "team_working") fail("INVALID_STATE", "conflict");
     const pending = (await rows("repair.LockPendingTransfer", { ticket_id: id }, db))[0];
-    if (op === "request") {
+    if (op === "take") {
+      // CR-084: โยกงานมาที่ตัวเอง — no one has to accept; the caller is the Admin ผู้ดูแล at once. A waiting move must be
+      // settled first (accept it, or the sender cancels it), so nobody is left answering a move that no longer applies.
+      const note = text(b?.reason, "reason", 500);
+      if (pending) fail("TRANSFER_PENDING", "conflict");
+      if (!(await one("repair.IsAdmin", { id: u.id }, db)).is_admin) fail("TRANSFER_TARGET_INVALID");
+      const before = await responsibleAdmins(id, db);
+      if (before.length === 1 && before[0].id === u.id) fail("ALREADY_ADMIN_OWNER", "conflict");
+      await query("repair.SetTicketOwnerAdmin", { id, owner_admin_id: u.id }, db);
+      const from = before.filter((p) => p.id !== u.id).map((p) => ({ id: p.id as string, name: p.name as string, department: (p.department ?? null) as string | null }));
+      await event(db, id, u, "transfer_taken", note || null, { from, to: await personRef(u.id, db) }, [], null, now);
+    } else if (op === "request") {
       const toId = uuid(b.toUserId, "toUserId"), reason = text(b.reason, "reason", 500, true);
       if (pending) fail("TRANSFER_PENDING", "conflict");
       const owner = (await rows("repair.TicketAdminOwners", { ticket_id: id }, db)).find((r) => r.kind === "owner")?.id;

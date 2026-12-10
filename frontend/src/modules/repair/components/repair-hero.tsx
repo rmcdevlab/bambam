@@ -136,7 +136,7 @@ export function RepairHero({ lead }: { lead: boolean }) {
         <p className="rh-eyebrow"><span className="rh-dot" aria-hidden />BAM พร้อมดูแลพื้นที่ทำงานของคุณ</p>
         <h1 id="hero-title" className="rh-title">
           <span className="sr-only">ติดตามงานซ่อม · </span>
-          <span className="rh-hl-start">เรื่องซ่อม...</span>{" "}
+          <span className="rh-hl-start">เรื่องอาคารและสถานที่...</span>{" "}
           <span className="rh-hl-end">ให้เราช่วยดูแล<svg className="rh-underline" viewBox="0 0 240 12" fill="none" aria-hidden><path d="M2 9 Q110 -1 238 5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" /></svg></span>
         </h1>
         <p className="rh-subtitle"><span>แจ้งปัญหาไว้</span> <span>แล้วติดตามความคืบหน้าได้ที่นี่</span></p>
@@ -145,7 +145,7 @@ export function RepairHero({ lead }: { lead: boolean }) {
         <div className="rh-actions">
           <Link href="/repair/new" className="rh-report">
             <Plus className="rh-icon rh-plus" strokeWidth={1.7} aria-hidden />
-            <span>แจ้งซ่อมใหม่</span>
+            <span>แจ้งเปิดเคสใหม่</span>
             <ArrowRight className="rh-icon rh-arrow" strokeWidth={1.7} aria-hidden />
           </Link>
           {lead && <Link href="/repair/new?mode=team" className="rh-team">

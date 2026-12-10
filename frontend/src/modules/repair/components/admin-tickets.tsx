@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeftRight, Check, CircleX, RotateCcw, X } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronDown, CircleX, RotateCcw, X } from "lucide-react";
 import { PageHeader } from "@/components/shared/page-header";
 import { ErrorState, ForbiddenState } from "@/components/shared/states";
 import { useCurrentUser } from "@/components/shared/me-provider";
@@ -17,7 +17,7 @@ import { CLOSED_REASONS, PRIORITIES, type Building, type Category, type ClosedRe
 import { DataTable, ListCard, ListFooter, ListSkeleton, ListTabs, ListToolbar, ResultBar, type Column, type FilterDef } from "./list-ui";
 import { CloseTicketDialog, CLOSED_TOAST, HandoverButton, HandoverDialog } from "./ticket-actions";
 import { autoCloseText } from "./ticket-progress";
-import { useTransferActions } from "./ticket-transfer";
+import { ownsAlone, TransferMenu, useTransferActions } from "./ticket-transfer";
 import { OpenTicketLink, summaryRow, TicketCard, ticketColumns, type TicketRow } from "./ticket-table";
 import { addDays, CLOSED_LABELS, dateTime, dayLabel, listDate, ownerAdminText, PRIORITY_LABELS, todayBangkok } from "./ticket-presentation";
 
@@ -150,7 +150,7 @@ function Board({ tabs, tab, q, values, sort, page, allow, filtered, change, rese
   const [closing, setClosing] = useState<TicketSummary | null>(null);
   const [handingOver, setHandingOver] = useState<TicketSummary | null>(null);
   // CR-065: every result refetches the list and the counts.
-  const transfer = useTransferActions(null, () => setRevision((r) => r + 1), () => setRevision((r) => r + 1));
+  const transfer = useTransferActions(null, () => setRevision((r) => r + 1), () => setRevision((r) => r + 1), me.id);
   useEffect(() => {
     let active = true;
     const f = JSON.parse(key) as { tab: Tab; q: string; page: number; sort: TicketSort } & Record<FilterKey, string>;
@@ -197,11 +197,14 @@ function Board({ tabs, tab, q, values, sort, page, allow, filtered, change, rese
       <Button type="button" size={size(dense)} className={cn(!dense && "h-11")} disabled={transfer.busy} onClick={() => transfer.accept(t)} aria-label={`รับงาน ${t.ticketNo}`}><Check aria-hidden />รับงาน</Button>
     </>}
     {/* owner 2026-12-02: in the table it is an icon with a tooltip, so the action column never spills over ความเร่งด่วน */}
+    {/* CR-084: โยกงาน opens a menu — โยกมาที่ฉัน / โยกให้ Admin คนอื่น */}
     {tab !== "transfer" && tab !== "closed" && tab !== "team" && allow.transfer && !t.pendingTransfer && (dense
-      ? <Tooltip><TooltipTrigger asChild>
-          <Button type="button" variant="ghost" size="icon-lg" onClick={() => transfer.send(t)} aria-label={`โยกงาน ${t.ticketNo}`}><ArrowLeftRight aria-hidden /></Button>
-        </TooltipTrigger><TooltipContent>โยกงาน</TooltipContent></Tooltip>
-      : <Button type="button" variant="ghost" className="h-11" onClick={() => transfer.send(t)} aria-label={`โยกงาน ${t.ticketNo}`}><ArrowLeftRight aria-hidden />โยกงาน</Button>)}
+      ? <Tooltip><TransferMenu canTake={!ownsAlone(t, me.id)} onTake={() => transfer.take(t)} onSend={() => transfer.send(t)}><TooltipTrigger asChild>
+          <Button type="button" variant="ghost" size="icon-lg" aria-label={`โยกงาน ${t.ticketNo}`}><ArrowLeftRight aria-hidden /></Button>
+        </TooltipTrigger></TransferMenu><TooltipContent>โยกงาน</TooltipContent></Tooltip>
+      : <TransferMenu canTake={!ownsAlone(t, me.id)} onTake={() => transfer.take(t)} onSend={() => transfer.send(t)}>
+          <Button type="button" variant="ghost" className="h-11" aria-label={`โยกงาน ${t.ticketNo}`}><ArrowLeftRight aria-hidden />โยกงาน<ChevronDown className="opacity-60" aria-hidden /></Button>
+        </TransferMenu>)}
     {canClose && (dense
       ? <Tooltip><TooltipTrigger asChild>
           <Button type="button" variant="ghost" size="icon-lg" onClick={() => setClosing(t)} aria-label={`ปิดงาน ${t.ticketNo}`}

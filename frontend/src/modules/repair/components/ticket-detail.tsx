@@ -5,7 +5,7 @@ import { BackButton } from "@/components/shared/back-button";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Tabs } from "radix-ui";
 import {
-  ArrowLeftRight, CalendarClock, Camera, Check, CheckCheck, ChevronRight, CircleCheck, CircleX, ClipboardList, Clock, Copy, FileDown, FileText, FolderCheck, Hourglass,
+  ArrowLeftRight, CalendarClock, Camera, Check, CheckCheck, ChevronDown, ChevronRight, CircleCheck, CircleX, ClipboardList, Clock, Copy, FileDown, FileText, FolderCheck, Hourglass,
   Image as ImageIcon, List, MapPin, Megaphone, MessageSquarePlus, PackageSearch, Plus, Receipt, RotateCcw, Star, UserCog, UserRound, UsersRound, Wrench, X, type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -21,7 +21,7 @@ import type { OwnerAdmin, Photo, TicketDetail, TicketStep } from "../types";
 import { CategoryTile } from "./category-icon";
 import { PhotoLightbox } from "./photo-gallery";
 import { HandoverButton, useTicketActions } from "./ticket-actions";
-import { TransferStrip, useTransferActions } from "./ticket-transfer";
+import { TransferMenu, TransferStrip, useTransferActions } from "./ticket-transfer";
 import { getTicket } from "../api";
 import { ticketReturnHref } from "./ticket-navigation";
 import { categoryName, costText, dateTime, dayLabel, ownerAdminText, placeLine, PRIORITY_LABELS, RATING_LABELS, shortDate, STEP, stepLabel, ticketTitle, timeOf, workByText } from "./ticket-presentation";
@@ -67,7 +67,7 @@ function TicketBody({ ticket, onChanged, back }: { ticket: TicketDetail; onChang
   const viewer = storyViewer(ticket, me);
   const story = ticketStory(ticket, viewer, me.id);
   const actions = useTicketActions(ticket, onChanged, { awaitingReaccept: story.awaitingReaccept });
-  const transfer = useTransferActions(ticket, onChanged, () => { getTicket(ticket.id).then(onChanged, () => undefined); });
+  const transfer = useTransferActions(ticket, onChanged, () => { getTicket(ticket.id).then(onChanged, () => undefined); }, me.id);
   // The reporter rates from the band (CR-012); everyone else reads what happens now.
   const review = viewer === "reporter" && ticket.step === "awaiting_rating" && actions.allowed.has("confirm");
   // Once there is a result to check, the result tab opens first (CR-019).
@@ -78,7 +78,7 @@ function TicketBody({ ticket, onChanged, back }: { ticket: TicketDetail; onChang
       <div className="border-t">
         <TransferStrip ticket={ticket} actions={transfer} />
         {review ? <ReviewBand ticket={ticket} actions={actions} />
-          : <NextAction ticket={ticket} viewer={viewer} story={story} meId={me.id} actions={actions} onTransfer={() => transfer.send()} />}
+          : <NextAction ticket={ticket} viewer={viewer} story={story} meId={me.id} actions={actions} onTransfer={() => transfer.send()} onTake={() => transfer.take()} />}
       </div>
       <div className="grid border-t lg:grid-cols-[minmax(0,1fr)_22rem]">
         <Tabs.Root value={tab} onValueChange={(v) => setTab(v as Tab)} className="min-w-0">
@@ -209,7 +209,7 @@ function ReviewBand({ ticket, actions }: { ticket: TicketDetail; actions: Action
 
 // ---- next action (per viewer, actions from allowedActions) ----
 
-function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTransfer }: { ticket: TicketDetail; viewer: StoryViewer; story: Story; meId: string; actions: Actions; onTransfer: () => void }) {
+function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTransfer, onTake }: { ticket: TicketDetail; viewer: StoryViewer; story: Story; meId: string; actions: Actions; onTransfer: () => void; onTake: () => void }) {
   // CR-072 (1): a reporter / follower who may also work on the job (Admin, Superadmin) gets the technician band while
   // the job is open (`assess` allowed) — otherwise เริ่มดำเนินการ never shows on a ticket they reported themselves.
   // From awaiting_rating on, `assess` is gone and the reporter band (ประเมินความพึงพอใจ) comes back.
@@ -346,8 +346,10 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
   if (actions.allowed.has("team_close")) buttons.unshift(primary("ปิดงานทีม", CheckCheck, actions.teamClose));
   // F08-B: admin can close any open ticket, whatever their relation to it (BR-F08B-1).
   if (actions.allowed.has("handover")) buttons.push(<HandoverButton key="handover" onClick={actions.handover} className="min-h-11 max-sm:w-full" />);
-  // CR-065: move the job to another Admin (nothing waiting).
-  if (actions.allowed.has("transfer")) buttons.push(outline("โยกงาน", ArrowLeftRight, onTransfer));
+  // CR-065: move the job to another Admin (nothing waiting). CR-084: the button opens a menu — to me / to another Admin.
+  if (actions.allowed.has("transfer")) buttons.push(<TransferMenu key="transfer" canTake={actions.allowed.has("take_transfer")} onTake={onTake} onSend={onTransfer} align="start">
+    <Button type="button" variant="outline" className="h-11 max-sm:w-full"><ArrowLeftRight aria-hidden />โยกงาน<ChevronDown className="opacity-60" aria-hidden /></Button>
+  </TransferMenu>);
   if (actions.allowed.has("close")) buttons.push(<Button key="close" type="button" variant="outline" onClick={actions.close}
     className="h-11 border-destructive/40 text-destructive hover:bg-destructive/5 hover:text-destructive max-sm:w-full"><CircleX aria-hidden />ปิดงาน</Button>);
 
