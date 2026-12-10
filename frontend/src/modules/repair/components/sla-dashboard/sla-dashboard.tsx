@@ -217,7 +217,7 @@ function Kpis({ data }: { data: SlaDashboard }) {
           foot={k.open ? <span className="inline-flex h-5.5 items-center rounded-full bg-attention/10 px-2 font-semibold text-attention">{pctText(k.overdueOpen, k.open)} ของงานคงค้าง</span> : undefined} />
       </Metrics>
     </Panel>
-    <Panel id="kpi-closed" icon={CircleCheck} tone="success" title="งานปิดแล้ว" sub={`งานที่แจ้งใน${gap(data.period.label)} ที่ปิดงานแล้ว`} className="md:col-span-2 xl:col-span-1" end={<GoLink href={`${QUEUE}?tab=closed`} label="ดูงานปิดแล้ว" />}>
+    <Panel id="kpi-closed" icon={CircleCheck} tone="success" title="งานปิดแล้ว" sub={`งานที่แจ้งใน${gap(data.period.label)} ที่ปิดงานแล้ว`} className="md:col-span-2 xl:col-span-1" end={<GoLink href={`${QUEUE}?status=closed`} label="ดูงานปิดแล้ว" />}>
       <Metrics cols={3}>
         <Metric label="จำนวนงาน" value={k.closed} unit="งาน" />
         <Metric icon={Target} label="อัตราการปิดงาน" tone="success" value={pctText(k.closed, k.reported)} meter={k.reported ? pctNum(k.closed, k.reported) : undefined} foot={`${k.closed} จาก ${k.reported} งาน`} />
@@ -255,13 +255,13 @@ function StatusPanel({ data }: { data: SlaDashboard }) {
   const oldest = s.oldestAwaitingAssessmentAt ? Math.floor((now - Date.parse(s.oldestAwaitingAssessmentAt)) / 86_400_000) : null;
   const close = s.nextAutoCloseAt ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date(s.nextAutoCloseAt)) : null;
   const parts: (DonutPart & { sub: string; dot: string; href: string })[] = [
-    { key: "assess", label: "รับเรื่อง", count: s.awaitingAssessment, fill: "fill-status-new", dot: "bg-status-new", href: `${QUEUE}?tab=assess`,
+    { key: "assess", label: "รับเรื่อง", count: s.awaitingAssessment, fill: "fill-status-new", dot: "bg-status-new", href: `${QUEUE}?status=assess`,
       sub: oldest === null ? "รอช่างเริ่มดำเนินการ" : `รอช่างเริ่มดำเนินการ · เก่าสุด ${oldest < 1 ? "วันนี้" : `${oldest} วัน`}` },
-    { key: "date", label: "รอประเมินงาน", count: s.awaitingDate ?? 0, fill: "fill-status-awaiting-date", dot: "bg-status-awaiting-date", href: `${QUEUE}?tab=date`,
+    { key: "date", label: "รอประเมินงาน", count: s.awaitingDate ?? 0, fill: "fill-status-awaiting-date", dot: "bg-status-awaiting-date", href: `${QUEUE}?status=date`,
       sub: "ยังไม่ระบุวันที่คาดว่าจะเสร็จ" }, // CR-081
-    { key: "repair", label: "กำลังดำเนินการ", count: s.inRepair + s.reworking, fill: "fill-status-in-progress", dot: "bg-status-in-progress", href: `${QUEUE}?tab=repair`,
+    { key: "repair", label: "กำลังดำเนินการ", count: s.inRepair + s.reworking, fill: "fill-status-in-progress", dot: "bg-status-in-progress", href: `${QUEUE}?status=repair`,
       sub: `รวมส่งกลับให้แก้ ${s.reworking} งาน` },
-    { key: "rating", label: "รอประเมินความพึงพอใจ", count: s.awaitingRating, fill: "fill-status-resolved", dot: "bg-status-resolved", href: `${QUEUE}?tab=rating`,
+    { key: "rating", label: "รอประเมินความพึงพอใจ", count: s.awaitingRating, fill: "fill-status-resolved", dot: "bg-status-resolved", href: `${QUEUE}?status=rating`,
       sub: close ? `ปิดอัตโนมัติเร็วสุด${close <= data.today ? "วันนี้" : dayLabel(close)}` : "ไม่มีงานรอประเมิน" },
   ];
   const total = parts.reduce((n, p) => n + p.count, 0);

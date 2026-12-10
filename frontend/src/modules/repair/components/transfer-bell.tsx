@@ -19,7 +19,7 @@ import { dateTime, ticketHref, ticketTitle } from "./ticket-presentation";
 
 const OPEN_STEPS = ["awaiting_assessment", "awaiting_date", "in_repair", "reworking", "awaiting_rating"] as const;
 const SHOWN = 5;
-const QUEUE_HREF = "/repair/admin/queue?tab=transfer";
+const QUEUE_HREF = "/repair/admin/queue?view=transfer";
 
 export function TransferBell({ me }: { me: Me }) {
   if (!can(me, PERM.ticketTransfer)) return null;

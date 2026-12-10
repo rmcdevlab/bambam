@@ -156,9 +156,9 @@ export function AdminDashboard() {
         {/* the numbers card takes any height left over, so the service cards stay as tall as their content */}
         <section aria-label="ภาพรวมงานซ่อมทุกอาคาร" className="grid flex-1 grid-cols-3 items-center rounded-2xl border bg-card px-1 py-4 shadow-card sm:px-2 sm:py-5">
           {!overview ? [...Array(3)].map((_, i) => <div key={i} className="px-3 sm:px-4"><Skeleton className="h-20" /></div>) : <>
-            <Metric href={`${QUEUE}?tab=assess`} label="แจ้งซ่อมวันนี้" value={overview.counts.reportedToday} />
+            <Metric href={`${QUEUE}?status=assess`} label="แจ้งซ่อมวันนี้" value={overview.counts.reportedToday} />
             <Metric href={QUEUE} label="งานค้างทั้งหมด" value={overview.counts.open} tone="primary" />
-            <Metric href={`${QUEUE}?tab=repair`} label="เลยกำหนดเสร็จ" value={overview.counts.overdue} tone={overview.counts.overdue > 0 ? "attention" : undefined} />
+            <Metric href={`${QUEUE}?status=repair`} label="เลยกำหนดเสร็จ" value={overview.counts.overdue} tone={overview.counts.overdue > 0 ? "attention" : undefined} />
           </>}
         </section>
         <p className="text-xs text-muted-foreground">เลือกบริการที่อยากดูแลวันนี้</p>
@@ -278,11 +278,11 @@ function Panel({ title, chip, chipTone, children, labelledBy, className }: {
 function RepairPanel({ overview }: { overview: Overview | null }) {
   const c = overview?.counts;
   const rows = c ? [
-    { href: `${QUEUE}?tab=assess`, n: c.awaitingAssessment, label: "รับเรื่อง", sub: oldestText(c), dot: "bg-status-new" },
-    { href: `${QUEUE}?tab=date`, n: c.awaitingDate ?? 0, label: "รอประเมินงาน", sub: "ยังไม่ระบุวันที่คาดว่าจะเสร็จ", dot: "bg-status-awaiting-date" }, // CR-081
-    { href: `${QUEUE}?tab=repair`, n: c.inRepair, label: "กำลังดำเนินการ", sub: `เลยกำหนด ${c.overdue} · ส่งกลับ ${c.reworking}`, dot: "bg-status-in-progress" },
-    { href: `${QUEUE}?tab=rating`, n: c.awaitingRating, label: "รอประเมินความพึงพอใจ", sub: autoCloseSoonest(c), dot: "bg-status-resolved" },
-    { href: `${QUEUE}?tab=closed`, n: c.closedLast7Days, label: "ปิดแล้ว 7 วัน", sub: c.ratingAvgLast7Days !== null ? `คะแนนเฉลี่ย ${c.ratingAvgLast7Days.toFixed(1)}` : "ยังไม่มีคะแนน", dot: "bg-status-closed" },
+    { href: `${QUEUE}?status=assess`, n: c.awaitingAssessment, label: "รับเรื่อง", sub: oldestText(c), dot: "bg-status-new" },
+    { href: `${QUEUE}?status=date`, n: c.awaitingDate ?? 0, label: "รอประเมินงาน", sub: "ยังไม่ระบุวันที่คาดว่าจะเสร็จ", dot: "bg-status-awaiting-date" }, // CR-081
+    { href: `${QUEUE}?status=repair`, n: c.inRepair, label: "กำลังดำเนินการ", sub: `เลยกำหนด ${c.overdue} · ส่งกลับ ${c.reworking}`, dot: "bg-status-in-progress" },
+    { href: `${QUEUE}?status=rating`, n: c.awaitingRating, label: "รอประเมินความพึงพอใจ", sub: autoCloseSoonest(c), dot: "bg-status-resolved" },
+    { href: `${QUEUE}?status=closed`, n: c.closedLast7Days, label: "ปิดแล้ว 7 วัน", sub: c.ratingAvgLast7Days !== null ? `คะแนนเฉลี่ย ${c.ratingAvgLast7Days.toFixed(1)}` : "ยังไม่มีคะแนน", dot: "bg-status-closed" },
   ] : [];
   return <Panel title="ภาพรวมงานซ่อม" chip="ทุกอาคาร" labelledBy="repair-title">
     {!c ? <div className="space-y-2 px-4.5 pb-4.5">{[...Array(4)].map((_, i) => <Skeleton key={i} className="h-11" />)}</div>

@@ -53,10 +53,10 @@ test("AC5: another lead and the employee get 403 (CR-066: no technician role)", 
 test.describe("admin", () => {
   test.use({ storageState: auth("admin") });
 
-  test("S11 closed tab: เหตุผลที่ปิด ทีมดำเนินการเอง + ส่งต่อให้ช่าง on the row", async ({ page, baseURL }, info) => {
+  test("S11 ปิดแล้ว: เหตุผลที่ปิด ทีมดำเนินการเอง + ส่งต่อให้ช่าง on the row", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
     const team = await teamTicket(baseURL, tag(info));
-    await page.goto(`/repair/admin/queue?tab=closed&q=${team.ticketNo}`);
+    await page.goto(`/repair/admin/queue?status=closed&q=${team.ticketNo}`);
     // CR-046: the quick toggle became the เหตุผลที่ปิด filter in the sheet.
     await page.getByRole("button", { name: /^ตัวกรอง/ }).click();
     await page.getByRole("radiogroup", { name: "เหตุผลที่ปิด" }).getByRole("radio", { name: "ทีมดำเนินการเอง" }).click();

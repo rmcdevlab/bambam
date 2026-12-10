@@ -57,9 +57,24 @@ test.describe("admin", () => {
     await dialog.getByLabel(/เหตุผลที่ปิดงาน/).fill("ส่งเรื่องเปลี่ยนเครื่องใหม่ผ่านฝ่ายจัดซื้อแล้ว");
     await dialog.getByRole("button", { name: "ปิดงาน", exact: true }).click();
     await expect(page.getByText("ปิดงานแล้ว").first()).toBeVisible();
+    // CR-085: ทั้งหมด (the default) keeps closed jobs — the row stays, now closed, without ปิดงาน
+    await expect(item(page, ticket.ticketNo).first()).toContainText("ปิดงานแล้ว");
+    await expect(page.getByRole("button", { name: `ปิดงาน ${ticket.ticketNo}` }).filter({ visible: true })).toHaveCount(0);
+    // the สถานะ chips: several at once, every chip folds back to ทั้งหมด
+    const chips = page.getByRole("group", { name: "สถานะ" });
+    await chips.getByRole("button", { name: /รับเรื่อง/ }).click();
+    await expect(page).toHaveURL(/[?&]status=assess(&|$)/);
     await expect(item(page, ticket.ticketNo)).toHaveCount(0);
+    await chips.getByRole("button", { name: /ปิดแล้ว/ }).click();
+    await expect(page).toHaveURL(/[?&]status=assess%2Cclosed|[?&]status=assess,closed/);
+    await expect(item(page, ticket.ticketNo).first()).toBeVisible();
+    await chips.getByRole("button", { name: /^ทั้งหมด/ }).click();
+    await expect(page).not.toHaveURL(/status=/);
+    await expect(chips.getByRole("button", { name: /^ทั้งหมด/ })).toHaveAttribute("aria-pressed", "true");
 
+    // an old `tab=` link (bookmark) still opens the same list: it becomes status=closed
     await page.goto(`/repair/admin/queue?tab=closed&reason=admin_closed&q=${ticket.ticketNo}`);
+    await expect(page).toHaveURL(/[?&]status=closed/);
     await expect(page.getByText("Admin ปิดงาน").filter({ visible: true }).first()).toBeVisible();
     await expect(item(page, ticket.ticketNo).first()).toBeVisible();
 

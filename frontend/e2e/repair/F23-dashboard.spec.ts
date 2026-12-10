@@ -67,7 +67,7 @@ test.describe("admin", () => {
     await expect(page.getByText("ข้อมูลตัวอย่าง")).toHaveCount(0);
 
     await repair.getByRole("link").filter({ hasText: "รับเรื่อง" }).click();
-    await expect(page).toHaveURL(/\/repair\/admin\/queue\?tab=assess/, { timeout: 60_000 }); // dev compiles the route on first visit
+    await expect(page).toHaveURL(/\/repair\/admin\/queue\?status=assess/, { timeout: 60_000 }); // dev compiles the route on first visit
   });
 
   test("AC2: อาคาร 1 shows 6 floors, a floor opens its plan with rooms, back to the building", async ({ page, isMobile }) => {

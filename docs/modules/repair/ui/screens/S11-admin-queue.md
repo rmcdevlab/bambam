@@ -1,5 +1,7 @@
 # S11 — คิวงาน (Admin)
 
+> **CR-085 (2026-12-10, owner):** no step tabs — the list opens on **every** job (closed too, `งานใหม่สุดก่อน`) with a multi-select chip row **สถานะ** (`ทั้งหมด` + the 6 steps, counts, route `status=`); `รอคุณรับ` becomes a strip `มี n งานที่โยกมาให้คุณ` → view `view=transfer`. **จัดการงาน** = one joined icon group with fixed slots `[move | ปิดงาน | ดูงาน]` (move = โยกงาน · รอคุณรับ menu · รอ {B} รับ hourglass, sender cancels · ส่งต่อให้ช่าง on team jobs), so nothing shifts while a move waits. Tab text below is superseded where it differs; details `changes/CR-085.md`. (CR-085)
+
 > **CR-084 (2026-12-10, owner):** the row `โยกงาน` (icon in the table, button on cards) opens the S07 menu `โยกมาที่ฉัน` / `โยกให้ Admin คนอื่น`; `โยกมาที่ฉัน` is greyed when the row's Admin ผู้ดูแล is only the caller.
 
 > **CR-083 (2026-12-09, owner):** column **Admin ผู้ดูแล** (after ความเร่งด่วน, before จัดการงาน) on every tab except `รอคุณรับ` and `ทีมกำลังแก้`: the names (the viewer first as `{name} (คุณ)`) over a muted source line `ตามหมวดงาน` / `รับงานโยก`; nobody set → muted `Admin ทุกคน` · `หมวดนี้ยังไม่มี Admin ผู้ดูแล`. Cards (below `lg`): meta line `Admin ผู้ดูแล {names}`. Data: #6 row `ownerAdmin`.

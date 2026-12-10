@@ -45,7 +45,7 @@ test.describe("Admin", () => {
         await expect(page).toHaveURL(new RegExp(`/repair/tickets/${ticket.id}`));
       } else {
         await page.getByRole("link", { name: /^ดูทั้งหมด/ }).click();
-        await expect(page).toHaveURL(/\/repair\/admin\/queue\?tab=transfer/);
+        await expect(page).toHaveURL(/\/repair\/admin\/queue\?view=transfer/);
       }
 
       // a page change inside the app (client navigation) rings again while the transfer still waits

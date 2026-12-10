@@ -233,7 +233,7 @@ test.describe("S07 / S11", () => {
     await expect(senderPage.getByRole("button", { name: "ยกเลิกการโยก" })).toBeVisible();
 
     const page = await (await browser.newContext({ storageState: auth("cr065-second") })).newPage();
-    await page.goto(`/repair/admin/queue?tab=transfer&q=${ticket.ticketNo}`);
+    await page.goto(`/repair/admin/queue?view=transfer&q=${ticket.ticketNo}`);
     const row = page.locator("tr, li").filter({ hasText: ticket.ticketNo }).filter({ visible: true });
     await expect(row).toContainText("ช่วยดูแลงานนี้ต่อ");
     await row.getByRole("button", { name: `รับงาน ${ticket.ticketNo}`, exact: true }).click();
@@ -260,6 +260,50 @@ test.describe("S07 / S11", () => {
     await page.getByRole("button", { name: "ไม่รับงาน" }).click();
     await expect(page.getByText(/ไม่รับงานแล้ว แจ้ง .* ทางอีเมลแล้ว/)).toBeVisible();
     await expect(page.getByRole("region", { name: /โยกงานนี้มาให้คุณ/ })).toHaveCount(0);
+  });
+
+  test("AC8 (CR-085): S11 จัดการงาน keeps its slots while a move waits; รอคุณรับ strip", async ({ browser, baseURL }, info) => {
+    const admin = await as("admin", baseURL), employee = await as("employee", baseURL);
+    const ticket = await report(employee, tag(info));
+    const page = await (await browser.newContext({ storageState: auth("admin") })).newPage();
+    await page.goto(`/repair/admin/queue?q=${ticket.ticketNo}`);
+    const group = page.getByRole("group", { name: `จัดการงาน ${ticket.ticketNo}` }).filter({ visible: true });
+    const close = group.getByRole("button", { name: `ปิดงาน ${ticket.ticketNo}` });
+    const open = group.getByRole("link", { name: `ดูงาน ${ticket.ticketNo}` });
+    await expect(group.getByRole("button", { name: `โยกงาน ${ticket.ticketNo}` })).toBeVisible({ timeout: 15_000 });
+    const before = [await close.boundingBox(), await open.boundingBox()];
+
+    // the sender's move waits: the first slot turns into รอ … รับ (cancel), ปิดงาน / ดูงาน do not move
+    expect((await move(admin, ticket.id, secondId, "ช่วยดูแลต่อ")).status()).toBe(200);
+    await page.reload();
+    const waiting = group.getByRole("button", { name: /ยกเลิกการโยกงาน .* \(รอ ชไมพร รัตนพันธ์ รับงาน\)/ });
+    await expect(waiting).toBeVisible({ timeout: 15_000 });
+    const after = [await close.boundingBox(), await open.boundingBox()];
+    for (const i of [0, 1]) {
+      expect(Math.abs(after[i]!.x - before[i]!.x)).toBeLessThan(1);
+      expect(Math.abs(after[i]!.y - before[i]!.y) < 40).toBe(true); // same row (the caption may add a line)
+    }
+    await waiting.click();
+    await confirmPopup(page, "ยกเลิกการโยก");
+    await expect(page.getByText("ยกเลิกการโยกงานแล้ว")).toBeVisible();
+    await expect(group.getByRole("button", { name: `โยกงาน ${ticket.ticketNo}` })).toBeVisible();
+
+    // a move to me: the slot offers รับงาน / ไม่รับ, and the strip opens the รอคุณรับ view
+    expect((await move(second, ticket.id, adminId, "ฝากรับงานนี้")).status()).toBe(200);
+    try {
+      await page.reload();
+      await group.getByRole("button", { name: /ชไมพร รัตนพันธ์ โยกงาน .* มาให้คุณ/ }).click();
+      await expect(page.getByRole("menuitem", { name: "รับงาน" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "ดูงานที่รอคุณรับ" }).click();
+      await expect(page).toHaveURL(/[?&]view=transfer/);
+      await expect(page.getByRole("group", { name: "สถานะ" })).toHaveCount(0);
+      await expect(group.getByRole("button", { name: `รับงาน ${ticket.ticketNo}`, exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "กลับไปดูงานทั้งหมด" }).click();
+      await expect(page).not.toHaveURL(/view=transfer/);
+    } finally {
+      await second.post(`${API}/tickets/${ticket.id}/transfer/cancel`);
+    }
   });
 });
 

@@ -62,6 +62,38 @@ export function ListTabs({ label, value, tabs, onChange, fill = false }: { label
   </div>;
 }
 
+// ---- status chips (CR-085) ----
+
+/** `dot`: the step colour class (e.g. `bg-status-new`). */
+export type ListChip = { value: string; label: string; count?: number; dot?: string };
+
+/**
+ * CR-085 (S11 สถานะ): a multi-select chip row in place of tabs. `ทั้งหมด` first = nothing picked; picking every
+ * chip folds back to ทั้งหมด. The picked chips get a check mark (not colour alone). Scrolls sideways on phones.
+ */
+export function ListChips({ label, all, chips, value, onChange }: {
+  label: string; all: { label: string; count?: number }; chips: ListChip[]; value: string[]; onChange: (v: string[]) => void;
+}) {
+  const toggle = (v: string) => {
+    const next = value.includes(v) ? value.filter((x) => x !== v) : [...value, v];
+    onChange(next.length === chips.length ? [] : chips.map((c) => c.value).filter((c) => next.includes(c)));
+  };
+  const chip = (key: string, text: string, on: boolean, onClick: () => void, count?: number, dot?: string) =>
+    <button key={key} type="button" aria-pressed={on} onClick={onClick}
+      className={cn("inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/30 sm:min-h-10",
+        on ? "border-primary bg-primary/8 text-primary" : "bg-card text-foreground hover:border-primary/40 hover:bg-muted/60")}>
+      {on ? <Check className="size-4 shrink-0" aria-hidden /> : dot ? <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dot)} /> : null}
+      {text}
+      {count !== undefined && <span className={cn("rounded-md px-1.5 text-xs leading-5 font-semibold tabular-nums", on ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{count}</span>}
+    </button>;
+  return <div className="px-3 pt-3 sm:px-4 lg:px-6">
+    <div role="group" aria-label={label} className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+      {chip("all", all.label, value.length === 0, () => onChange([]), all.count)}
+      {chips.map((c) => chip(c.value, c.label, value.includes(c.value), () => toggle(c.value), c.count, c.dot))}
+    </div>
+  </div>;
+}
+
 // ---- filters ----
 
 export type FilterOption = { value: string; label: string };
