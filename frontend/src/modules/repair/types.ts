@@ -761,7 +761,8 @@ export type SlaDashboard = {
   };
   /** Last 6 months (YYYY-MM), tickets reported that month and how many of them are closed. */
   trend: { month: string; reported: number; closed: number }[];
-  steps: { awaitingAssessment: number; awaitingDate: number; inRepair: number; reworking: number; awaitingRating: number; oldestAwaitingAssessmentAt: string | null; nextAutoCloseAt: string | null };
+  /** `teamWorking` (owner 2026-12-11): open team jobs (CR-079 `team_working`), part of the open total. */
+  steps: { awaitingAssessment: number; awaitingDate: number; inRepair: number; reworking: number; teamWorking: number; awaitingRating: number; oldestAwaitingAssessmentAt: string | null; nextAutoCloseAt: string | null };
   /** Open tickets by age: 0–1 · 2–3 · 4–7 · 8–15 · > 15 days. */
   aging: { label: string; count: number }[];
   /** Overdue first (most days late, then priority), then due today / tomorrow; at most 50. */

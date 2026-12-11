@@ -1,6 +1,8 @@
 # S29 — หน้าแรก Admin ~~/ ผู้บริหาร~~ (dashboard + อาคาร 3D) (CR-016, CR-024)
 
 > **CR-081 (2026-12-09, owner):** ภาพรวมงานซ่อม gets the row `รอประเมินงาน` (count `awaitingDate`, sub `ยังไม่ระบุวันที่คาดว่าจะเสร็จ`, → S11 `tab=date`) between รับเรื่อง and กำลังดำเนินการ; floor lists, badges and the 3D model colour the step with `--status-awaiting-date`. The SLA dashboard's สถานะงานคงค้าง donut gets the same slice. Wording: รอประเมินความพึงพอใจ.
+>
+> **Owner 2026-12-11:** the SLA dashboard's สถานะงานคงค้าง donut also gets `ทีมกำลังแก้ไข` (CR-079 `team_working`, count `steps.teamWorking`, light `--status-in-progress` tint, sub `หัวหน้าทีมเปิดเคสไว้ · ไม่ส่งถึงช่าง`, → S11 `status=team`) after กำลังดำเนินการ, so its total equals the งานคงค้าง KPI.
 
 > **CR-060 amendment (owner request 2026-11-24):** use full-character images as before, replacing each frame on one cleared canvas with no trailing image or pose crossfade. The articulated approach is rejected. Enthusiastic smiling wave → unfold and briefly read the blueprint → open palm towards the problem plan card; nominal duration 5.1 s. Keep existing attention/plan data and actions; reduced motion, offscreen, hidden tab or failed artwork immediately reveal the card. See `../../changes/CR-060.md`. (CR-060)
 

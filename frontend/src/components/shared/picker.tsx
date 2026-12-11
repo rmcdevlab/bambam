@@ -160,8 +160,8 @@ function nextEnabled(options: PickerOption[], from: number, step: 1 | -1) {
   return from;
 }
 
-/** Listbox with optional search (APG combobox / listbox keyboard model). */
-function OptionList({ listId, options, value, onPick, searchable, size, label, searchPlaceholder, emptyText, pageSize, unit = "รายการ" }: {
+/** Listbox with optional search (APG combobox / listbox keyboard model). Exported for custom triggers (repair dashboard filters). */
+export function OptionList({ listId, options, value, onPick, searchable, size, label, searchPlaceholder, emptyText, pageSize, unit = "รายการ" }: {
   listId: string; options: PickerOption[]; value: string; onPick: (value: string) => void; searchable: boolean; size: "menu" | "sheet";
   label: string; searchPlaceholder?: string; emptyText?: string; pageSize?: number; unit?: string;
 }) {

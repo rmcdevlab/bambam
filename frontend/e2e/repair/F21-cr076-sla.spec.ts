@@ -131,7 +131,17 @@ test.describe("CR-076 SLA = expected date", () => {
       await page.goto("/dashboard");
       await expect(page.getByRole("heading", { name: "แดชบอร์ด", level: 1 })).toBeVisible({ timeout: 30_000 });
       for (const name of ["โซนที่แจ้งซ่อมมากที่สุด", "หมวดงานที่แจ้งบ่อย", "อาการที่พบบ่อยที่สุด"]) await expect(page.getByRole("heading", { name: new RegExp(`^${name}`) })).toBeVisible();
-      await expect(page.getByRole("combobox", { name: /^การแก้ไข:/ })).toBeVisible();
+      // owner 2026-12-11: filter bar — การแก้ไข / ช่วงเวลา are segmented radio groups; อาคาร / ชั้น … are scope fields (ชั้น disabled until อาคาร).
+      const filters = page.getByRole("region", { name: "ตัวกรองแดชบอร์ด" });
+      const source = filters.getByRole("radiogroup", { name: "การแก้ไข" });
+      await source.getByRole("radio", { name: "ทีมแก้เอง" }).click();
+      await expect(source.getByRole("radio", { name: "ทีมแก้เอง" })).toBeChecked();
+      await expect(filters.getByRole("radiogroup", { name: "ช่วงเวลา" }).getByRole("radio")).toHaveCount(5);
+      await expect(filters.getByRole("button", { name: "ชั้น: เลือกอาคารก่อน" })).toBeDisabled();
+      await filters.getByRole("button", { name: /^อาคาร:/ }).click();
+      await page.getByRole("option").nth(1).click();
+      await expect(filters.getByRole("button", { name: /^ล้างตัวกรองอาคาร$/ })).toBeVisible();
+      await expect(filters.getByRole("button", { name: /^ชั้น:/ })).toBeEnabled();
       await page.getByRole("link", { name: "SLA = วันที่คาดว่าจะเสร็จที่ช่างกำหนดในแต่ละงาน" }).click();
       await expect(page).toHaveURL(/\/settings\/email#sla-reminder$/);
       const section = page.locator("#sla-reminder");
