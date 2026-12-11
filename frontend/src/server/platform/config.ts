@@ -15,7 +15,6 @@ const schema = z.object({
   DATABASE_URL: z.string().url(),
   AOK_SECRET_KEY_HASH: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   AOK_EMPLOYEE_CODE: z.string().min(1).optional(),
-  AOK_SSO_REDIRECT_URI: z.literal("http://localhost:3000/api/auth/callback/rmc-sso").default("http://localhost:3000/api/auth/callback/rmc-sso"),
   APP_SESSION_SECRET: z.string().min(32),
   APP_SESSION_TTL: z.string().default("12h"),
   SSO_CLOCK_SKEW: z.string().default("60s"),
@@ -63,21 +62,31 @@ const schema = z.object({
   // Base URL of links in e-mails, incl. the base path. Owner 2026-12-01: mails always link to the production app.
   APP_PUBLIC_URL: z.string().url().default("https://rmc.cipcloud.net/bambam"),
 });
-// Local OIDC initiation needs neither a database nor the provider client secret.
+// Local OIDC talks directly to the provider using private SSO configuration,
+// independently of database/runtime configuration.
 export function authConfig(source: Record<string, string | undefined> = process.env) {
   if (!isAok(source)) return parseConfig(source);
   const parsed = schema.pick({ APP_SESSION_SECRET: true, SSO_ISSUER: true,
     SSO_AUTHORIZE_URL: true, SSO_END_SESSION_URL: true, SSO_CLIENT_ID: true,
     SSO_REDIRECT_URI: true, SSO_POST_LOGOUT_REDIRECT_URI: true, SSO_SCOPE: true,
+    SSO_TOKEN_URL: true, SSO_USERINFO_URL: true, SSO_CLIENT_SECRET: true,
+    APP_SESSION_TTL: true, SSO_CLOCK_SKEW: true,
   }).safeParse(source);
   if (!parsed.success) throw new Error("Invalid AOK SSO configuration");
   const c = parsed.data;
-  if (c.SSO_REDIRECT_URI !== "http://localhost:3000/api/auth/callback/rmc-sso" ||
-      c.SSO_POST_LOGOUT_REDIRECT_URI !== "http://localhost:3000/signed-out") throw new Error("AOK requires registered localhost SSO redirects");
-  for (const key of ["SSO_AUTHORIZE_URL", "SSO_END_SESSION_URL"] as const) {
+  const callback = new URL(c.SSO_REDIRECT_URI), signedOut = new URL(c.SSO_POST_LOGOUT_REDIRECT_URI);
+  if (![callback, signedOut].every(url => ["http:", "https:"].includes(url.protocol) && url.hostname === "localhost" &&
+      !url.username && !url.password && !url.search && !url.hash) ||
+      callback.origin !== signedOut.origin || callback.pathname !== "/api/auth/callback/rmc-sso" || signedOut.pathname !== "/signed-out") {
+    throw new Error("AOK requires matching configured localhost SSO redirects");
+  }
+  if (c.APP_SESSION_SECRET === c.SSO_CLIENT_SECRET) throw new Error("Session and SSO secrets must differ");
+  const sessionTTL = duration(c.APP_SESSION_TTL), clockSkew = duration(c.SSO_CLOCK_SKEW);
+  if (sessionTTL <= 0 || clockSkew > 600) throw new Error("Invalid session TTL or clock skew");
+  for (const key of ["SSO_AUTHORIZE_URL", "SSO_END_SESSION_URL", "SSO_TOKEN_URL", "SSO_USERINFO_URL"] as const) {
     if (new URL(c[key]).origin !== c.SSO_ISSUER) throw new Error("Invalid AOK SSO provider origin");
   }
-  return c;
+  return { ...c, sessionTTL, clockSkew };
 }
 
 export function parseConfig(source: Record<string, string | undefined>) {

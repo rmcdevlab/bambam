@@ -9,7 +9,8 @@ import * as repo from "./repository";
 import type { NextRequest } from "next/server";
 import { AOK_HEADER, aokReadPath, validAokKey } from "./aok";
 import { stripBasePath } from "@/lib/app-path";
-import { AOK_SESSION_HEADER } from "@/lib/aok-mode";
+import { AOK_ID_TOKEN_HEADER, AOK_ACCESS_TOKEN_HEADER } from "@/lib/aok-mode";
+import { verifySSOIdentity } from "./sso";
 export async function resolveRequest(request: NextRequest) {
   if (!request.headers.has(AOK_HEADER)) return resolveSession(request.cookies.get("bam_session")?.value);
   if (request.method !== "GET" || !aokReadPath(stripBasePath(request.nextUrl.pathname))) {
@@ -19,8 +20,15 @@ export async function resolveRequest(request: NextRequest) {
   if (!validAokKey(request.headers.get(AOK_HEADER)!, c.AOK_SECRET_KEY_HASH)) {
     throw new ApiError("unauthenticated", "AOK_CREDENTIAL_REJECTED", "invalid API credential");
   }
-  const principal = await repo.findSession(request.headers.get(AOK_SESSION_HEADER) ?? undefined, true);
-  return { ...principal, user: effective(principal.user) };
+  const idToken = request.headers.get(AOK_ID_TOKEN_HEADER), accessToken = request.headers.get(AOK_ACCESS_TOKEN_HEADER);
+  if (!idToken || !accessToken) throw new ApiError("unauthenticated", "UNAUTHENTICATED", "SSO proof required");
+  let identity;
+  try { identity = await verifySSOIdentity(idToken, accessToken, c); }
+  catch { throw new ApiError("unauthenticated", "UNAUTHENTICATED", "invalid SSO proof"); }
+  // Provider-verified USER/sub, never browser-supplied employee/role claims.
+  // Synchronization is the existing SSO user operation; business writes stay denied.
+  const user = await upsertSSO(identity.payload.sub!, identity.info, identity.payload);
+  return { user, origin: null };
 }
 export { createSession, deleteSession, assignSuperAdmins } from "./repository";
 export type { User } from "./repository";

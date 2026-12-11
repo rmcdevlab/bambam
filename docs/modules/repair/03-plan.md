@@ -6,6 +6,16 @@ Status: APPROVED (2026-10-14) · re-planned by CR-005 (2026-10-15) · re-planned
 
 Approved 2026-11-19. The owner explicitly requested completing all migration stages continuously, then stopping further verification and removing unnecessary files. The Next.js server now owns existing auth, repair and settings APIs, PostgreSQL migrations, photos and maintenance. Go code is removed. Product flows/contracts remain unchanged; existing product stages are separate. Final verification is deferred at the owner's request. See `docs/modules/repair/changes/CR-056-completion.md`. (CR-056)
 
+## Shared auth rework — SSO identity in AOK mode (CR-086)
+
+Status: APPROVED (2026-12-11), owner corrected the SSO exchange location to local; no product-stage advancement. (CR-086)
+
+- [x] Local login/callback/logout use private SSO configuration directly, signed state + PKCE, token validation and the registered localhost origin. No production BAMBAM auth calls. (CR-086)
+- [x] Keep provider tokens in process-local memory behind an opaque cookie; expiry/logout/restart invalidate access, with no local database. (CR-086)
+- [x] Production data reads verify the local SSO proof, synchronize the verified user and reload that person's permissions; API key alone grants no principal. Deny business writes and legacy fixed-user fallback. (CR-086)
+- [x] Remove the rejected production exchange/revocation endpoints. Verify two users, permission reloads, proof validation, local logout, expiry, no-DB startup and local route dispatch. (CR-086)
+- [ ] Roll out production data-read proof verification and complete real-account per-user data/logout UAT. Local SSO no longer depends on production auth endpoints. (CR-086)
+
 ## Before Stage 1 — Stage 0 (platform, `docs/shared/00-platform.md`)
 
 ### Shared runtime rework before Stage 6 (CR-061)

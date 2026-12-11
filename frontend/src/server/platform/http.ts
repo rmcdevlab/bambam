@@ -30,13 +30,12 @@ export function live(handler: (request: import("next/server").NextRequest) => Pr
     const path = stripBasePath(request.nextUrl.pathname);
     const localAuth = (request.method === "GET" && ["/api/auth/login", "/api/auth/callback/rmc-sso"].includes(path)) ||
       (request.method === "POST" && path === "/api/auth/logout");
-    const aokAuth = request.method === "POST" && ["/api/auth/aok/session", "/api/auth/aok/logout"].includes(path);
     if (isAok()) return localAuth ? handler(request) : forwardAok(request);
-    if (request.headers.has(AOK_HEADER) && !aokAuth && (request.method !== "GET" || !aokReadPath(path))) {
+    if (request.headers.has(AOK_HEADER) && (request.method !== "GET" || !aokReadPath(path))) {
       return NextResponse.json({ error: { code: "AOK_READ_ONLY", message: "API key is restricted to approved reads" } }, { status: 403, headers: { "Cache-Control": "no-store" } });
     }
     const response = await handler(request);
-    if (request.headers.has(AOK_HEADER) && aokReadPath(path)) response.headers.set("X-Bambam-Aok-Protocol", "2");
+    if (request.headers.has(AOK_HEADER) && aokReadPath(path)) response.headers.set("X-Bambam-Aok-Protocol", "3");
     return response;
   };
 }

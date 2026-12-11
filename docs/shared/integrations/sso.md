@@ -9,7 +9,7 @@ Approved 2026-11-19. All auth/session behavior is implemented by `frontend/src/s
 
 ## Provider
 
-Approved local API mode uses a server-only read credential and an existing production principal instead of local database-backed SSO sessions. It does not enable role switching or replace production browser SSO. See shared architecture and `deploy/AOK.md`. (CR-061, approved 2026-11-26)
+Local API mode calls RMC SSO directly using the local private SSO_* configuration: signed state/PKCE, code exchange, ID-token validation, UserInfo and logout all run through the local server/provider flow. The local server stores provider tokens only in process memory and gives the browser an opaque httpOnly session cookie. Only data reads go to production, with a server-only API key plus SSO identity proof; production validates the proof and loads the authenticated person's BAMBAM role/visibility, with no fixed-user fallback. There are no BAMBAM production auth exchange/revocation endpoints. Local PostgreSQL and role switching remain disabled. Production read authorization must support this proof format before per-user data loads; local SSO itself is independent of that rollout. See deploy/AOK.md. (CR-086, owner correction 2026-12-11)
 
 RMC SSO · OIDC Authorization Code Flow + PKCE (S256 only) · confidential client (`client_secret_post`).
 Upstream identity providers allowed: Microsoft Azure, LINE (no default provider).

@@ -1,75 +1,105 @@
-# Local development through the production API (CR-061)
+# Local SSO with production data (CR-086)
 
-`is_aok=true` runs local Next.js without PostgreSQL. Its server forwards approved
-GET requests to production with `secret_key`; the browser never receives the key.
-Uploads, ticket actions, settings writes, local SSO, role switching and maintenance
-are denied. Existing user permissions and record visibility still apply.
-Write controls may appear from those permissions, but attempts return
-`403 AOK_READ_ONLY`; no production data is changed by those requests.
+`is_aok=true` means local RMC SSO and read-only production data. The owner
+explicitly corrected the SSO location: the local server must use its private env
+configuration directly, without BAMBAM production code-exchange/logout endpoints.
+Data and BAMBAM permissions come from production. (CR-086, 2026-12-11)
 
-## Provision and activate
+## Start locally
 
-1. Select an existing non-demo production `employee_code`. Prefer an Admin for
-   dashboard development; the key cannot select or impersonate another user.
-2. From `frontend/`, run `npm run aok:issue -- <employee_code>`. It creates two
-   ignored files with mode `0600`, without printing the key:
-   - `.env.aok.local`: local raw key, mode and upstream URL.
-   - `.env.aok.production.local`: production SHA-256 digest and principal code.
-   Existing files are never overwritten. Both files are excluded from Docker.
-3. Deploy the reviewed app through the existing release pipeline. Merge the two
-   `AOK_*` entries into private `/opt/rmc-deploy/bambam/env/production.env`,
-   replacing any old entries. Preserve other secrets and existing owner/group
-   access. Never put the raw key or `is_aok=true` on production.
-4. Recreate the production container using the installed immutable image and
-   normal health checks. No migration is needed for this change.
-5. Run `cd frontend && npm run dev:aok`, open `http://127.0.0.1:3000`.
-   The launcher binds to loopback, clears `DATABASE_URL` and keeps existing
-   `.env.local` unchanged. It forces real API mode with mocks/role switching off.
+1. Keep `is_aok=true`, `APP_ENV=development`, `secret_key` and `aok_api_url`
+   in ignored `.env.local` / `.env.aok.local` as before. Keep mocks off.
+2. The local private env must contain APP_SESSION_SECRET (at least 32 characters),
+   SSO_ISSUER, SSO_AUTHORIZE_URL, SSO_TOKEN_URL, SSO_USERINFO_URL,
+   SSO_END_SESSION_URL, SSO_CLIENT_ID=bam, SSO_CLIENT_SECRET, SSO_SCOPE,
+   SSO_REDIRECT_URI=http://localhost:3000/api/auth/callback/rmc-sso and
+   SSO_POST_LOGOUT_REDIRECT_URI=http://localhost:3000/signed-out.
+   APP_SESSION_TTL defaults to 12h, SSO_CLOCK_SKEW to 60s.
+3. Run `cd frontend && npm run dev:aok`, then open `http://localhost:3000`.
+   The launcher binds localhost, clears DATABASE_URL, disables mocks/role
+   switching and leaves the private local env file unchanged.
+4. Sign in using a real RMC SSO account. The local callback exchanges the code
+   directly with the configured SSO Token URL, validates the ID token, calls
+   UserInfo and checks matching subjects. It never calls BAMBAM production auth.
+5. Logout deletes the local session, clears cookies and redirects directly to
+   the configured SSO End Session URL, then to the public signed-out page.
+   Logout never depends on a production API response. (CR-086)
 
-This task issued private files for the oldest existing non-demo Admin without
-creating users or changing roles. The owner accepted the stage and requested activation on 2026-11-26. Local
-`.env.local` is configured for API mode; `.env.before-aok.local` preserves its prior
-settings. Production configuration has the matching digest/principal and
-`is_aok=false`; release/live verification passed (Actions run 45769384084).
+The private SSO config in this checkout was validated without printing values or
+connecting to a database on 2026-12-11. A normal `.env` is also supported by Next.js;
+`.env.local` takes precedence. Do not copy secret values into tracked files.
+The existing local registration is localhost:3000. Callback and logout origins
+are read from env and must match each other and the running server; other ports
+require corresponding provider registration. Loopback aliases redirect to localhost
+before the UI starts login. (CR-086)
 
-## Configuration
+## Local sessions
 
-| Variable | Location | Meaning |
-|---|---|---|
-| `is_aok` | local server | `true`: API mode; absent/`false`: DB mode. Only `APP_ENV=development` may enable it. |
-| `secret_key` | local server secret | Random 48-byte base64url key; never `NEXT_PUBLIC_*`. |
-| `aok_api_url` | local server | Default `https://rmc.cipcloud.net/bambam/api/v1`; HTTPS, ends in `/api/v1`, no URL credentials/query/fragment. |
-| `AOK_SECRET_KEY_HASH` | production | SHA-256 lowercase hex digest; absent disables keys. |
-| `AOK_EMPLOYEE_CODE` | production | Existing non-demo user; effective permissions reload each request. |
+- Signed state/PKCE expires after 10 minutes. Never exchange a code before
+  checking the signed flow and state.
+- The browser receives only an opaque, Secure, httpOnly, SameSite=Lax bam_session
+  cookie. ID/access tokens remain in server process memory behind a hashed
+  session handle. They are not written to disk, browser storage or a database.
+- Sessions expire at the earliest of APP_SESSION_TTL, ID-token expiry and access
+  expiry when the provider supplies expires_in. No token refresh is implemented.
+- Local logout removes the session immediately. Restarting the local server also
+  invalidates sessions and requires login again. Normal production browser
+  sessions retain their existing database-backed behavior. (CR-086)
 
-Manual alternative: configure the local values in ignored `.env.local` and run
-`npm run dev -- --hostname 127.0.0.1`. Always bind to loopback: hostname checks
-alone do not authenticate remote clients. Never expose the local proxy publicly.
+## Production data and permissions
 
-## Verification and errors
+Local login/logout no longer require a production rollout. Reading data as the
+signed-in person still requires the production API to support SSO proof, because
+the old key-only API always selected its configured principal. Never use that
+old principal as a fallback. (CR-086)
 
-- API-mode startup has no DB/SSO dependency. Initialization, seeding and interval
-  maintenance are skipped; migrations and accidental pool access throw.
-- Only `/api/v1/me` and existing repair/settings GET routes accept keys.
-- Production invalid/revoked keys return `401 UNAUTHENTICATED`. Locally this maps
-  to `502 AOK_CREDENTIAL_REJECTED`, avoiding an expired-SSO-session redirect loop.
-- Writes return `403 AOK_READ_ONLY`, including with a valid session cookie.
-- Local cross-origin callers and non-loopback hosts are rejected.
-- Redirects return `502 AOK_UPSTREAM_REDIRECT`; network/15-second timeout failures
-  return `502 AOK_UPSTREAM_UNAVAILABLE`. No failure falls back to PostgreSQL.
-- Other upstream statuses, envelopes and binary photos are preserved; upstream
-  cookies and arbitrary browser credentials are never forwarded.
-- Normal production browser SSO sessions retain existing behavior.
+- Only approved data GET routes are forwarded. Local uploads, ticket actions,
+  settings writes, dev routes and maintenance are still denied.
+- The server sends its private X-Bambam-Api-Key and the local session's
+  X-Bambam-Sso-Id-Token / X-Bambam-Sso-Access-Token over HTTPS.
+  Arbitrary browser credential/employee/role headers are ignored.
+- Production validates the API key and signed ID token, verifies the access
+  token's UserInfo subject, performs the existing SSO profile synchronization,
+  and loads current BAMBAM roles/permissions and record visibility from its DB.
+  Token exchange and logout are never delegated to production. Profile
+  synchronization is an authentication operation; business writes stay blocked.
+- AOK_EMPLOYEE_CODE remains compatible with old env files but no longer selects
+  a user. Possession of the key alone grants no person's data.
+- Successful reads declare X-Bambam-Aok-Protocol: 3. Local forwarding rejects
+  older responses with 502 AOK_UPGRADE_REQUIRED instead of exposing another
+  user's data. Deploy this read-authorization change through the existing release
+  pipeline. No database migration or new BAMBAM auth endpoint is needed.
+- The previously proposed /api/auth/aok/session and /api/auth/aok/logout routes
+  have been removed. Do not provision AOK_SSO_REDIRECT_URI. (CR-086)
 
-Checks: `npm run test:server -- aok.test.ts crypto.test.ts`, `npm run lint`,
-`npm run typecheck`, `npm run build`.
+## Errors and verification
 
-## Revoke, rotate and return to DB mode
+- Missing/expired/revoked local sessions or invalid SSO proof return
+  401 UNAUTHENTICATED and require login.
+- Invalid production keys return 401 AOK_CREDENTIAL_REJECTED, mapped locally to
+  502 AOK_CREDENTIAL_REJECTED to avoid an expired-user login loop.
+- Business writes return 403 AOK_READ_ONLY. Cross-origin callers and non-loopback
+  hosts are denied; local logout rejects cross-site submissions.
+- Read redirects/network errors fail closed; timeout is 15 seconds. No failure
+  falls back to a fixed principal or to local PostgreSQL.
+- Provider errors return to the local login error screen. The safe server reason
+  identifies token_exchange / id_token_invalid / userinfo / sub_mismatch without
+  logging credentials or provider response bodies. (CR-086)
 
-Remove both `AOK_*` entries on production and recreate the container to revoke.
-There is one active key per deployment. To rotate, archive existing private local
-files outside the repository, issue replacements, update production/recreate the
-container, then restart local development. Old keys stop working.
+Automated checks: npm run test:server, npm run typecheck, npm run lint,
+npm run build. Auth tests mock only the SSO provider and SQL adapter; the real
+callback, token validation, local session store and production role resolution
+run. Full real-account browser/per-user data checks remain UAT after API rollout.
 
-Stop the dev server and restore `.env.before-aok.local` to `.env.local` (or restore
-its `DATABASE_URL` and set `is_aok=false`) to return to database/SSO mode.
+## Rotate / return to database mode
+
+Existing private API keys remain usable after the data-authorization upgrade.
+Production stores only AOK_SECRET_KEY_HASH; remove it to disable key access.
+The legacy `npm run aok:issue -- <employee_code>` still creates private mode-0600
+files; its employee-code label has no effect on identity authorization. Rotate
+by issuing new files, updating the production digest/recreating the app and
+restarting local development. Never expose the key as NEXT_PUBLIC.
+
+To return to the normal DB runtime, stop the dev server and restore private
+.env.before-aok.local (or DATABASE_URL plus is_aok=false). No private environment
+values were modified for CR-086. (CR-086)
