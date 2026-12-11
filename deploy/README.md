@@ -15,6 +15,11 @@ Push to branch `release` to run `.github/workflows/release.yml`:
 5. On rollout failure the previous application image is restored. Database
    migrations are never reversed automatically; the backup is retained.
 
+The release script verifies the running container's immutable image and, in
+GitHub Actions, its OCI revision label against GITHUB_SHA before accepting the
+rollout. A mismatch enters the same rollback path. This keeps production aligned
+with the deployed release commit. (CR-086)
+
 Build and deploy jobs use the temporary `GITHUB_TOKEN` for GHCR. No PAT, SSH key
 or application/database secret is needed in GitHub Actions. The self-hosted job
 only runs for `release`; pull-request workflows are not enabled here. Deploys

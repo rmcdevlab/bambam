@@ -46,6 +46,19 @@ mv "$backup.partial" "$backup"
 
 rollout_started=true
 "${compose[@]}" up -d --no-build --no-deps --wait --wait-timeout 150 app
+running_image=$(docker inspect bambam --format '{{.Config.Image}}')
+if [[ $running_image != "$image" ]]; then
+  echo 'Running container does not match the published release image' >&2
+  false
+fi
+if [[ -n ${GITHUB_SHA:-} ]]; then
+  running_revision=$(docker inspect bambam --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
+  if [[ $running_revision != "$GITHUB_SHA" ]]; then
+    echo 'Running container revision does not match the release commit' >&2
+    false
+  fi
+  printf 'Verified running release revision %s\n' "$running_revision"
+fi
 curl --fail --silent --show-error --max-time 20 --output /dev/null https://rmc.cipcloud.net/bambam/login
 mv "$next" "$root/compose.yaml"
 printf 'BAMBAM_IMAGE=%s\n' "$image" > "$root/.env.next"
