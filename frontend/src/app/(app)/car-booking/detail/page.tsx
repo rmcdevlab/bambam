@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { appPath } from "@/lib/app-path";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { ArrowLeft, Camera, MapPin } from "lucide-react";
@@ -243,7 +244,7 @@ function DetailInner() {
         <section className="rounded-2xl border bg-card p-5 shadow-xs">
           <h2 className="text-base font-bold">สถานที่จอดรถ (จุดรับรถ)</h2>
           <p className="mt-1 text-sm text-muted-foreground">ลานจอดรถส่วนกลาง อาคารสำนักงานใหญ่ (โซน A · ช่องจอด A-04 ใกล้ประตูทางออกทิศเหนือ)</p>
-          <img src="/brand/cpac-map.png" alt="แผนที่มุมสูงจุดจอดรถ" className="my-3 max-h-56 w-full rounded-xl border object-cover" />
+          <img src={appPath("/brand/cpac-map.png")} alt="แผนที่มุมสูงจุดจอดรถ" className="my-3 max-h-56 w-full rounded-xl border object-cover" />
           <div className="flex flex-wrap gap-2">
             <a href="https://maps.google.com/?q=13.8058,100.5229" target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-lg border bg-card px-3.5 text-sm font-semibold">เปิดใน Google Maps</a>
             <a href="https://maps.apple.com/?ll=13.8058,100.5229" target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-lg border bg-card px-3.5 text-sm font-semibold">เปิดใน Apple Maps</a>

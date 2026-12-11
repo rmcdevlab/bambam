@@ -6,6 +6,7 @@
 
 ## Now
 
+- Owner 2026-12-11 explicitly authorized merging/deploying the existing 9ea1120 frontend preview together with latest release and CR-086 SSO. CR-029 covers production asset-path compatibility only; browser-local booking data and pending API/plan questions remain unchanged. Legacy car decisions imported as D-205..D-232 (+21); references updated to avoid release-ID collisions.
 - F01 UI specs and mockup were accepted on 2026-11-26; S01/S03 revisions through CR-014, S04 under CR-015/CR-018, and S03 under CR-016/CR-017/CR-019 were accepted on 2026-11-27. CR-020, CR-022–CR-023, CR-025–CR-028 are applied and awaiting owner acceptance; CR-024 was reverted; CR-021 is accepted. S02 under CR-007 also awaits owner acceptance. CR-027/028 are mockup/spec changes only; no production code has been started.
 
 ## Next

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { appPath } from "@/lib/app-path";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Calendar, CarFront, Check, ChevronDown, ChevronLeft, ChevronRight, MapPin } from "lucide-react";
@@ -513,7 +514,7 @@ export default function CarBookingSearchPage() {
                   className={`flex w-[82%] shrink-0 snap-start flex-col gap-3 rounded-2xl border bg-card p-3.5 shadow-xs lg:w-auto ${active ? "border-primary ring-2 ring-primary/20" : ""}`}
                 >
                   <div className="grid h-28 place-items-center overflow-hidden rounded-xl bg-slate-100 p-2 sm:h-32">
-                    <img src={v.image} alt={v.name} className="h-full w-full object-contain" />
+                    <img src={appPath(v.image)} alt={v.name} className="h-full w-full object-contain" />
                   </div>
                   <div>
                     <div className="flex items-start justify-between gap-2">

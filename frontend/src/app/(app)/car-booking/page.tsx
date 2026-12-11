@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { appPath } from "@/lib/app-path";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, ArrowUpDown, CarFront, ChevronRight, Clock, Inbox, Plus, Search, SlidersHorizontal, MapPin, Calendar, UserRound } from "lucide-react";
 
@@ -206,7 +207,7 @@ export default function CarBookingPage() {
 
   useEffect(() => {
     const preload = new Image();
-    preload.src = "/brand/Code_Generated_Image.webp";
+    preload.src = appPath("/brand/Code_Generated_Image.webp");
     const timer = setTimeout(() => {
       setHeroImgSrc("/brand/Code_Generated_Image.webp");
     }, 5250);
@@ -398,7 +399,7 @@ export default function CarBookingPage() {
               </div>
               <div className="grid h-32 w-32 place-items-center rounded-full border border-white/25 shadow-[0_0_0_10px_rgba(255,255,255,0.06)] lg:h-44 lg:w-44">
                 <img
-                  src={heroImgSrc}
+                  src={appPath(heroImgSrc)}
                   alt="BAMBAM จองรถ"
                   className="h-34 w-34 object-contain drop-shadow-md lg:-mt-6 lg:ml-10 lg:h-60 lg:w-60"
                 />
@@ -579,7 +580,7 @@ export default function CarBookingPage() {
                           <span className="plate-province">{r.vehicleProvince}</span>
                         </div>
                         <img
-                          src={getVehicleImage(r.vehicle)}
+                          src={appPath(getVehicleImage(r.vehicle))}
                           alt={r.vehicle}
                           className="relative z-20  mt-8 -ml-10 h-38 w-auto object-contain drop-shadow-sm"
                         />
@@ -849,7 +850,7 @@ export default function CarBookingPage() {
                       <span className="plate-province">{r.vehicleProvince}</span>
                     </div>
                     <img
-                      src={getVehicleImage(r.vehicle)}
+                      src={appPath(getVehicleImage(r.vehicle))}
                       alt={r.vehicle}
                       className="h-44 w-auto object-contain drop-shadow-sm -ml-20"
                     />
