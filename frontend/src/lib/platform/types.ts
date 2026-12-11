@@ -25,6 +25,8 @@ export type Me = {
   department: string | null;
   division: string | null;
   email: string | null;
+  /** SSO picture (https URL or small data:image URI); null / absent → initials. Owner 2026-12-11. */
+  pictureUrl?: string | null;
   /** Role key (UI never shows it). */
   role: Role;
   /** Role name to show everywhere a role is shown (navbar, profile, role switcher). */

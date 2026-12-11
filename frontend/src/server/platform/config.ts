@@ -10,6 +10,9 @@ export function duration(value: string): number {
   if (!parts.length || parts.map(p => p[0]).join("") !== value) throw new Error("Invalid duration");
   return parts.reduce((sum, p) => sum + Number(p[1]) * units[p[2]], 0);
 }
+/** Owner 2026-12-11: the sender name of every mail. */
+export const MAIL_FROM_NAME = "BAMBAM";
+
 const schema = z.object({
   APP_ENV: z.enum(["development", "uat", "production"]),
   DATABASE_URL: z.string().url(),
@@ -114,8 +117,10 @@ export function parseConfig(source: Record<string, string | undefined>) {
   const smtpPassword = c.SMTP_PASSWORD || (aliases ? c.MAIL_PASSWORD : undefined);
   const encryption = c.MAIL_ENCRYPTION?.trim().toLowerCase();
   const smtpSecure = c.SMTP_SECURE ? c.SMTP_SECURE === "true" : encryption ? encryption === "ssl" : smtpPort === 465;
-  const fromAddress = c.MAIL_FROM_ADDRESS?.trim(), fromName = c.MAIL_FROM_NAME?.trim().replace(/"/g, "");
-  const mailFrom = c.MAIL_FROM?.trim() || (fromAddress ? (fromName ? `"${fromName}" <${fromAddress}>` : fromAddress) : undefined);
+  // Owner 2026-12-11: every mail is sent as "BAMBAM"; env gives only the address (a display name in MAIL_FROM or
+  // MAIL_FROM_NAME is ignored).
+  const rawFrom = c.MAIL_FROM?.trim(), fromAddress = (rawFrom ? rawFrom.match(/<([^<>]+)>\s*$/)?.[1] ?? rawFrom : c.MAIL_FROM_ADDRESS)?.trim();
+  const mailFrom = fromAddress ? `"${MAIL_FROM_NAME}" <${fromAddress}>` : undefined;
   if (smtpHost && !mailFrom) throw new Error("MAIL_FROM (or MAIL_FROM_ADDRESS) is required with SMTP_HOST / MAIL_HOST");
   if (smtpHost && smtpUser && !smtpPassword) throw new Error("SMTP_PASSWORD is required with SMTP_USER");
   if (!(smtpPort >= 1 && smtpPort <= 65535)) throw new Error("Invalid SMTP_PORT");

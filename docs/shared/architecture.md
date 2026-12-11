@@ -90,7 +90,7 @@ How dev → production switching works: **code is identical; only env vars diffe
 | `REPAIR_AUTO_CLOSE_AFTER` | server | `72h`; may be shortened (e.g. `5m`) to test auto-close | ignored, always `72h` |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | server | unset = e-mail queued, not sent (repair CR-063) | company SMTP relay; port default 587, `SMTP_SECURE=true` for TLS on connect (465) |
 | `SMTP_USER` / `SMTP_PASSWORD` | server secret | optional | relay account if the relay needs one |
-| `MAIL_FROM` | server | — | required with `SMTP_HOST`, e.g. `BAMBAM <bambam@…>` |
+| `MAIL_FROM` | server | — | required with `SMTP_HOST` (or `MAIL_FROM_ADDRESS`); only the address is used — the sender name is always `BAMBAM` (owner 2026-12-11), so `MAIL_FROM_NAME` is ignored |
 | `MAIL_MAILER` / `MAIL_HOST` / `MAIL_PORT` / `MAIL_USERNAME` / `MAIL_PASSWORD` / `MAIL_ENCRYPTION` / `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME` | server (password secret) | Laravel-style aliases used when `SMTP_*` is unset (dev `.env` uses them: Hostinger, 465 SSL) | same; `MAIL_ENCRYPTION=ssl` = TLS on connect; `MAIL_MAILER` other than `smtp` turns the aliases off |
 | `EMAIL_SEND_INTERVAL` / `EMAIL_EXPIRE_AFTER` | server | `30s` / `24h` | retry sweep interval (5 s – 1 h) / queued mail older than this is never sent |
 | `EMAIL_RETENTION` | server | `2160h` (90 days) | (CR-078) sent / failed / expired outbox rows older than this are deleted by maintenance (min 1 h) |

@@ -1,5 +1,6 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { psql } from "../settings/people";
 
 // Stage 0 smoke: F01 login gate → app shell, profile, role switcher (F01-B).
 const auth = (role: string) => path.join(__dirname, "..", ".auth", `${role}.json`);
@@ -71,6 +72,18 @@ test.describe("employee session", () => {
     await expect(page.getByText("พนักงานทั่วไป").filter({ visible: true }).first()).toBeVisible();
     await expect(page.getByText("คุณกำลังใช้ผู้ใช้ตัวอย่างในโหมดทดสอบ")).toBeVisible();
     await expect(page.getByText("หมวดงานที่รับผิดชอบ")).toHaveCount(0);
+  });
+
+  test("owner 2026-12-11: the SSO picture replaces the initials in the account button and on the profile", async ({ page }) => {
+    const dot = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    psql(`UPDATE platform.users SET picture_url = '${dot}' WHERE employee_code = 'DEMO-EMPLOYEE'`);
+    try {
+      await page.goto("/profile");
+      await expect(page.getByRole("button", { name: /เมนูบัญชี วรรณา สุขประเสริฐ/ }).locator(`img[src="${dot}"]`)).toBeVisible();
+      await expect(page.getByRole("main").locator(`img[src="${dot}"]`).filter({ visible: true }).first()).toBeVisible();
+    } finally {
+      psql(`UPDATE platform.users SET picture_url = NULL WHERE employee_code = 'DEMO-EMPLOYEE'`);
+    }
   });
 });
 

@@ -92,7 +92,7 @@ export function ChangeRoleDialog({ user, roles, onOpenChange, onChanged, onRoles
         {user && (
           <div className="space-y-4">
             <div className="flex items-center gap-3">
-              <Initials name={user.name} />
+              <Initials name={user.name} pictureUrl={user.pictureUrl} />
               <div className="min-w-0">
                 <p className="truncate font-semibold">{user.name}</p>
                 <p className="truncate text-[13px] text-muted-foreground">

@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ChartColumn, ChevronDown, Home, LogOut, QrCode, Settings, UserRound, type LucideIcon } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { canAnySettings, canReport, repairHome, seesRepairQueue, usesService, type ServiceKey } from "@/lib/platform/permissions";
-import { initials } from "@/lib/platform/roles";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import type { Me } from "@/lib/platform/types";
 import { cn } from "@/lib/utils";
 import { useCanScanInApp } from "@/modules/repair/qr";
@@ -215,7 +215,7 @@ function AccountMenu({ me }: { me: Me }) {
             aria-haspopup="menu"
             className="flex min-h-11 items-center gap-2.5 rounded-full outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/30 lg:rounded-xl lg:py-1 lg:pr-2 lg:pl-1"
           >
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-[13px] font-semibold text-primary ring-4 ring-secondary/50">{initials(me.name)}</span>
+            <UserAvatar name={me.name} pictureUrl={me.pictureUrl} className="size-10 bg-secondary text-[13px] font-semibold text-primary ring-4 ring-secondary/50" />
             <span className="hidden max-w-40 min-w-0 text-left leading-tight lg:block">
               <b className="block truncate text-sm font-semibold">{me.name}</b>
               <span className="block truncate text-xs text-muted-foreground">{me.roleName}</span>

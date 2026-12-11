@@ -125,6 +125,8 @@ export type UserSummary = {
   employeeCode: string;
   name: string;
   email: string | null;
+  /** SSO picture, null → initials (owner 2026-12-11). */
+  pictureUrl?: string | null;
   department: string | null;
   position: string | null;
   role: RoleRef;

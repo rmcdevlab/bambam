@@ -272,7 +272,7 @@ export function UsersScreen() {
 function Person({ u, self }: { u: UserSummary; self: boolean }) {
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <Initials name={u.name} />
+      <Initials name={u.name} pictureUrl={u.pictureUrl} />
       <div className="min-w-0">
         <p className="truncate font-semibold">
           {u.name}

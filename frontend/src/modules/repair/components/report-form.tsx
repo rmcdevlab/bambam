@@ -25,7 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { clearDraftPhotos, purgeExpiredDraftPhotos, readDraftPhotos, saveDraftPhotos } from "@/lib/draft-photos";
 import { clearDraft, draftKey, readDraft, writeDraft } from "@/lib/drafts";
-import { initials } from "@/lib/platform/roles";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { cn } from "@/lib/utils";
 import { createTicket, followTicket, getDuplicates, getBuildings, getCategories, getRecentPlaces, lookupAsset, MAX_PHOTOS } from "../api";
 import { createTicketFieldErrors, duplicateMatches, ownTicketAwaitingRating, errorCode, errorMessage } from "../errors";
@@ -1013,7 +1013,7 @@ function ReviewList({ category, values, priority, building, floor, room, asset, 
 /** สรุปการแจ้งซ่อม (CR-019, desktop): live on every step; แก้ไข jumps back to that step. */
 function Summary({ category, values, priority, building, floor, room, asset, me, onEdit, team, mode, duplicateCard }: {
   category?: Category; values: Values; priority: PriorityResult | null; building?: Building; floor?: Floor; room?: Room; asset: AssetLookup | null;
-  me: { name: string; department: string | null }; onEdit: (step: StepKey) => void;
+  me: { name: string; department: string | null; pictureUrl?: string | null }; onEdit: (step: StepKey) => void;
   /** `mode`: leads see which form they opened (CR-021, the mode is fixed per entry point). */
   team: boolean; mode: boolean; duplicateCard: ReactNode;
 }) {
@@ -1047,7 +1047,7 @@ function Summary({ category, values, priority, building, floor, room, asset, me,
           category ? <><b className="font-semibold">{categoryLabel}</b>{symptoms.length > 0 && <span className="block text-muted-foreground">{symptoms.join(" · ")}</span>}</> : dash, "problem")}
         {priority && row("ความเร่งด่วน", <span aria-hidden className={soft}><AlertCircle className="size-4.5" /></span>,
           <span className="flex flex-wrap items-center gap-1.5"><PriorityBadge priority={priority.priority} /><span className="text-muted-foreground">{priority.source === "symptom" ? "จากอาการ" : "ระดับเริ่มต้นของหมวด"}</span></span>)}
-        {row("ผู้แจ้ง", <span aria-hidden className={cn(soft, "rounded-full text-xs font-semibold")}>{initials(me.name)}</span>,
+        {row("ผู้แจ้ง", <UserAvatar name={me.name} pictureUrl={me.pictureUrl} className={cn(soft, "rounded-full text-xs font-semibold")} />,
           <><b className="font-semibold">{me.name}</b>{me.department && <span className="block text-muted-foreground">{me.department}</span>}</>)}
       </dl>
     </section>

@@ -54,7 +54,7 @@ export async function saveRole(u:User,id:string|null,b:Row,remove=false) {
  await audit(db,u,old?"update":"create","role",result!,name,diff(old??{},{name,description}));
  });return remove?null:(await roles(u)).find(r=>r.id===result);
 }
-const userSummary=(r:Row)=>({id:r.id,employeeCode:r.employee_code,name:displayName(r as User),email:r.email,department:r.department,position:r.position_th,role:{id:r.role_id,key:r.role_key,name:r.role_name},roleLockedByEnv:config().superAdmins.includes(r.employee_code),lastLoginAt:r.last_login_at});
+const userSummary=(r:Row)=>({id:r.id,employeeCode:r.employee_code,name:displayName(r as User),email:r.email,pictureUrl:r.picture_url??null,department:r.department,position:r.position_th,role:{id:r.role_id,key:r.role_key,name:r.role_name},roleLockedByEnv:config().superAdmins.includes(r.employee_code),lastLoginAt:r.last_login_at});
 export async function users(u:User,url:URL,id?:string) {
  permit(u.permissions,"settings.users.view","settings.users.manage");
  if(!id){const p=page(url),args={...p,role_id:url.searchParams.get("roleId"),q:url.searchParams.get("q")?escapeLike(url.searchParams.get("q")!):null};return list((await rows("platform.SearchUsers",args)).map(userSummary),p,Number((await one("platform.CountUsers",args)).count));}

@@ -4,6 +4,7 @@ import { transaction } from "./db";
 import { config } from "./config";
 import type { User } from "./repository";
 import { ApiError } from "./errors";
+import { pictureClaim } from "./sso-claims";
 import { effectivePermissions } from "./permissions";
 import * as repo from "./repository";
 import type { NextRequest } from "next/server";
@@ -52,7 +53,8 @@ export async function upsertSSO(subject: string, info: Record<string, unknown>, 
   const code = get("USER");
   if (!code) throw new ApiError("invalid", "SSO_CLAIM_MISSING", "USER claim missing");
   return transaction(async db => {
-    const id = await repo.saveSSOUser([code, subject, ...["FIRSTNAME_TH", "LASTNAME_TH", "FIRSTNAME_EN", "LASTNAME_EN", "EMAIL", "DEPARTMENT", "DIVISION", "POSITION_TH"].map(k => get(k) || null)], db);
+    const id = await repo.saveSSOUser([code, subject, ...["FIRSTNAME_TH", "LASTNAME_TH", "FIRSTNAME_EN", "LASTNAME_EN", "EMAIL", "DEPARTMENT", "DIVISION", "POSITION_TH"].map(k => get(k) || null),
+      pictureClaim(get("picture") || get("PICTURE"))], db);
     await repo.assignSuperAdmins(db);
     return getUser(id, db);
   });
@@ -74,7 +76,7 @@ export function displayName(u: User): string {
 }
 export function me(u: User) {
   return { id: u.id, employeeCode: u.employee_code, name: displayName(u), position: u.position_th,
-    department: u.department, division: u.division, email: u.email, role: u.role, roleName: u.role_name,
+    department: u.department, division: u.division, email: u.email, pictureUrl: u.picture_url ?? null, role: u.role, roleName: u.role_name,
     permissions: u.permissions, technicianCategories: [], isDemoUser: u.is_demo, environment: config().environment };
 }
 export async function listDemoUsers() {

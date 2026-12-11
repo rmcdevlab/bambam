@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { env } from "@/lib/env";
 import { canAnySettings } from "@/lib/platform/permissions";
-import { initials } from "@/lib/platform/roles";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import type { Me } from "@/lib/platform/types";
 
 // S14 — โปรไฟล์ (read-only, BR-F01-3). Shows only the claims listed in the spec.
@@ -109,16 +109,15 @@ export default function ProfilePage() {
 
 function Avatar({ me, onGradient }: { me: Me; onGradient?: boolean }) {
   return (
-    <span
+    <UserAvatar
+      name={me.name}
+      pictureUrl={me.pictureUrl}
       className={
         onGradient
-          ? "grid size-18 place-items-center rounded-full border-2 border-white bg-white/20 font-heading text-2xl font-semibold text-white"
-          : "grid size-18 place-items-center rounded-full bg-brand font-heading text-2xl font-semibold text-white"
+          ? "size-18 border-2 border-white bg-white/20 font-heading text-2xl font-semibold text-white"
+          : "size-18 bg-brand font-heading text-2xl font-semibold text-white"
       }
-      aria-hidden
-    >
-      {initials(me.name)}
-    </span>
+    />
   );
 }
 

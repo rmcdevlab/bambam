@@ -10,6 +10,7 @@ export interface User {
   id: string; employee_code: string; first_name_th: string | null; last_name_th: string | null;
   first_name_en: string | null; last_name_en: string | null; position_th: string | null;
   department: string | null; division: string | null; email: string | null; is_demo: boolean;
+  picture_url: string | null;
   role: string; role_name: string; permissions: string[];
 }
 const userQuery = `SELECT u.*, r.key AS role, r.name AS role_name,
@@ -83,11 +84,11 @@ export async function findDemoUsers() {
 }
 export async function saveSSOUser(values: (string | null)[], db: PoolClient): Promise<string> {
   const { rows } = await db.query<{ id: string }>(`INSERT INTO platform.users(employee_code,sso_subject,
-    first_name_th,last_name_th,first_name_en,last_name_en,email,department,division,position_th,last_login_at)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()) ON CONFLICT(employee_code) DO UPDATE SET
+    first_name_th,last_name_th,first_name_en,last_name_en,email,department,division,position_th,picture_url,last_login_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now()) ON CONFLICT(employee_code) DO UPDATE SET
     sso_subject=EXCLUDED.sso_subject,first_name_th=EXCLUDED.first_name_th,last_name_th=EXCLUDED.last_name_th,
     first_name_en=EXCLUDED.first_name_en,last_name_en=EXCLUDED.last_name_en,email=EXCLUDED.email,
-    department=EXCLUDED.department,division=EXCLUDED.division,position_th=EXCLUDED.position_th,last_login_at=now(),updated_at=now()
+    department=EXCLUDED.department,division=EXCLUDED.division,position_th=EXCLUDED.position_th,picture_url=EXCLUDED.picture_url,last_login_at=now(),updated_at=now()
     RETURNING id`, values);
   return rows[0].id;
 }
