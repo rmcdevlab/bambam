@@ -6,3 +6,4 @@ import { ErrorState } from "@/components/shared/states";
 export default function AppError({ retry }: { error: Error & { digest?: string }; retry: () => void }) {
   return <ErrorState onRetry={retry} className="pt-16" />;
 }
+ 
