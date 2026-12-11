@@ -1,0 +1,1606 @@
+<!doctype html>
+<html lang="th">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>รายการจอง — BAMBAM mockup</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- CR-008/009/015: local mock list with status filters, cancellation, and booking details. -->
+  <style>
+    :root {
+      color-scheme: light;
+      --radius: 12px;
+      --background: #F5F7FA;
+      --foreground: #172033;
+      --card: #FFFFFF;
+      --primary: #2741FA;
+      --secondary: #EFF2FF;
+      --muted: #F1F3F7;
+      --muted-foreground: #5B6676;
+      --destructive: #C33432;
+      --border: #E5E8EF;
+      --input: #D0D6E2;
+      --success: #0B7A5E;
+      --warning: #B54708;
+      --svc-car: #0284C7;
+      --font: "Anuphan", sans-serif;
+      --shadow-card: 0 1px 2px rgb(24 34 56 / .04);
+      --shadow-nav: 0 -1px 0 rgb(24 34 56 / .06);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      margin: 0;
+      min-width: 320px;
+      min-height: 100vh;
+      background: var(--background);
+      color: var(--foreground);
+      font: 400 15px/1.6 var(--font);
+    }
+
+    a:focus-visible,
+    button:focus-visible {
+      outline: 3px solid rgb(39 65 250 / .28);
+      outline-offset: 2px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      min-height: 80px;
+      align-items: center;
+      padding: 10px 16px 10px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card);
+    }
+
+    .brand {
+      display: flex;
+      flex: 0 0 auto;
+      flex-direction: column;
+      align-items: flex-start;
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .brand img {
+      display: block;
+      width: auto;
+      height: 30px;
+    }
+
+    .brand span {
+      padding-left: 3px;
+      color: var(--muted-foreground);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: .32em;
+      line-height: 1.5;
+    }
+
+    .desktop-nav {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      gap: 4px;
+      margin-left: 56px;
+    }
+
+    .nav-link {
+      display: inline-flex;
+      min-height: 44px;
+      align-items: center;
+      gap: 8px;
+      padding: 0 14px;
+      border-radius: 8px;
+      color: var(--muted-foreground);
+      font-size: 14px;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .nav-link.active {
+      background: var(--secondary);
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    .nav-link svg,
+    .mobile-nav svg,
+    .crumbs svg {
+      width: 20px;
+      height: 20px;
+      fill: none;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 2;
+    }
+
+    .account {
+      display: flex;
+      min-height: 44px;
+      align-items: center;
+      gap: 10px;
+      padding: 2px 8px 2px 2px;
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
+      color: var(--foreground);
+      font-family: inherit;
+    }
+
+    .account-avatar {
+      display: grid;
+      width: 40px;
+      height: 40px;
+      flex: 0 0 auto;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--secondary);
+      color: var(--primary);
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 0 0 4px rgb(239 242 255 / .65);
+    }
+
+    .account-copy {
+      display: grid;
+      min-width: 0;
+      gap: 1px;
+      text-align: left;
+      line-height: 1.35;
+    }
+
+    .account-copy strong {
+      max-width: 160px;
+      overflow: hidden;
+      font-size: 14px;
+      font-weight: 600;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .account-copy span {
+      color: var(--muted-foreground);
+      font-size: 12px;
+    }
+
+    .account-chevron {
+      width: 16px !important;
+      height: 16px !important;
+      color: var(--muted-foreground);
+    }
+
+    main {
+      width: min(100%, 1280px);
+      margin: 0 auto;
+      padding: 20px 32px 32px;
+    }
+
+    .booking-status-nav {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px;
+      margin-bottom: 18px;
+      padding: 4px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--card);
+      box-shadow: var(--shadow-card);
+    }
+
+    .booking-status-nav a {
+      display: flex;
+      min-width: 0;
+      min-height: 44px;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      color: var(--muted-foreground);
+      font-size: 14px;
+      line-height: 1.35;
+      text-align: center;
+      text-decoration: none;
+    }
+
+    .booking-status-icon {
+      width: 18px;
+      height: 18px;
+      flex: 0 0 auto;
+      fill: none;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 2;
+    }
+
+    .booking-status-nav a span {
+      min-width: 0;
+    }
+
+    .booking-status-nav a:hover {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+
+    .booking-status-nav a[aria-current="page"] {
+      background: var(--secondary);
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    .crumbs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+      color: var(--muted-foreground);
+      font-size: 13px;
+    }
+
+    .crumbs a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .crumbs svg {
+      width: 14px;
+      height: 14px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 28px;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 600;
+      line-height: 1.5;
+    }
+
+    p {
+      margin: 0;
+    }
+
+    .page-intro {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .service-icon {
+      display: grid;
+      width: 44px;
+      height: 44px;
+      flex: 0 0 auto;
+      place-items: center;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--svc-car) 14%, #fff);
+      color: var(--svc-car);
+    }
+
+    .service-icon svg {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 2;
+    }
+
+    .page-intro p {
+      margin-top: 3px;
+      color: var(--muted-foreground);
+    }
+
+    .status-filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .status-filter-bar a {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 40px;
+      padding: 6px 14px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--muted-foreground);
+      font-size: 13.5px;
+      font-weight: 500;
+      text-decoration: none;
+    }
+
+    .status-filter-bar a:hover {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+
+    .status-filter-bar a[aria-current="page"] {
+      border-color: var(--primary);
+      background: var(--secondary);
+      color: var(--primary);
+      font-weight: 600;
+    }
+
+    .all-tools {
+      position: relative;
+      margin-bottom: 16px;
+    }
+
+    .all-tools-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .search-wrap {
+      position: relative;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .search-wrap svg {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      width: 18px;
+      height: 18px;
+      color: var(--muted-foreground);
+      transform: translateY(-50%);
+      pointer-events: none;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+    }
+
+    .search-wrap input {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 14px 8px 40px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #f1f3f6;
+      color: var(--foreground);
+      font: inherit;
+      font-size: 14px;
+      border-color: var(--input);
+    }
+
+    .tool-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 0 14px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      border-color: var(--input);
+      background: #f1f3f6;
+      color: var(--foreground);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .tool-btn.icon-only {
+      width: 44px;
+      padding: 0;
+    }
+
+    .tool-btn[aria-expanded="true"] {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .tool-btn svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .popover-menu {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 8px);
+      z-index: 25;
+      min-width: 220px;
+      padding: 8px 0;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--card);
+      box-shadow: var(--shadow-raised);
+    }
+
+    .popover-head {
+      padding: 8px 16px;
+      color: var(--muted-foreground);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .popover-item {
+      display: flex;
+      width: 100%;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      border: 0;
+      background: transparent;
+      color: var(--foreground);
+      font: inherit;
+      font-size: 14px;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .popover-item:hover {
+      background: var(--muted);
+    }
+
+    .booking-details {
+      display: grid;
+    }
+
+    .booking-number {
+      order: -1;
+      margin-bottom: 4px;
+    }
+
+    .booking-list {
+      display: grid;
+      gap: 12px;
+    }
+
+    .booking-card {
+      display: grid;
+      grid-template-columns: 48px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 14px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--card);
+      box-shadow: var(--shadow-card);
+    }
+
+    .car-icon {
+      display: grid;
+      width: 48px;
+      height: 48px;
+      place-items: center;
+      border-radius: 12px;
+      background: color-mix(in srgb, var(--svc-car) 10%, #fff);
+      color: var(--svc-car);
+    }
+
+    .car-icon svg {
+      width: 25px;
+      height: 25px;
+      fill: none;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 1.8;
+    }
+
+    .booking-details {
+      min-width: 0;
+    }
+
+    .booking-title-row {
+      display: flex;
+      min-width: 0;
+      align-items: flex-start;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .booking-title-row h2 {
+      min-width: 0;
+      flex: 0 1 auto;
+      font-size: 16px;
+    }
+
+    .booking-number {
+      display: flex;
+      min-width: 0;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 5px;
+      margin-top: 3px;
+      font-size: 12px;
+      line-height: 18px;
+    }
+
+    .booking-number-label {
+      color: var(--muted-foreground);
+    }
+
+    .booking-number-value {
+      color: var(--foreground);
+      font-weight: 600;
+      letter-spacing: .03em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .booking-meta {
+      display: grid;
+      gap: 4px;
+      margin-top: 5px;
+      color: var(--muted-foreground);
+      font-size: 14px;
+    }
+
+    .booking-location,
+    .booking-period {
+      display: flex;
+      min-width: 0;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .booking-location>span:last-child {
+      overflow-wrap: anywhere;
+    }
+
+    .booking-period {
+      align-items: flex-start;
+      gap: 5px;
+    }
+
+    .booking-meta svg {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-width: 1.8;
+    }
+
+    .booking-period svg {
+      flex: 0 0 16px;
+      margin-top: 3px;
+    }
+
+    .plate {
+      padding: 1px 8px;
+      border: 1px solid var(--input);
+      border-radius: 5px;
+      background: #FAFBFD;
+      color: var(--foreground);
+      font-weight: 600;
+      letter-spacing: .04em;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      min-height: 30px;
+      flex: 0 0 auto;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .status-badge.pending {
+      background: #FFF4E5;
+      color: var(--warning);
+    }
+
+    .status-badge.confirmed {
+      background: #EAF7F1;
+      color: var(--success);
+    }
+
+    .status-badge.cancelled {
+      background: #FDECEC;
+      color: var(--destructive);
+    }
+
+    .booking-card-actions {
+      display: flex;
+      align-self: end;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .booking-card-actions .button {
+      min-height: 44px;
+      white-space: nowrap;
+    }
+
+    .booking-card-actions .detail-booking {
+      color: var(--primary);
+      text-decoration: none;
+    }
+
+    .booking-card-actions .detail-booking:hover {
+      background: var(--secondary);
+      text-decoration: none;
+    }
+
+    .button {
+      display: inline-flex;
+      min-height: 40px;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 12px;
+      border: 1px solid var(--input);
+      border-radius: 8px;
+      background: var(--card);
+      color: var(--destructive);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .button:hover {
+      background: #FFF7F6;
+    }
+
+    .button.primary {
+      border-color: var(--primary);
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .button.primary:hover {
+      background: #1B31D6;
+    }
+
+    dialog {
+      width: min(440px, calc(100vw - 32px));
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--card);
+      color: var(--foreground);
+      box-shadow: 0 10px 28px -16px rgb(24 34 56 / .25);
+    }
+
+    dialog::backdrop {
+      background: rgb(24 34 56 / .44);
+    }
+
+    .dialog-head {
+      padding: 18px 20px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .dialog-body {
+      padding: 16px 20px;
+    }
+
+    .dialog-body p {
+      color: var(--muted-foreground);
+    }
+
+    .dialog-body strong {
+      color: var(--foreground);
+    }
+
+    .dialog-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 12px 20px 18px;
+      border-top: 1px solid var(--border);
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 20;
+      max-width: min(440px, calc(100vw - 32px));
+      padding: 12px 16px;
+      border: 1px solid #B7E2D2;
+      border-radius: 12px;
+      background: #F0FAF6;
+      color: #075B40;
+      box-shadow: var(--shadow-card);
+    }
+
+    .empty-state,
+    .error-state {
+      padding: 28px 20px;
+      border: 1px dashed var(--input);
+      border-radius: 12px;
+      background: var(--card);
+      text-align: center;
+    }
+
+    .empty-state p,
+    .error-state p {
+      color: var(--muted-foreground);
+    }
+
+    .empty-state a,
+    .error-state a {
+      display: inline-flex;
+      min-height: 44px;
+      align-items: center;
+      margin-top: 12px;
+      color: var(--primary);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .loading-state {
+      display: grid;
+      gap: 12px;
+    }
+
+    .skeleton-card {
+      display: grid;
+      grid-template-columns: 48px minmax(0, 1fr);
+      align-items: center;
+      gap: 16px;
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--card);
+    }
+
+    .skeleton-block {
+      min-height: 48px;
+      border-radius: 8px;
+      background: var(--muted);
+    }
+
+    .skeleton-copy {
+      display: grid;
+      gap: 8px;
+    }
+
+    .skeleton-copy .skeleton-block {
+      min-height: 14px;
+    }
+
+    .skeleton-copy .skeleton-block:last-child {
+      width: 65%;
+    }
+
+    .forbidden-state {
+      padding: 28px 20px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--card);
+      text-align: center;
+    }
+
+    .forbidden-state p {
+      color: var(--muted-foreground);
+    }
+
+    .forbidden-state a {
+      display: inline-flex;
+      min-height: 44px;
+      align-items: center;
+      margin-top: 12px;
+      color: var(--primary);
+      font-weight: 600;
+      text-decoration: none;
+    }
+
+    .mobile-nav {
+      display: none;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    @media (max-width: 1023px) {
+      .topbar {
+        min-height: 60px;
+        padding: 8px 8px 8px 12px;
+      }
+
+      .brand img {
+        height: 28px;
+      }
+
+      .desktop-nav {
+        display: none;
+      }
+
+      .account {
+        justify-content: center;
+        margin-left: auto;
+        padding: 2px;
+      }
+
+      .account-copy,
+      .account-chevron {
+        display: none;
+      }
+
+      main {
+        width: min(100%, 560px);
+        padding: 12px 16px calc(32px + 4rem + env(safe-area-inset-bottom));
+      }
+
+      .booking-status-nav {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .booking-status-nav a {
+        flex-direction: row;
+        gap: 6px;
+        padding: 8px 6px;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+
+      h1 {
+        font-size: 24px;
+      }
+
+      .page-intro {
+        margin-bottom: 16px;
+      }
+
+      .page-intro h1 {
+        font-size: 22px;
+        line-height: 32px;
+      }
+
+      .page-intro p {
+        margin-top: 0;
+        font-size: 14px;
+        line-height: 22px;
+      }
+
+      .booking-card {
+        grid-template-columns: 42px minmax(0, 1fr);
+        gap: 8px 11px;
+        padding: 14px;
+      }
+
+      .car-icon {
+        width: 42px;
+        height: 42px;
+      }
+
+      .booking-card-actions {
+        grid-column: 2;
+        justify-content: flex-end;
+      }
+
+      .booking-card-actions .cancel-booking {
+        min-height: 44px;
+      }
+
+      .dialog-foot {
+        padding: 12px 16px max(14px, env(safe-area-inset-bottom));
+      }
+
+      .dialog-foot .button {
+        flex: 1;
+        min-height: 48px;
+      }
+
+      .toast {
+        right: 12px;
+        bottom: 80px;
+      }
+
+      .mobile-nav {
+        position: fixed;
+        inset: auto 0 0;
+        z-index: 40;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        min-height: calc(64px + env(safe-area-inset-bottom));
+        padding: 0 4px env(safe-area-inset-bottom);
+        border-top: 1px solid var(--border);
+        background: rgb(255 255 255 / .95);
+        box-shadow: var(--shadow-nav);
+        backdrop-filter: blur(12px);
+      }
+
+      .mobile-nav a {
+        display: flex;
+        min-width: 0;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        color: var(--muted-foreground);
+        font-size: 11.5px;
+        line-height: 16px;
+        text-decoration: none;
+      }
+
+      .mobile-nav a>span:last-child {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .mobile-nav .nav-icon {
+        display: grid;
+        width: 56px;
+        height: 32px;
+        place-items: center;
+        border-radius: 999px;
+      }
+
+      .mobile-nav a.active {
+        color: var(--primary);
+        font-weight: 600;
+      }
+
+      .mobile-nav a.active .nav-icon {
+        background: var(--secondary);
+      }
+
+      .mobile-nav svg {
+        width: 22px;
+        height: 22px;
+      }
+    }
+
+    @media (max-width: 430px) {
+      .booking-title-row {
+        column-gap: 6px;
+        row-gap: 4px;
+      }
+
+      .status-badge {
+        min-height: 26px;
+        padding: 3px 8px;
+        font-size: 12px;
+      }
+
+      .booking-meta {
+        gap: 4px;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .booking-period>span {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="BAMBAM หน้าแรก">
+      <img src="../../../../../frontend/public/brand/bam-logo.webp" alt="BAMBAM">
+      <span>WORKPLACE</span>
+    </a>
+    <nav class="desktop-nav" aria-label="บริการหลัก">
+      <a class="nav-link" href="/">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m3 10 9-7 9 7" />
+          <path d="M5 9v11a1 1 0 0 0 1 1h4v-7h4v7h4a1 1 0 0 0 1-1V9" />
+        </svg>
+        หน้าแรก
+      </a>
+      <a class="nav-link" href="/repair/my">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M14.7 6.3a5 5 0 0 0-6.4 6.4L3 18l3 3 5.3-5.3a5 5 0 0 0 6.4-6.4L14 13l-3-3z" />
+        </svg>
+        แจ้งซ่อม
+      </a>
+      <a class="nav-link active" href="/car-booking" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 17h-1a2 2 0 0 1-2-2v-3l2-5h11l4 4h2a2 2 0 0 1 2 2v4h-2" />
+          <path d="M7 17h8M5 7l-1 5h16M8 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm12 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" />
+        </svg>
+        จองรถ
+      </a>
+      <a class="nav-link" href="/room-booking">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2 3h20v13H2z" />
+          <path d="M8 21h8M12 16v5" />
+        </svg>
+        จองห้องประชุม
+      </a>
+    </nav>
+    <button class="account" type="button" aria-label="เมนูบัญชี กมล">
+      <span class="account-avatar" aria-hidden="true">กม</span>
+      <span class="account-copy"><strong>กมล</strong><span>พนักงาน</span></span>
+      <svg class="account-chevron" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </button>
+  </header>
+
+  <main>
+    <nav class="booking-status-nav" id="booking-status-nav" aria-label="หมวดรายการจอง">
+      <a href="S01-availability.html"><svg class="booking-status-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg><span>ค้นหารถ</span></a>
+      <a href="?tab=mine" data-tab-link="mine"><svg class="booking-status-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="17" rx="2" />
+          <path d="M16 2v4M8 2v4M3 9h18M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01" />
+        </svg><span>การจองของฉัน</span></a>
+      <a href="?tab=all" data-tab-link="all"><svg class="booking-status-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+        </svg><span>การจองทั้งหมด</span></a>
+    </nav>
+    <header class="page-intro">
+      <span class="service-icon" aria-hidden="true"><svg viewBox="0 0 24 24">
+          <path d="M5 17h-1a2 2 0 0 1-2-2v-3l2-5h11l4 4h2a2 2 0 0 1 2 2v4h-2" />
+          <path d="M7 17h8M5 7l-1 5h16M8 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm12 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" />
+        </svg></span>
+      <div>
+        <h1 id="page-title">รายการจองของฉัน</h1>
+        <p>ตรวจสอบสถานะรายการจองรถของคุณ</p>
+      </div>
+    </header>
+    <section class="all-tools" id="all-tools" aria-label="ค้นหา เรียงลำดับ และกรองรายการจองทั้งหมด" hidden>
+      <div class="all-tools-row">
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input id="filter-search" type="search" placeholder="ค้นหารหัสจอง, ปลายทาง, จังหวัด, รุ่นรถ">
+        </div>
+        <button class="tool-btn icon-only" id="sort-toggle" type="button" aria-label="เรียงลำดับ" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m3 8 4-4 4 4M7 4v16M21 16l-4 4-4-4M17 20V4" />
+          </svg>
+        </button>
+        <button class="tool-btn" id="filter-toggle" type="button" aria-expanded="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />
+          </svg>
+          <span>ตัวกรอง</span>
+        </button>
+      </div>
+      <div class="popover-menu" id="sort-menu" hidden>
+        <div class="popover-head">เรียงลำดับ</div>
+        <button class="popover-item" type="button"
+          data-sort="updated"><span>อัปเดตล่าสุดก่อน</span><span>✓</span></button>
+        <button class="popover-item" type="button" data-sort="newest"><span>จองล่าสุดก่อน</span><span></span></button>
+        <button class="popover-item" type="button" data-sort="oldest"><span>จองเก่าสุดก่อน</span><span></span></button>
+      </div>
+      <div class="popover-menu" id="filter-menu" hidden>
+        <div class="popover-head">สถานะ</div>
+        <button class="popover-item" type="button" data-filter-status="all"><span>ทั้งหมด</span><span>✓</span></button>
+        <button class="popover-item" type="button"
+          data-filter-status="pending"><span>รออนุมัติ/รอรับรถ</span><span></span></button>
+        <button class="popover-item" type="button"
+          data-filter-status="confirmed"><span>ยืนยันแล้ว/คืนรถแล้ว</span><span></span></button>
+        <button class="popover-item" type="button"
+          data-filter-status="cancelled"><span>ยกเลิก/ไม่อนุมัติ</span><span></span></button>
+      </div>
+    </section>
+    <section class="booking-list" id="booking-list" aria-labelledby="page-title">
+      <article class="booking-card" data-group="pending" data-booking-id="booking-001"
+        data-mock-state="pendingApproval">
+        <span class="car-icon" aria-hidden="true"><svg viewBox="0 0 24 24">
+            <path d="m3 15 1.5-5h13l3.5 5v4H3z" />
+            <path
+              d="m5 10 1.2-3h10.2l2.4 3M7 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm10 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />
+          </svg></span>
+        <div class="booking-details">
+          <div class="booking-title-row">
+            <h2>Toyota Vios 1.5 Entry AT</h2><span class="status-badge pending">รออนุมัติ</span>
+          </div>
+          <div class="booking-number"><span class="booking-number-label">รหัสการจอง</span><span
+              class="booking-number-value">CB-2569-000041</span></div>
+          <div class="booking-meta">
+            <div class="booking-location"><span class="plate">กข 1234</span><span>กรุงเทพฯ</span></div>
+            <div class="booking-period"><svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path d="M16 3v4M8 3v4M3 11h18" />
+              </svg><span>28 พ.ย. 2569, 08:00 – 29 พ.ย. 2569, 17:00</span></div>
+          </div>
+        </div>
+        <div class="booking-card-actions">
+          <a class="button detail-booking" href="S04-booking-detail.html?id=booking-001&amp;from=pending"
+            aria-label="ดูรายละเอียดการจองรถ Toyota Vios 1.5 Entry AT">ดูรายละเอียด</a>
+          <button class="button cancel-booking" type="button"
+            aria-label="ยกเลิกการจองรถ Toyota Vios 1.5 Entry AT">ยกเลิก</button>
+        </div>
+      </article>
+      <article class="booking-card" data-group="pending" data-booking-id="booking-002" data-mock-state="waitingPickup">
+        <span class="car-icon" aria-hidden="true"><svg viewBox="0 0 24 24">
+            <path d="m3 15 1.5-5h13l3.5 5v4H3z" />
+            <path
+              d="m5 10 1.2-3h10.2l2.4 3M7 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm10 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />
+          </svg></span>
+        <div class="booking-details">
+          <div class="booking-title-row">
+            <h2>Toyota Hilux Revo 2.4 Entry</h2><span class="status-badge pending">รอรับรถ</span>
+          </div>
+          <div class="booking-number"><span class="booking-number-label">รหัสการจอง</span><span
+              class="booking-number-value">CB-2569-000042</span></div>
+          <div class="booking-meta">
+            <div class="booking-location"><span class="plate">ขค 5678</span><span>กรุงเทพฯ</span></div>
+            <div class="booking-period"><svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path d="M16 3v4M8 3v4M3 11h18" />
+              </svg><span>30 พ.ย. 2569, 09:00 – 1 ธ.ค. 2569, 17:00</span></div>
+          </div>
+        </div>
+        <div class="booking-card-actions">
+          <a class="button detail-booking" href="S04-booking-detail.html?id=booking-002&amp;from=pending"
+            aria-label="ดูรายละเอียดการจองรถ Toyota Hilux Revo 2.4 Entry">ดูรายละเอียด</a>
+          <button class="button cancel-booking" type="button"
+            aria-label="ยกเลิกการจองรถ Toyota Hilux Revo 2.4 Entry">ยกเลิก</button>
+        </div>
+      </article>
+      <article class="booking-card" data-group="confirmed" data-booking-id="booking-003" data-mock-state="approved">
+        <span class="car-icon" aria-hidden="true"><svg viewBox="0 0 24 24">
+            <path d="m3 15 1.5-5h13l3.5 5v4H3z" />
+            <path
+              d="m5 10 1.2-3h10.2l2.4 3M7 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm10 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />
+          </svg></span>
+        <div class="booking-details">
+          <div class="booking-title-row">
+            <h2>Toyota Corolla Altis 1.6 G</h2><span class="status-badge confirmed">ยืนยันแล้ว</span>
+          </div>
+          <div class="booking-number"><span class="booking-number-label">รหัสการจอง</span><span
+              class="booking-number-value">CB-2569-000043</span></div>
+          <div class="booking-meta">
+            <div class="booking-location"><span class="plate">งจ 2468</span><span>กรุงเทพฯ</span></div>
+            <div class="booking-period"><svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path d="M16 3v4M8 3v4M3 11h18" />
+              </svg><span>1 ธ.ค. 2569, 08:00 – 2 ธ.ค. 2569, 17:00</span></div>
+          </div>
+        </div>
+        <div class="booking-card-actions"><a class="button detail-booking"
+            href="S04-booking-detail.html?id=booking-003&amp;from=confirmed"
+            aria-label="ดูรายละเอียดการจองรถ Toyota Corolla Altis 1.6 G">ดูรายละเอียด</a></div>
+      </article>
+      <article class="booking-card" data-group="confirmed" data-booking-id="booking-004" data-mock-state="returned">
+        <span class="car-icon" aria-hidden="true"><svg viewBox="0 0 24 24">
+            <path d="m3 15 1.5-5h13l3.5 5v4H3z" />
+            <path
+              d="m5 10 1.2-3h10.2l2.4 3M7 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm10 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />
+          </svg></span>
+        <div class="booking-details">
+          <div class="booking-title-row">
+            <h2>Toyota Hilux Revo 2.4 Entry</h2><span class="status-badge confirmed">คืนรถแล้ว</span>
+          </div>
+          <div class="booking-number"><span class="booking-number-label">รหัสการจอง</span><span
+              class="booking-number-value">CB-2569-000044</span></div>
+          <div class="booking-meta">
+            <div class="booking-location"><span class="plate">ฉช 1357</span><span>กรุงเทพฯ</span></div>
+            <div class="booking-period"><svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path d="M16 3v4M8 3v4M3 11h18" />
+              </svg><span>20 พ.ย. 2569, 08:00 – 21 พ.ย. 2569, 17:00</span></div>
+          </div>
+        </div>
+        <div class="booking-card-actions"><a class="button detail-booking"
+            href="S04-booking-detail.html?id=booking-004&amp;from=confirmed"
+            aria-label="ดูรายละเอียดการจองรถ Toyota Hilux Revo 2.4 Entry">ดูรายละเอียด</a></div>
+      </article>
+      <article class="booking-card" data-group="cancelled" data-booking-id="booking-005" data-mock-state="cancelled">
+        <span class="car-icon" aria-hidden="true"><svg viewBox="0 0 24 24">
+            <path d="m3 15 1.5-5h13l3.5 5v4H3z" />
+            <path
+              d="m5 10 1.2-3h10.2l2.4 3M7 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm10 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />
+          </svg></span>
+        <div class="booking-details">
+          <div class="booking-title-row">
+            <h2>Toyota Yaris 1.2</h2><span class="status-badge cancelled">ยกเลิก</span>
+          </div>
+          <div class="booking-number"><span class="booking-number-label">รหัสการจอง</span><span
+              class="booking-number-value">CB-2569-000045</span></div>
+          <div class="booking-meta">
+            <div class="booking-location"><span class="plate">ทธ 9876</span><span>กรุงเทพฯ</span></div>
+            <div class="booking-period"><svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path d="M16 3v4M8 3v4M3 11h18" />
+              </svg><span>10 พ.ย. 2569, 08:00 – 11 พ.ย. 2569, 17:00</span></div>
+          </div>
+        </div>
+        <div class="booking-card-actions"><a class="button detail-booking"
+            href="S04-booking-detail.html?id=booking-005&amp;from=cancelled"
+            aria-label="ดูรายละเอียดการจองรถ Toyota Yaris 1.2">ดูรายละเอียด</a></div>
+      </article>
+      <article class="booking-card" data-group="cancelled" data-booking-id="booking-006" data-mock-state="notApproved">
+        <span class="car-icon" aria-hidden="true"><svg viewBox="0 0 24 24">
+            <path d="m3 15 1.5-5h13l3.5 5v4H3z" />
+            <path
+              d="m5 10 1.2-3h10.2l2.4 3M7 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm10 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z" />
+          </svg></span>
+        <div class="booking-details">
+          <div class="booking-title-row">
+            <h2>Toyota Yaris 1.2 Sport</h2><span class="status-badge cancelled">ไม่อนุมัติ</span>
+          </div>
+          <div class="booking-number"><span class="booking-number-label">รหัสการจอง</span><span
+              class="booking-number-value">CB-2569-000046</span></div>
+          <div class="booking-meta">
+            <div class="booking-location"><span class="plate">นม 4321</span><span>กรุงเทพฯ</span></div>
+            <div class="booking-period"><svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <path d="M16 3v4M8 3v4M3 11h18" />
+              </svg><span>12 พ.ย. 2569, 08:00 – 13 พ.ย. 2569, 17:00</span></div>
+          </div>
+        </div>
+        <div class="booking-card-actions"><a class="button detail-booking"
+            href="S04-booking-detail.html?id=booking-006&amp;from=cancelled"
+            aria-label="ดูรายละเอียดการจองรถ Toyota Yaris 1.2 Sport">ดูรายละเอียด</a></div>
+      </article>
+    </section>
+    <section class="empty-state" id="empty-state" aria-live="polite" hidden>
+      <p>ไม่มีรายการจองในสถานะนี้</p>
+      <a href="S01-availability.html">กลับไปหน้าจองรถ</a>
+    </section>
+    <section class="error-state" id="invalid-filter" role="alert" hidden>
+      <p>ไม่พบหมวดสถานะที่เลือก</p>
+      <a href="?status=all">ดูการจองทั้งหมด</a>
+    </section>
+    <section class="loading-state" id="loading-state" aria-label="กำลังโหลดรายการจอง" aria-busy="true" hidden>
+      <div class="skeleton-card" aria-hidden="true"><span class="skeleton-block"></span><span
+          class="skeleton-copy"><span class="skeleton-block"></span><span class="skeleton-block"></span></span></div>
+      <div class="skeleton-card" aria-hidden="true"><span class="skeleton-block"></span><span
+          class="skeleton-copy"><span class="skeleton-block"></span><span class="skeleton-block"></span></span></div>
+    </section>
+    <section class="error-state" id="load-error" role="alert" hidden>
+      <p>ไม่สามารถโหลดรายการจองได้</p>
+      <a href="?status=all">ลองอีกครั้ง</a>
+    </section>
+    <section class="forbidden-state" id="forbidden-state" role="alert" hidden>
+      <p>คุณไม่มีสิทธิ์เข้าถึงรายการจองรถ</p>
+      <a href="S01-availability.html">กลับไปหน้าจองรถ</a>
+    </section>
+  </main>
+
+  <dialog id="cancel-dialog" aria-labelledby="cancel-dialog-title" aria-describedby="cancel-dialog-description">
+    <div class="dialog-head">
+      <h2 id="cancel-dialog-title">ยืนยันการยกเลิก</h2>
+    </div>
+    <div class="dialog-body">
+      <p id="cancel-dialog-description">ต้องการยกเลิกการจองรถ <strong id="cancel-vehicle-name"></strong> ใช่หรือไม่?</p>
+    </div>
+    <div class="dialog-foot">
+      <button class="button" id="keep-booking" type="button">ไม่ยกเลิก</button>
+      <button class="button primary" id="confirm-cancel" type="button">ยืนยันยกเลิก</button>
+    </div>
+  </dialog>
+  <div class="toast" id="cancel-toast" role="status" aria-live="polite" tabindex="-1" hidden></div>
+
+  <nav class="mobile-nav" aria-label="เมนูหลัก">
+    <a href="/">
+      <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m3 10 9-7 9 7" />
+          <path d="M5 9v11a1 1 0 0 0 1 1h4v-7h4v7h4a1 1 0 0 0 1-1V9" />
+        </svg></span>
+      <span>หน้าแรก</span>
+    </a>
+    <a href="/repair/my">
+      <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M14.7 6.3a5 5 0 0 0-6.4 6.4L3 18l3 3 5.3-5.3a5 5 0 0 0 6.4-6.4L14 13l-3-3z" />
+        </svg></span>
+      <span>แจ้งซ่อม</span>
+    </a>
+    <a class="active" href="/car-booking" aria-current="page">
+      <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 17h-1a2 2 0 0 1-2-2v-3l2-5h11l4 4h2a2 2 0 0 1 2 2v4h-2" />
+          <path d="M7 17h8M5 7l-1 5h16M8 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm12 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" />
+        </svg></span>
+      <span>จองรถ</span>
+    </a>
+    <a href="/room-booking">
+      <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2 3h20v13H2z" />
+          <path d="M8 21h8M12 16v5" />
+        </svg></span>
+      <span>จองห้อง</span>
+    </a>
+  </nav>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const groups = new Set(["all", "pending", "confirmed", "cancelled"]);
+    let requestedGroup = params.get("status") || "all";
+    let requestedTab = params.get("tab") || (params.get("status") ? "all" : "mine");
+    let requestedViewState = params.get("state");
+    const statusFilterBar = document.querySelector("#status-filter-bar");
+    const bookingList = document.querySelector("#booking-list");
+    const emptyState = document.querySelector("#empty-state");
+    const invalidFilter = document.querySelector("#invalid-filter");
+    const loadingState = document.querySelector("#loading-state");
+    const loadError = document.querySelector("#load-error");
+    const forbiddenState = document.querySelector("#forbidden-state");
+    const pageTitle = document.querySelector("#page-title");
+    const currentBreadcrumb = document.querySelector("#current-breadcrumb");
+    const cancelDialog = document.querySelector("#cancel-dialog");
+    const cancelVehicleName = document.querySelector("#cancel-vehicle-name");
+    const keepBookingButton = document.querySelector("#keep-booking");
+    const confirmCancelButton = document.querySelector("#confirm-cancel");
+    const cancelToast = document.querySelector("#cancel-toast");
+    const mockStateKey = "bambam.carBooking.statusOverrides";
+    const mockBookingsKey = "bambam.carBooking.bookings";
+    const statusByState = {
+      pendingApproval: { group: "pending", label: "รออนุมัติ", tone: "pending", canCancelInList: true },
+      waitingPickup: { group: "pending", label: "รอรับรถ", tone: "pending", canCancelInList: true },
+      approved: { group: "confirmed", label: "ยืนยันแล้ว", tone: "confirmed", canCancelInList: false },
+      inUse: { group: "confirmed", label: "กำลังใช้งาน", tone: "confirmed", canCancelInList: false },
+      returned: { group: "confirmed", label: "คืนรถแล้ว", tone: "confirmed", canCancelInList: false },
+      cancelled: { group: "cancelled", label: "ยกเลิก", tone: "cancelled", canCancelInList: false },
+      notApproved: { group: "cancelled", label: "ไม่อนุมัติ", tone: "cancelled", canCancelInList: false }
+    };
+    const sessionBookings = JSON.parse(sessionStorage.getItem(mockBookingsKey) || "[]");
+    const bookingTemplate = bookingList.querySelector(".booking-card");
+    for (const record of sessionBookings) {
+      const card = bookingTemplate.cloneNode(true);
+      card.dataset.bookingId = record.id;
+      card.dataset.mockState = record.state;
+      card.dataset.group = statusByState[record.state]?.group || "pending";
+      card.querySelector(".booking-details h2").textContent = record.vehicle;
+      card.querySelector(".booking-number-value").textContent = record.bookingNumber;
+      card.querySelector(".booking-location .plate").textContent = record.plate;
+      const vehicleProvince = card.querySelector(".booking-location > span:last-child");
+      vehicleProvince.textContent = record.vehicleProvince || "";
+      vehicleProvince.hidden = !record.vehicleProvince;
+      card.querySelector(".booking-period > span").textContent = record.period;
+      const detailLink = card.querySelector(".detail-booking");
+      detailLink.href = `S04-booking-detail.html?id=${encodeURIComponent(record.id)}&from=${card.dataset.group}`;
+      detailLink.setAttribute("aria-label", `ดูรายละเอียดการจองรถ ${record.vehicle}`);
+      const status = statusByState[record.state] || statusByState.pendingApproval;
+      const badge = card.querySelector(".status-badge");
+      badge.className = `status-badge ${status.tone}`;
+      badge.textContent = status.label;
+      if (!status.canCancelInList) card.querySelector(".cancel-booking")?.remove();
+      bookingList.prepend(card);
+    }
+    const cards = [...bookingList.querySelectorAll(".booking-card")];
+    let selectedCard = null;
+
+    function saveMockStatus(bookingId, state) {
+      const overrides = JSON.parse(sessionStorage.getItem(mockStateKey) || "{}");
+      overrides[bookingId] = state;
+      sessionStorage.setItem(mockStateKey, JSON.stringify(overrides));
+      const records = JSON.parse(sessionStorage.getItem(mockBookingsKey) || "[]");
+      const record = records.find((item) => item.id === bookingId);
+      if (record) {
+        record.state = state;
+        sessionStorage.setItem(mockBookingsKey, JSON.stringify(records));
+      }
+    }
+
+    function applyMockStatus(card, state) {
+      const status = statusByState[state];
+      if (!status) return;
+      card.dataset.mockState = state;
+      card.dataset.group = status.group;
+      const badge = card.querySelector(".status-badge");
+      badge.className = `status-badge ${status.tone}`;
+      badge.textContent = status.label;
+      if (!status.canCancelInList) card.querySelector(".cancel-booking")?.remove();
+    }
+
+    const savedStatuses = JSON.parse(sessionStorage.getItem(mockStateKey) || "{}");
+    for (const card of cards) {
+      const savedState = savedStatuses[card.dataset.bookingId];
+      if (savedState) applyMockStatus(card, savedState);
+    }
+
+    const allTools = document.querySelector("#all-tools");
+    const filterSearch = document.querySelector("#filter-search");
+    const sortToggle = document.querySelector("#sort-toggle");
+    const filterToggle = document.querySelector("#filter-toggle");
+    const sortMenu = document.querySelector("#sort-menu");
+    const filterMenu = document.querySelector("#filter-menu");
+    let currentSort = "updated";
+
+    function updateVisibleCards() {
+      let visibleCount = 0;
+      const query = (filterSearch?.value || "").trim().toLowerCase();
+      const ordered = [...cards].sort((a, b) => {
+        const aId = a.dataset.bookingId || "";
+        const bId = b.dataset.bookingId || "";
+        if (currentSort === "oldest") return aId.localeCompare(bId);
+        return bId.localeCompare(aId);
+      });
+      ordered.forEach((card) => bookingList.append(card));
+      for (const card of ordered) {
+        const isSessionCard = card.dataset.bookingId?.startsWith("booking-session-");
+        let visible = false;
+        if (requestedTab === "mine") {
+          visible = isSessionCard;
+        } else {
+          const groupMatch = requestedGroup === "all" || card.dataset.group === requestedGroup;
+          const textMatch = !query || card.textContent.toLowerCase().includes(query);
+          visible = groupMatch && textMatch;
+        }
+        card.hidden = !visible;
+        const cancelButton = card.querySelector(".cancel-booking");
+        if (cancelButton) cancelButton.hidden = card.dataset.group !== "pending";
+        if (visible) visibleCount += 1;
+      }
+      emptyState.hidden = visibleCount > 0;
+    }
+
+    filterSearch?.addEventListener("input", updateVisibleCards);
+    sortToggle?.addEventListener("click", () => {
+      const open = sortMenu.hidden;
+      sortMenu.hidden = !open;
+      filterMenu.hidden = true;
+      sortToggle.setAttribute("aria-expanded", String(open));
+      filterToggle.setAttribute("aria-expanded", "false");
+    });
+    filterToggle?.addEventListener("click", () => {
+      const open = filterMenu.hidden;
+      filterMenu.hidden = !open;
+      sortMenu.hidden = true;
+      filterToggle.setAttribute("aria-expanded", String(open));
+      sortToggle.setAttribute("aria-expanded", "false");
+    });
+    document.querySelectorAll("[data-sort]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        currentSort = btn.dataset.sort;
+        document.querySelectorAll("[data-sort]").forEach((b) => { b.lastElementChild.textContent = b === btn ? "✓" : ""; });
+        sortMenu.hidden = true;
+        sortToggle.setAttribute("aria-expanded", "false");
+        updateVisibleCards();
+      });
+    });
+    document.querySelectorAll("[data-filter-status]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        requestedGroup = btn.dataset.filterStatus;
+        document.querySelectorAll("[data-filter-status]").forEach((b) => { b.lastElementChild.textContent = b === btn ? "✓" : ""; });
+        filterMenu.hidden = true;
+        filterToggle.setAttribute("aria-expanded", "false");
+        updateVisibleCards();
+      });
+    });
+
+    function renderCurrentView() {
+      bookingList.hidden = false;
+      emptyState.hidden = true;
+      invalidFilter.hidden = true;
+      loadingState.hidden = true;
+      loadError.hidden = true;
+      forbiddenState.hidden = true;
+      document.querySelectorAll("[data-tab-link]").forEach((link) => link.removeAttribute("aria-current"));
+      document.querySelectorAll("[data-status-link]").forEach((link) => link.removeAttribute("aria-current"));
+
+      const activeTabLink = document.querySelector(`[data-tab-link="${requestedTab}"]`);
+      if (activeTabLink) activeTabLink.setAttribute("aria-current", "page");
+      allTools.hidden = requestedTab !== "all";
+
+      if (requestedTab === "mine") {
+        requestedGroup = "all";
+        pageTitle.textContent = "การจองของฉัน";
+        document.title = "การจองของฉัน — BAMBAM mockup";
+        const emptyHeading = emptyState.querySelector("h2");
+        if (emptyHeading) emptyHeading.textContent = "ยังไม่มีรายการจองรถ";
+        updateVisibleCards();
+        return;
+      } else if (groups.has(requestedGroup)) {
+        document.querySelector(`[data-status-link="${requestedGroup}"]`).setAttribute("aria-current", "page");
+        const title = {
+          all: "การจองทั้งหมด",
+          pending: "รายการรออนุมัติ/รอรับรถ",
+          confirmed: "รายการยืนยันแล้ว/คืนรถแล้ว",
+          cancelled: "รายการยกเลิก/ไม่อนุมัติ"
+        }[requestedGroup];
+        pageTitle.textContent = title;
+        document.title = `${title} — BAMBAM mockup`;
+      }
+
+      if (requestedViewState === "loading" || requestedViewState === "error" || requestedViewState === "forbidden") {
+        bookingList.hidden = true;
+        if (requestedViewState === "loading") loadingState.hidden = false;
+        if (requestedViewState === "error") loadError.hidden = false;
+        if (requestedViewState === "forbidden") forbiddenState.hidden = false;
+      } else if (requestedViewState === "empty") {
+        bookingList.hidden = true;
+        emptyState.hidden = false;
+      } else if (!groups.has(requestedGroup)) {
+        bookingList.hidden = true;
+        invalidFilter.hidden = false;
+      } else {
+        updateVisibleCards();
+      }
+    }
+
+    renderCurrentView();
+
+    document.querySelectorAll("[data-status-link]").forEach((link) => {
+      link.addEventListener("click", (event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        const url = new URL(window.location.href);
+        url.searchParams.set("status", link.dataset.statusLink);
+        url.searchParams.delete("state");
+        window.history.pushState(null, "", url);
+        requestedGroup = link.dataset.statusLink;
+        requestedViewState = null;
+        renderCurrentView();
+      });
+    });
+
+    window.addEventListener("popstate", () => {
+      const searchParams = new URLSearchParams(window.location.search);
+      requestedGroup = searchParams.get("status") || "all";
+      requestedViewState = searchParams.get("state");
+      renderCurrentView();
+    });
+
+    for (const cancelButton of document.querySelectorAll(".cancel-booking")) {
+      cancelButton.addEventListener("click", () => {
+        selectedCard = cancelButton.closest(".booking-card");
+        cancelVehicleName.textContent = selectedCard.querySelector(".booking-details h2").textContent;
+        cancelDialog.showModal();
+      });
+    }
+
+    keepBookingButton.addEventListener("click", () => cancelDialog.close());
+    confirmCancelButton.addEventListener("click", () => {
+      if (!selectedCard) {
+        cancelDialog.close();
+        cancelToast.textContent = "ไม่พบรายการจองที่ต้องการยกเลิก";
+        cancelToast.hidden = false;
+        cancelToast.focus();
+        return;
+      }
+      const statusBadge = selectedCard.querySelector(".status-badge");
+      saveMockStatus(selectedCard.dataset.bookingId, "cancelled");
+      selectedCard.dataset.group = "cancelled";
+      statusBadge.className = "status-badge cancelled";
+      statusBadge.textContent = "ยกเลิก";
+      selectedCard.querySelector(".cancel-booking").remove();
+      cancelDialog.close();
+      cancelToast.textContent = `ยกเลิกการจอง ${cancelVehicleName.textContent} แล้ว`;
+      cancelToast.hidden = false;
+      updateVisibleCards();
+      cancelToast.focus();
+      selectedCard = null;
+    });
+  </script>
+</body>
+
+</html>

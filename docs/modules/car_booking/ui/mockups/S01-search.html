@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ค้นหารถ — BAMBAM mockup</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --background: #F4F6FB;
+      --foreground: #182238;
+      --card: #FFFFFF;
+      --primary: #2741FA;
+      --primary-foreground: #FFFFFF;
+      --secondary: #EFF2FF;
+      --secondary-foreground: #1E32CB;
+      --muted: #F1F4FA;
+      --muted-foreground: #5E6A85;
+      --border: #E5E9F4;
+      --input: #D5DCEE;
+      --success: #0E8F64;
+      --warning: #B45309;
+      --destructive: #D9383A;
+      --shadow-card: 0 1px 2px rgb(24 34 56 / .04), 0 8px 24px -12px rgb(24 34 56 / .08);
+      --shadow-nav: 0 -2px 10px rgb(24 34 56 / .04);
+      --shadow-raised: 0 12px 32px rgb(24 34 56 / .14);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: "Anuphan", sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+    h1, h2, h3, p { margin: 0; }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      min-height: 80px;
+      padding: 10px 16px 10px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--card);
+    }
+    .brand { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-start; color: inherit; text-decoration: none; }
+    .brand img { display: block; width: auto; height: 30px; }
+    .brand span { padding-left: 3px; color: var(--muted-foreground); font-size: 9px; font-weight: 600; letter-spacing: .32em; line-height: 1.5; }
+    .desktop-nav { display: flex; flex: 1; align-items: center; gap: 4px; margin-left: 56px; }
+    .nav-link { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 8px; color: var(--muted-foreground); font-size: 14px; text-decoration: none; white-space: nowrap; }
+    .nav-link.active { background: var(--secondary); color: var(--primary); font-weight: 600; }
+    .nav-link svg, .icon-button svg, .mobile-nav svg, .crumbs svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
+    .account { display: flex; min-height: 44px; align-items: center; gap: 10px; padding: 2px 8px 2px 2px; border: 0; border-radius: 12px; background: transparent; color: var(--foreground); cursor: pointer; }
+    .account-avatar { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: var(--secondary); color: var(--primary); font-size: 13px; font-weight: 600; }
+    .account-copy { display: grid; min-width: 0; gap: 1px; text-align: left; line-height: 1.35; }
+    .account-copy strong { font-size: 14px; font-weight: 600; }
+    .account-copy span { color: var(--muted-foreground); font-size: 12px; }
+    main { width: min(100%, 1280px); margin: 0 auto; padding: 20px 32px 48px; }
+    .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 16px; color: var(--muted-foreground); font-size: 13px; }
+    .crumbs a { color: var(--muted-foreground); text-decoration: none; }
+    .crumbs a:hover { color: var(--primary); }
+    .crumbs span[aria-current="page"] { color: var(--foreground); font-weight: 600; }
+    .panel {
+      padding: 22px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--card);
+      box-shadow: var(--shadow-card);
+    }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .subtle { color: var(--muted-foreground); font-size: 13.5px; }
+    .calendar-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    .status-legend { display: flex; flex-wrap: wrap; gap: 14px; list-style: none; margin: 0; padding: 0; font-size: 13px; }
+    .status-legend li { display: inline-flex; align-items: center; gap: 6px; }
+    .legend-swatch { width: 12px; height: 12px; border-radius: 4px; border: 1px solid transparent; }
+    .legend-swatch.available { background: #EAF6F1; border-color: #A3D7C6; }
+    .legend-swatch.full { background: #FDEDEC; border-color: #F1B5B2; }
+    .legend-swatch.past { background: var(--muted); border-color: var(--border); }
+    .legend-swatch.today { background: var(--card); border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+    .month-controls { display: flex; align-items: center; gap: 8px; }
+    .icon-button { display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid var(--border); border-radius: 8px; background: var(--card); cursor: pointer; }
+    .icon-button:disabled { opacity: .45; cursor: not-allowed; }
+    .weekdays, .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+    .weekday { padding: 4px 0; color: var(--muted-foreground); font-size: 13px; font-weight: 600; text-align: center; }
+    .day, .day-spacer { min-width: 0; min-height: 76px; }
+    .day {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 6px 4px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--card);
+      cursor: pointer;
+      text-align: center;
+      font: inherit;
+    }
+    .day[data-status="available"] { border-color: #A3D7C6; background: #EAF6F1; color: var(--success); }
+    .day[data-status="full"] { border-color: #F1B5B2; background: #FDEDEC; color: var(--destructive); cursor: not-allowed; }
+    .day[data-status="past"] { border-color: var(--border); background: var(--muted); color: var(--muted-foreground); cursor: not-allowed; }
+    .day[data-today="true"] { box-shadow: inset 0 0 0 2px var(--primary); }
+    .day[data-status="available"][aria-pressed="true"] { border-color: var(--primary); background: var(--secondary); color: var(--primary); box-shadow: inset 0 0 0 2px var(--primary); }
+    .day-number { font-size: 15px; font-weight: 700; line-height: 1.2; }
+    .day-count { font-size: 11px; font-weight: 600; line-height: 1.2; }
+    .today-tag { position: absolute; top: 3px; right: 3px; padding: 1px 5px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 9.5px; font-weight: 600; line-height: 1.3; }
+    .range-panel { margin-top: 18px; padding-top: 17px; border-top: 1px solid var(--border); scroll-margin-top: 96px; }
+    .range-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+    .field { display: grid; gap: 5px; min-width: 0; }
+    .field label { font-size: 14px; font-weight: 600; }
+    .required { color: var(--destructive); }
+    .control { width: 100%; min-height: 46px; padding: 9px 11px; border: 1px solid var(--input); border-radius: 8px; background: var(--card); color: var(--foreground); font: inherit; font-size: 15px; }
+    .range-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+    .button { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; border: 1px solid transparent; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+    .button.primary { background: var(--primary); color: var(--primary-foreground); }
+    .button.outline { border-color: var(--input); background: var(--card); color: var(--foreground); }
+    .button.selected { border-color: var(--success); background: #EAF6F1; color: var(--success); }
+    .results-section { margin-top: 24px; scroll-margin-top: 96px; }
+    .results-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .vehicle-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+    .vehicle { display: flex; min-width: 0; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: var(--shadow-card); }
+    .vehicle.is-selected { border-color: var(--primary); box-shadow: 0 0 0 2px rgb(39 65 250 / .16); }
+    .vehicle-art { display: grid; width: 100%; height: 100px; place-items: center; border-radius: 10px; background: #EEF2FA; color: #475467; }
+    .vehicle-art svg { width: 58px; height: 42px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
+    .vehicle-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .vehicle-head h3 { font-size: 15px; }
+    .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+    .badge::before { width: 7px; height: 7px; border-radius: 50%; background: currentColor; content: ""; }
+    .badge.available { background: #EAF6F1; color: var(--success); }
+    .badge.pending { background: #FEF6E7; color: var(--warning); }
+    .vehicle-meta { margin-top: 4px; color: var(--muted-foreground); font-size: 13px; }
+    .vehicle-action { width: 100%; margin-top: auto; }
+    .inline-form-panel { margin-top: 24px; padding: 22px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: var(--shadow-card); scroll-margin-top: 96px; }
+    .request-type-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+    .request-type-option { min-height: 46px; }
+    .request-type-option[aria-pressed="true"] { border-color: var(--primary); background: var(--secondary); color: var(--primary); }
+    .car-summary { padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: #FAFBFD; margin-bottom: 14px; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .form-grid .full { grid-column: 1 / -1; }
+    .form-foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+    .toast { position: fixed; right: 20px; bottom: 20px; z-index: 40; padding: 12px 16px; border: 1px solid #B7E2D2; border-radius: 12px; background: #F0FAF6; color: #075B40; box-shadow: var(--shadow-raised); }
+    .mobile-nav { display: none; }
+    [hidden] { display: none !important; }
+    @media (max-width: 1023px) {
+      .topbar { min-height: 60px; padding: 8px 12px; }
+      .desktop-nav, .account-copy { display: none; }
+      .account { margin-left: auto; }
+      main { padding: 12px 16px calc(32px + 4rem + env(safe-area-inset-bottom)); }
+      .range-fields, .form-grid { grid-template-columns: 1fr; }
+      .day, .day-spacer { min-height: 62px; }
+      .vehicle-list { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px; padding-bottom: 6px; }
+      .vehicle { flex: 0 0 82%; scroll-snap-align: start; }
+      .mobile-nav { position: fixed; inset: auto 0 0; z-index: 40; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); min-height: 64px; border-top: 1px solid var(--border); background: rgb(255 255 255 / .96); }
+      .mobile-nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--muted-foreground); font-size: 11.5px; text-decoration: none; }
+      .mobile-nav a.active { color: var(--primary); font-weight: 600; }
+      .toast { right: 12px; bottom: 80px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="S01-availability.html" aria-label="BAMBAM หน้าแรก">
+      <img src="../../../../../frontend/public/brand/bam-logo.webp" alt="BAMBAM">
+      <span>WORKPLACE</span>
+    </a>
+    <nav class="desktop-nav" aria-label="บริการหลัก">
+      <a class="nav-link" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7"/><path d="M5 9v11a1 1 0 0 0 1 1h4v-7h4v7h4a1 1 0 0 0 1-1V9"/></svg>หน้าแรก</a>
+      <a class="nav-link" href="/repair/my"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a5 5 0 0 0-6.4 6.4L3 18l3 3 5.3-5.3a5 5 0 0 0 6.4-6.4L14 13l-3-3z"/></svg>แจ้งซ่อม</a>
+      <a class="nav-link active" href="S01-availability.html" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h-1a2 2 0 0 1-2-2v-3l2-5h11l4 4h2a2 2 0 0 1 2 2v4h-2"/><path d="M7 17h8M5 7l-1 5h16M8 17a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm12 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z"/></svg>จองรถ</a>
+      <a class="nav-link" href="/room-booking"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20v13H2z"/><path d="M8 21h8M12 16v5"/></svg>จองห้องประชุม</a>
+    </nav>
+    <button class="account" type="button"><span class="account-avatar">กม</span><span class="account-copy"><strong>กมล</strong><span>พนักงาน</span></span></button>
+  </header>
+
+  <main>
+    <div class="crumbs">
+      <a href="/">หน้าแรก</a>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      <a href="S01-availability.html">จองรถ</a>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      <span aria-current="page">ค้นหารถ</span>
+    </div>
+
+    <section class="panel" aria-labelledby="availability-title">
+      <div class="panel-head">
+        <div>
+          <h1 id="availability-title" style="font-size:20px;">สรุปรถว่างรายเดือน</h1>
+          <p class="subtle">เลือกวันที่มีรถว่าง แล้วกำหนดช่วงเวลารับ-คืนเพื่อดูรายการรถ</p>
+        </div>
+      </div>
+      <div class="calendar-toolbar">
+        <ul class="status-legend" aria-label="คำอธิบายสถานะวัน">
+          <li><span class="legend-swatch available" aria-hidden="true"></span><span>ว่าง</span></li>
+          <li><span class="legend-swatch full" aria-hidden="true"></span><span>จองเต็ม</span></li>
+          <li><span class="legend-swatch past" aria-hidden="true"></span><span>จองไม่ได้</span></li>
+        </ul>
+        <div class="month-controls">
+          <button class="icon-button" id="previous-month" type="button" aria-label="เดือนก่อนหน้า" disabled><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+          <h2 id="month-label" style="font-size:16px;">ธันวาคม 2569</h2>
+          <button class="icon-button" id="next-month" type="button" aria-label="เดือนถัดไป"><svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg></button>
+        </div>
+      </div>
+      <div class="weekdays" aria-hidden="true">
+        <span class="weekday">อา</span><span class="weekday">จ</span><span class="weekday">อ</span>
+        <span class="weekday">พ</span><span class="weekday">พฤ</span><span class="weekday">ศ</span><span class="weekday">ส</span>
+      </div>
+      <div class="days" id="calendar-days"></div>
+
+      <section class="range-panel" id="range-panel" hidden>
+        <h3 id="selected-date-label">เลือกช่วงเวลาที่ต้องการ</h3>
+        <div class="range-fields">
+          <div class="field"><label for="calendar-start">วันและเวลารับรถ <span class="required">*</span></label><input class="control" id="calendar-start" type="datetime-local" required></div>
+          <div class="field"><label for="calendar-end">วันและเวลาคืนรถ <span class="required">*</span></label><input class="control" id="calendar-end" type="datetime-local" required></div>
+        </div>
+        <div class="range-actions"><button class="button primary" id="calendar-search" type="button">ดูรถว่าง</button></div>
+      </section>
+    </section>
+
+    <section class="results-section" id="availability-results" hidden>
+      <div class="results-head">
+        <div>
+          <h2 id="results-title">ผลการค้นหา</h2>
+          <p class="subtle" id="results-count">พบรถว่าง 3 คัน · รออนุมัติ 1 คัน</p>
+        </div>
+      </div>
+      <div class="vehicle-list" id="vehicle-list">
+        <article class="vehicle" data-vehicle-id="v1" data-vehicle-name="Toyota Corolla Altis 1.6 G" data-vehicle-plate="กข 1234 กรุงเทพฯ">
+          <div class="vehicle-art" aria-hidden="true"><svg viewBox="0 0 48 36"><path d="m7 23 3-9a4 4 0 0 1 4-3h17a5 5 0 0 1 4 2l6 7 2 2v7h-4M9 29H5v-6l2-2m4 8h21"/><path d="m12 19 2-5h16l4 5zM15 29a3 3 0 1 1-6 0m24 0a3 3 0 1 1-6 0"/></svg></div>
+          <div>
+            <div class="vehicle-head"><h3>Toyota Corolla Altis 1.6 G</h3><span class="badge available">ว่าง</span></div>
+            <p class="vehicle-meta"><strong>ทะเบียน กข 1234 กรุงเทพฯ</strong> · 5 ที่นั่ง · Sedan</p>
+          </div>
+          <button class="button primary vehicle-action book-car" type="button">จองรถคันนี้</button>
+        </article>
+        <article class="vehicle" data-vehicle-id="v2" data-vehicle-name="Toyota Vios 1.5 Entry AT" data-vehicle-plate="กข 5678 กรุงเทพฯ">
+          <div class="vehicle-art" aria-hidden="true"><svg viewBox="0 0 48 36"><path d="m7 23 3-9a4 4 0 0 1 4-3h17a5 5 0 0 1 4 2l6 7 2 2v7h-4M9 29H5v-6l2-2m4 8h21"/><path d="m12 19 2-5h16l4 5zM15 29a3 3 0 1 1-6 0m24 0a3 3 0 1 1-6 0"/></svg></div>
+          <div>
+            <div class="vehicle-head"><h3>Toyota Vios 1.5 Entry AT</h3><span class="badge available">ว่าง</span></div>
+            <p class="vehicle-meta"><strong>ทะเบียน กข 5678 กรุงเทพฯ</strong> · 5 ที่นั่ง · Sedan</p>
+          </div>
+          <button class="button primary vehicle-action book-car" type="button">จองรถคันนี้</button>
+        </article>
+        <article class="vehicle" data-vehicle-id="v3" data-vehicle-name="Toyota Yaris 1.2" data-vehicle-plate="3ขค 9012 กรุงเทพฯ">
+          <div class="vehicle-art" aria-hidden="true"><svg viewBox="0 0 48 36"><path d="m7 23 3-9a4 4 0 0 1 4-3h17a5 5 0 0 1 4 2l6 7 2 2v7h-4M9 29H5v-6l2-2m4 8h21"/><path d="m12 19 2-5h16l4 5zM15 29a3 3 0 1 1-6 0m24 0a3 3 0 1 1-6 0"/></svg></div>
+          <div>
+            <div class="vehicle-head"><h3>Toyota Yaris 1.2</h3><span class="badge available">ว่าง</span></div>
+            <p class="vehicle-meta"><strong>ทะเบียน 3ขค 9012 กรุงเทพฯ</strong> · 5 ที่นั่ง · Sedan</p>
+          </div>
+          <button class="button primary vehicle-action book-car" type="button">จองรถคันนี้</button>
+        </article>
+        <article class="vehicle" data-vehicle-id="v4" data-vehicle-name="Toyota Hilux Revo 2.4 Entry" data-vehicle-plate="ขค 5678 กรุงเทพฯ">
+          <div class="vehicle-art" aria-hidden="true"><svg viewBox="0 0 48 36"><path d="m7 23 3-9a4 4 0 0 1 4-3h17a5 5 0 0 1 4 2l6 7 2 2v7h-4M9 29H5v-6l2-2m4 8h21"/><path d="m12 19 2-5h16l4 5zM15 29a3 3 0 1 1-6 0m24 0a3 3 0 1 1-6 0"/></svg></div>
+          <div>
+            <div class="vehicle-head"><h3>Toyota Hilux Revo 2.4 Entry</h3><span class="badge pending">Pending</span></div>
+            <p class="vehicle-meta"><strong>ทะเบียน ขค 5678 กรุงเทพฯ</strong> · 4 ที่นั่ง · Pickup</p>
+          </div>
+          <button class="button outline vehicle-action book-car" type="button">จองรถคันนี้ (คิวสำรอง)</button>
+        </article>
+      </div>
+    </section>
+
+    <section class="inline-form-panel" id="inline-form-panel" hidden>
+      <h2 id="form-title">ยืนยันการจองรถ</h2>
+      <p class="subtle" id="form-subtitle">กรอกข้อมูลเพื่อส่งคำขอจอง (หากต้องการเปลี่ยนรถ เลื่อนขึ้นไปเลือกคันใหม่ด้านบนได้เลย)</p>
+      <div class="request-type-options" role="group" aria-label="เลือกประเภทคำขอ">
+        <button class="button outline request-type-option" id="choose-booking" type="button" aria-pressed="true">จองรถ</button>
+        <button class="button outline request-type-option" id="choose-maintenance" type="button" aria-pressed="false">ซ่อมรถ</button>
+      </div>
+      <div class="car-summary">
+        <strong id="selected-car-summary">Toyota Corolla Altis 1.6 G · ทะเบียน กข 1234 กรุงเทพฯ</strong>
+        <p class="subtle" id="selected-period-summary" style="margin-top:4px;"></p>
+      </div>
+      <form id="inline-booking-form">
+        <div id="booking-fields" class="form-grid">
+          <div class="field"><label for="contact-phone">เบอร์โทรศัพท์ติดต่อ <span class="required">*</span></label><input class="control" id="contact-phone" type="tel" placeholder="081-xxx-xxxx" required></div>
+          <div class="field"><label for="cost-center">Cost Center <span class="required">*</span></label><input class="control" id="cost-center" type="text" placeholder="ระบุ Cost Center" required></div>
+          <div class="field">
+            <label for="destination-region">ภาคปลายทาง <span class="required">*</span></label>
+            <select class="control" id="destination-region" required>
+              <option value="">เลือกภาค</option>
+              <option value="central">ภาคกลาง</option>
+              <option value="north">ภาคเหนือ</option>
+              <option value="northeast">ภาคตะวันออกเฉียงเหนือ</option>
+              <option value="east">ภาคตะวันออก</option>
+              <option value="west">ภาคตะวันตก</option>
+              <option value="south">ภาคใต้</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="destination-province">จังหวัดปลายทาง <span class="required">*</span></label>
+            <select class="control" id="destination-province" required disabled>
+              <option value="">กรุณาเลือกภาคก่อน</option>
+            </select>
+          </div>
+          <div class="field full"><label for="destination">จุดหมาย <span class="required">*</span></label><input class="control" id="destination" type="text" placeholder="ระบุสถานที่ปลายทาง" required></div>
+          <div class="field full"><label for="details">รายละเอียดเพิ่มเติม</label><textarea class="control" id="details" rows="2" placeholder="ข้อมูลเพิ่มเติม (ถ้ามี)"></textarea></div>
+          <div class="field full">
+            <label for="approver-select">ผู้อนุมัติ <span class="required">*</span></label>
+            <select class="control" id="approver-select" required>
+              <option value="somchai.k@scg.com">somchai.k@scg.com (สมชาย ก. - หัวหน้าแผนก)</option>
+              <option value="niran.p@scg.com">niran.p@scg.com (นิรันดร์ พ. - ผู้จัดการส่วน)</option>
+              <option value="wanida.s@scg.com">wanida.s@scg.com (วนิดา ส. - ผู้อำนวยการ)</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="maintenance-fields" class="form-grid" hidden>
+          <div class="field full"><label for="maintenance-details">รายละเอียดการซ่อมรถ <span class="required">*</span></label><textarea class="control" id="maintenance-details" rows="3" placeholder="ระบุอาการหรือรายการซ่อมบำรุง"></textarea></div>
+          <div class="field full">
+            <label for="maintenance-approver">ผู้อนุมัติ <span class="required">*</span></label>
+            <select class="control" id="maintenance-approver">
+              <option value="somchai.k@scg.com">somchai.k@scg.com (สมชาย ก. - หัวหน้าแผนก)</option>
+              <option value="niran.p@scg.com">niran.p@scg.com (นิรันดร์ พ. - ผู้จัดการส่วน)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-foot">
+          <a class="button outline" href="S01-availability.html">กลับหน้าจองรถ</a>
+          <button class="button primary" type="submit" id="submit-btn">ยืนยันส่งคำขอ</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <dialog id="confirm-submit-dialog" aria-labelledby="confirm-submit-title" style="max-width:420px;width:calc(100vw - 32px);padding:20px;border:1px solid var(--border);border-radius:16px;background:var(--card);box-shadow:var(--shadow-raised);">
+    <h3 id="confirm-submit-title" style="margin-bottom:8px;">ยืนยันการส่งคำขอ</h3>
+    <p class="subtle" id="confirm-submit-desc" style="margin-bottom:16px;">ต้องการส่งคำขอจองรถรายการนี้ใช่หรือไม่?</p>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button class="button outline" type="button" id="cancel-confirm-submit">ยกเลิก</button>
+      <button class="button primary" type="button" id="ok-confirm-submit">ยืนยัน</button>
+    </div>
+  </dialog>
+
+  <script>
+    const provincesByRegion = {
+      central: ["กรุงเทพมหานคร", "กำแพงเพชร", "ชัยนาท", "นครนายก", "นครปฐม", "นครสวรรค์", "นนทบุรี", "ปทุมธานี", "พระนครศรีอยุธยา", "พิจิตร", "พิษณุโลก", "เพชรบูรณ์", "ลพบุรี", "สมุทรปราการ", "สมุทรสงคราม", "สมุทรสาคร", "สระบุรี", "สิงห์บุรี", "สุโขทัย", "สุพรรณบุรี", "อ่างทอง", "อุทัยธานี"],
+      north: ["เชียงราย", "เชียงใหม่", "น่าน", "พะเยา", "แพร่", "แม่ฮ่องสอน", "ลำปาง", "ลำพูน", "อุตรดิตถ์"],
+      northeast: ["กาฬสินธุ์", "ขอนแก่น", "ชัยภูมิ", "นครพนม", "นครราชสีมา", "บึงกาฬ", "บุรีรัมย์", "มหาสารคาม", "มุกดาหาร", "ยโสธร", "ร้อยเอ็ด", "เลย", "ศรีสะเกษ", "สกลนคร", "สุรินทร์", "หนองคาย", "หนองบัวลำภู", "อำนาจเจริญ", "อุดรธานี", "อุบลราชธานี"],
+      east: ["จันทบุรี", "ฉะเชิงเทรา", "ชลบุรี", "ตราด", "ปราจีนบุรี", "ระยอง", "สระแก้ว"],
+      west: ["กาญจนบุรี", "ตาก", "ประจวบคีรีขันธ์", "เพชรบุรี", "ราชบุรี"],
+      south: ["กระบี่", "ชุมพร", "ตรัง", "นครศรีธรรมราช", "นราธิวาส", "ปัตตานี", "พังงา", "พัทลุง", "ภูเก็ต", "ยะลา", "ระนอง", "สงขลา", "สตูล", "สุราษฎร์ธานี"]
+    };
+
+    const now = new Date();
+    const firstMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    let month = new Date(firstMonth);
+    let selectedDate = null;
+    let selectedVehicle = null;
+    let requestType = "booking";
+
+    const daysContainer = document.querySelector("#calendar-days");
+    const monthLabel = document.querySelector("#month-label");
+    const prevBtn = document.querySelector("#previous-month");
+    const nextBtn = document.querySelector("#next-month");
+    const rangePanel = document.querySelector("#range-panel");
+    const startInput = document.querySelector("#calendar-start");
+    const endInput = document.querySelector("#calendar-end");
+    const resultsSection = document.querySelector("#availability-results");
+    const formPanel = document.querySelector("#inline-form-panel");
+    const regionSelect = document.querySelector("#destination-region");
+    const provinceSelect = document.querySelector("#destination-province");
+
+    const pad = (v) => String(v).padStart(2, "0");
+    const dateValue = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const todayStr = dateValue(now);
+    const isFullDate = (d) => d.getFullYear() === 2026 && d.getMonth() === 11 && [5, 12, 19, 25].includes(d.getDate());
+    const availableCountFor = (d) => (d.getDate() % 3) + 1;
+
+    function renderCalendar() {
+      monthLabel.textContent = new Intl.DateTimeFormat("th-TH", { month: "long", year: "numeric" }).format(month);
+      prevBtn.disabled = month <= firstMonth;
+      daysContainer.replaceChildren();
+      const firstDay = new Date(month.getFullYear(), month.getMonth(), 1);
+      const sundayOffset = firstDay.getDay();
+      const dayCount = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+      for (let i = 0; i < sundayOffset; i += 1) {
+        const spacer = document.createElement("span");
+        spacer.className = "day-spacer";
+        daysContainer.append(spacer);
+      }
+      for (let day = 1; day <= dayCount; day += 1) {
+        const date = new Date(month.getFullYear(), month.getMonth(), day);
+        const dv = dateValue(date);
+        const status = dv < todayStr ? "past" : isFullDate(date) ? "full" : "available";
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "day";
+        btn.dataset.status = status;
+        if (dv === todayStr) btn.dataset.today = "true";
+        btn.disabled = status !== "available";
+        btn.setAttribute("aria-pressed", String(Boolean(selectedDate && dateValue(selectedDate) === dv)));
+        const sub = status === "available" ? `${availableCountFor(date)} คัน` : status === "full" ? "เต็ม" : "";
+        btn.innerHTML = `<span class="day-number">${day}</span>${dv === todayStr ? '<span class="today-tag">วันนี้</span>' : ""}${sub ? `<span class="day-count">${sub}</span>` : ""}`;
+        if (status === "available") btn.addEventListener("click", () => selectDate(date));
+        daysContainer.append(btn);
+      }
+    }
+
+    function selectDate(date) {
+      selectedDate = date;
+      startInput.value = `${dateValue(date)}T08:00`;
+      const nextDay = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
+      endInput.value = `${dateValue(nextDay)}T17:00`;
+      rangePanel.hidden = false;
+      resultsSection.hidden = true;
+      renderCalendar();
+      rangePanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+
+    prevBtn.addEventListener("click", () => { if (month > firstMonth) { month = new Date(month.getFullYear(), month.getMonth() - 1, 1); renderCalendar(); } });
+    nextBtn.addEventListener("click", () => { month = new Date(month.getFullYear(), month.getMonth() + 1, 1); renderCalendar(); });
+
+    document.querySelector("#calendar-search").addEventListener("click", () => {
+      if (!selectedDate) return;
+      resultsSection.hidden = false;
+      resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+
+    document.querySelectorAll(".book-car").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".vehicle").forEach((v) => v.classList.remove("is-selected"));
+        document.querySelectorAll(".book-car").forEach((b) => {
+          b.classList.remove("selected");
+          const isPending = b.closest(".vehicle").dataset.vehicleId === "v4";
+          b.textContent = isPending ? "จองรถคันนี้ (คิวสำรอง)" : "จองรถคันนี้";
+        });
+        const card = btn.closest(".vehicle");
+        card.classList.add("is-selected");
+        btn.classList.add("selected");
+        btn.textContent = "เลือกคันนี้ ✓";
+        selectedVehicle = { name: card.dataset.vehicleName, plate: card.dataset.vehiclePlate };
+        document.querySelector("#selected-car-summary").textContent = `${selectedVehicle.name} · ทะเบียน ${selectedVehicle.plate}`;
+        document.querySelector("#selected-period-summary").textContent = `รับ ${startInput.value.replace("T", " ")} · คืน ${endInput.value.replace("T", " ")}`;
+        formPanel.hidden = false;
+        formPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    });
+
+    function setRequestType(type) {
+      requestType = type;
+      document.querySelector("#choose-booking").setAttribute("aria-pressed", String(type === "booking"));
+      document.querySelector("#choose-maintenance").setAttribute("aria-pressed", String(type === "maintenance"));
+      document.querySelector("#booking-fields").hidden = type !== "booking";
+      document.querySelector("#maintenance-fields").hidden = type !== "maintenance";
+      document.querySelector("#form-title").textContent = type === "booking" ? "ยืนยันการจองรถ" : "ส่งคำขอซ่อมรถ";
+    }
+    document.querySelector("#choose-booking").addEventListener("click", () => setRequestType("booking"));
+    document.querySelector("#choose-maintenance").addEventListener("click", () => setRequestType("maintenance"));
+
+    regionSelect.addEventListener("change", () => {
+      const list = provincesByRegion[regionSelect.value] || [];
+      provinceSelect.replaceChildren();
+      if (!list.length) {
+        provinceSelect.disabled = true;
+        provinceSelect.add(new Option("กรุณาเลือกภาคก่อน", ""));
+        return;
+      }
+      provinceSelect.disabled = false;
+      provinceSelect.add(new Option("เลือกจังหวัด", ""));
+      list.forEach((p) => provinceSelect.add(new Option(p, p)));
+    });
+
+    const confirmDialog = document.querySelector("#confirm-submit-dialog");
+    function commitSubmission() {
+      if (requestType === "booking" && selectedVehicle) {
+        const records = JSON.parse(localStorage.getItem("bambam.carBooking.bookings") || sessionStorage.getItem("bambam.carBooking.bookings") || "[]");
+        records.push({
+          id: `booking-session-${Date.now()}`,
+          bookingNumber: `CB-2569-${String(Date.now()).slice(-6)}`,
+          vehicle: selectedVehicle.name,
+          plate: selectedVehicle.plate.split(" ").slice(0, 2).join(" "),
+          vehicleProvince: selectedVehicle.plate.split(" ").slice(2).join(" "),
+          period: `รับ ${startInput.value.replace("T", " ")} · คืน ${endInput.value.replace("T", " ")}`,
+          state: "pendingApproval",
+          requesterName: "กมล",
+          requesterEmail: "kamon@scg.com",
+          phone: document.querySelector("#contact-phone").value,
+          province: provinceSelect.value,
+          destination: document.querySelector("#destination").value,
+          costCenter: document.querySelector("#cost-center").value,
+          extra: document.querySelector("#details").value || "—",
+          approverName: "ผู้อนุมัติ",
+          approver: document.querySelector("#approver-select").value
+        });
+        localStorage.setItem("bambam.carBooking.bookings", JSON.stringify(records));
+        sessionStorage.setItem("bambam.carBooking.bookings", JSON.stringify(records));
+      }
+      const toast = document.querySelector("#toast");
+      toast.textContent = requestType === "booking" ? "ส่งคำขอจองรถแล้ว · กำลังกลับไปหน้ารายการจองของฉัน" : "ส่งคำขอซ่อมรถแล้ว";
+      toast.hidden = false;
+      setTimeout(() => { window.location.href = "S01-availability.html"; }, 900);
+    }
+
+    document.querySelector("#inline-booking-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      document.querySelector("#confirm-submit-desc").textContent = requestType === "booking"
+        ? `ต้องการยืนยันการส่งคำขอจอง ${selectedVehicle?.name || "รถ"} ใช่หรือไม่?`
+        : "ต้องการยืนยันการส่งคำขอซ่อมรถใช่หรือไม่?";
+      confirmDialog.showModal();
+    });
+    document.querySelector("#cancel-confirm-submit").addEventListener("click", () => confirmDialog.close());
+    document.querySelector("#ok-confirm-submit").addEventListener("click", () => {
+      confirmDialog.close();
+      commitSubmission();
+    });
+
+    renderCalendar();
+  </script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 {
   "name": "BAMBAM",
   "summary": "ศูนย์รวมบริการที่ทำงานของพนักงาน: แจ้งซ่อม จองรถ และจองห้องประชุม",
-  "modules": ["repair", "settings"],
+  "modules": ["repair", "car_booking", "settings"],
   "theme": { "primary": "#2741FA", "primaryDark": "#6B7FFF" },
   "actors": {
     "user":  { "name": "พนักงาน",     "lane": "ผู้แจ้ง / พนักงาน", "sub": "ทุก role",          "color": "#2741FA", "dark": "#8C9BFF" },
