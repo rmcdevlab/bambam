@@ -15,6 +15,7 @@ const schema = z.object({
   DATABASE_URL: z.string().url(),
   AOK_SECRET_KEY_HASH: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   AOK_EMPLOYEE_CODE: z.string().min(1).optional(),
+  AOK_SSO_REDIRECT_URI: z.literal("http://localhost:3000/api/auth/callback/rmc-sso").default("http://localhost:3000/api/auth/callback/rmc-sso"),
   APP_SESSION_SECRET: z.string().min(32),
   APP_SESSION_TTL: z.string().default("12h"),
   SSO_CLOCK_SKEW: z.string().default("60s"),
@@ -62,13 +63,29 @@ const schema = z.object({
   // Base URL of links in e-mails, incl. the base path. Owner 2026-12-01: mails always link to the production app.
   APP_PUBLIC_URL: z.string().url().default("https://rmc.cipcloud.net/bambam"),
 });
+// Local OIDC initiation needs neither a database nor the provider client secret.
+export function authConfig(source: Record<string, string | undefined> = process.env) {
+  if (!isAok(source)) return parseConfig(source);
+  const parsed = schema.pick({ APP_SESSION_SECRET: true, SSO_ISSUER: true,
+    SSO_AUTHORIZE_URL: true, SSO_END_SESSION_URL: true, SSO_CLIENT_ID: true,
+    SSO_REDIRECT_URI: true, SSO_POST_LOGOUT_REDIRECT_URI: true, SSO_SCOPE: true,
+  }).safeParse(source);
+  if (!parsed.success) throw new Error("Invalid AOK SSO configuration");
+  const c = parsed.data;
+  if (c.SSO_REDIRECT_URI !== "http://localhost:3000/api/auth/callback/rmc-sso" ||
+      c.SSO_POST_LOGOUT_REDIRECT_URI !== "http://localhost:3000/signed-out") throw new Error("AOK requires registered localhost SSO redirects");
+  for (const key of ["SSO_AUTHORIZE_URL", "SSO_END_SESSION_URL"] as const) {
+    if (new URL(c[key]).origin !== c.SSO_ISSUER) throw new Error("Invalid AOK SSO provider origin");
+  }
+  return c;
+}
+
 export function parseConfig(source: Record<string, string | undefined>) {
   if (isAok(source)) throw new Error("Database configuration is unavailable in API mode");
   const parsed = schema.safeParse(source);
   // Never include input values in configuration errors.
   if (!parsed.success) throw new Error(`Invalid server configuration: ${parsed.error.issues.map(i => i.path.join(".")).join(", ")}`);
   const c = parsed.data;
-  if (!!c.AOK_SECRET_KEY_HASH !== !!c.AOK_EMPLOYEE_CODE) throw new Error("AOK_SECRET_KEY_HASH and AOK_EMPLOYEE_CODE must be configured together");
   if (c.APP_ENV !== "development" && !c.PHOTO_STORAGE_DIR) throw new Error("PHOTO_STORAGE_DIR is required outside development");
   const sessionTTL = duration(c.APP_SESSION_TTL), clockSkew = duration(c.SSO_CLOCK_SKEW);
   const autoClose = duration(c.REPAIR_AUTO_CLOSE_AFTER);

@@ -1,6 +1,6 @@
 import { appPath, stripBasePath } from "@/lib/app-path";
 import { NextResponse, type NextRequest } from "next/server";
-import { isAok, isLoopback } from "@/lib/aok-mode";
+import { AOK_SESSION_PREFIX, isAok, isLoopback } from "@/lib/aok-mode";
 
 // Frontend auth gate (docs/shared/integrations/sso.md). It only checks that a
 // session cookie exists; the API validates the session on every request.
@@ -14,14 +14,18 @@ const PUBLIC_PATHS = ["/login", "/signed-out"];
 export function proxy(request: NextRequest) {
   if (isAok()) {
     if (!isLoopback(request.nextUrl.hostname)) return new NextResponse("Local API mode requires loopback", { status: 403 });
-    if (request.nextUrl.pathname === "/login") return NextResponse.redirect(new URL(appPath("/"), request.url));
-    return NextResponse.next();
+    // OIDC redirects are registered on localhost; keep the flow cookie on that host.
+    if (request.nextUrl.hostname !== "localhost") {
+      const url = new URL(request.url); url.hostname = "localhost";
+      return NextResponse.redirect(url);
+    }
   }
   // Mock mode (UI built without the backend): no session exists, let everything through.
   if (process.env.NEXT_PUBLIC_USE_MOCKS === "true") return NextResponse.next();
 
   const { pathname, search } = request.nextUrl;
-  const hasSession = Boolean(request.cookies.get(SESSION_COOKIE)?.value);
+  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  const hasSession = isAok() ? Boolean(token?.startsWith(AOK_SESSION_PREFIX)) : Boolean(token);
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
   if (isPublic) {

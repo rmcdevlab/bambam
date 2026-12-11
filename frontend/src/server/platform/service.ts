@@ -9,17 +9,18 @@ import * as repo from "./repository";
 import type { NextRequest } from "next/server";
 import { AOK_HEADER, aokReadPath, validAokKey } from "./aok";
 import { stripBasePath } from "@/lib/app-path";
+import { AOK_SESSION_HEADER } from "@/lib/aok-mode";
 export async function resolveRequest(request: NextRequest) {
   if (!request.headers.has(AOK_HEADER)) return resolveSession(request.cookies.get("bam_session")?.value);
   if (request.method !== "GET" || !aokReadPath(stripBasePath(request.nextUrl.pathname))) {
     throw new ApiError("forbidden", "AOK_READ_ONLY", "API credential is read-only");
   }
   const c = config();
-  if (!validAokKey(request.headers.get(AOK_HEADER)!, c.AOK_SECRET_KEY_HASH) || !c.AOK_EMPLOYEE_CODE) {
-    throw new ApiError("unauthenticated", "UNAUTHENTICATED", "invalid API credential");
+  if (!validAokKey(request.headers.get(AOK_HEADER)!, c.AOK_SECRET_KEY_HASH)) {
+    throw new ApiError("unauthenticated", "AOK_CREDENTIAL_REJECTED", "invalid API credential");
   }
-  const user = effective(await repo.findUserByEmployeeCode(c.AOK_EMPLOYEE_CODE));
-  return { user, origin: null };
+  const principal = await repo.findSession(request.headers.get(AOK_SESSION_HEADER) ?? undefined, true);
+  return { ...principal, user: effective(principal.user) };
 }
 export { createSession, deleteSession, assignSuperAdmins } from "./repository";
 export type { User } from "./repository";

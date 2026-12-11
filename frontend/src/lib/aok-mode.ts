@@ -1,4 +1,9 @@
 // Server environment only. This flag must never be a NEXT_PUBLIC variable.
+// The dot cannot occur in normal base64url tokens. Hashing the entire token
+// prevents removing the prefix to turn a read session into a write session.
+export const AOK_SESSION_PREFIX = "aok.";
+export const AOK_SESSION_HEADER = "x-bambam-aok-session";
+
 export function isAok(source: Record<string, string | undefined> = process.env): boolean {
   const value = source.is_aok;
   if (value !== undefined && value !== "true" && value !== "false") throw new Error("Invalid is_aok");

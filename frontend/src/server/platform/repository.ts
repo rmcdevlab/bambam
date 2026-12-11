@@ -4,6 +4,7 @@ import { pool } from "./db";
 import { config } from "./config";
 import { ApiError, unauthenticated } from "./errors";
 import { hashToken, randomToken } from "./crypto";
+import { AOK_SESSION_PREFIX } from "@/lib/aok-mode";
 
 export interface User {
   id: string; employee_code: string; first_name_th: string | null; last_name_th: string | null;
@@ -25,15 +26,15 @@ export async function findUser(id: string, db: Pick<PoolClient, "query"> = pool(
   if (!rows[0]) throw new ApiError("not_found", "USER_NOT_FOUND", "user not found");
   return rows[0];
 }
-export async function findSession(token: string | undefined) {
-  if (!token) throw unauthenticated();
+export async function findSession(token: string | undefined, readOnly = false) {
+  if (!token || token.startsWith(AOK_SESSION_PREFIX) !== readOnly) throw unauthenticated();
   const { rows } = await pool().query<{ user_id: string; origin_user_id: string | null }>(
     "SELECT user_id, origin_user_id FROM platform.sessions WHERE token_hash=$1 AND expires_at>now()", [hashToken(token)]);
   if (!rows[0]) throw unauthenticated();
   return { user: await findUser(rows[0].user_id), origin: rows[0].origin_user_id };
 }
-export async function createSession(userId: string, origin: string | null = null, db: Pick<PoolClient, "query"> = pool()) {
-  const token = randomToken(), expires = new Date(Date.now() + config().sessionTTL * 1000);
+export async function createSession(userId: string, origin: string | null = null, db: Pick<PoolClient, "query"> = pool(), readOnly = false) {
+  const token = (readOnly ? AOK_SESSION_PREFIX : "") + randomToken(), expires = new Date(Date.now() + config().sessionTTL * 1000);
   await db.query("INSERT INTO platform.sessions(token_hash,user_id,origin_user_id,expires_at) VALUES($1,$2,$3,$4)", [hashToken(token), userId, origin, expires]);
   return { token, expires };
 }

@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { NextRequest } from "next/server";
 import { aokConfig, aokReadPath, AOK_HEADER, forwardAok, validAokKey } from "./aok";
-import { isAok } from "@/lib/aok-mode";
+import { AOK_SESSION_HEADER, AOK_SESSION_PREFIX, isAok } from "@/lib/aok-mode";
 import { parseConfig } from "./config";
 import { pool } from "./db";
 import { resolveRequest } from "./service";
 import { testConfig } from "./test-config";
 
 const key = "a".repeat(64), hash = createHash("sha256").update(key).digest("hex");
+const token = AOK_SESSION_PREFIX + "s".repeat(43);
 const original = { ...process.env };
 test.afterEach(() => { process.env = { ...original }; });
 const mode = () => {
@@ -28,7 +29,7 @@ test("API mode validates independently of database and SSO config and fails clos
   mode();
   assert.throws(() => pool(), /disabled in API mode/);
   assert.throws(() => parseConfig({ ...testConfig, is_aok: "true" }), /unavailable in API mode/);
-  assert.throws(() => parseConfig({ ...testConfig, AOK_SECRET_KEY_HASH: hash }), /configured together/);
+  assert.equal(parseConfig({ ...testConfig, AOK_SECRET_KEY_HASH: hash }).AOK_SECRET_KEY_HASH, hash);
   assert.equal(parseConfig(testConfig).DATABASE_URL, testConfig.DATABASE_URL);
 });
 
@@ -49,7 +50,7 @@ test("read allowlist rejects auth, dev, internal, unknown and encoded path escap
 test("forwarder preserves query/binary response and isolates credentials and response headers", async () => {
   mode();
   const request = new NextRequest("http://127.0.0.1:3000/api/v1/repair/photos/id?size=thumb", {
-    headers: { cookie: "bam_session=private", authorization: "Bearer hostile", [AOK_HEADER]: "hostile", "x-forwarded-host": "evil.test" },
+    headers: { cookie: `bam_session=${token}`, authorization: "Bearer hostile", [AOK_HEADER]: "hostile", [AOK_SESSION_HEADER]: "hostile", "x-forwarded-host": "evil.test" },
   });
   const response = await forwardAok(request, async (input, init) => {
     assert.equal(String(input), "https://rmc.cipcloud.net/bambam/api/v1/repair/photos/id?size=thumb");
@@ -57,8 +58,9 @@ test("forwarder preserves query/binary response and isolates credentials and res
     assert.equal(init?.cache, "no-store");
     const headers = new Headers(init?.headers);
     assert.equal(headers.get(AOK_HEADER), key);
+    assert.equal(headers.get(AOK_SESSION_HEADER), token);
     for (const name of ["cookie", "authorization", "x-forwarded-host"]) assert.equal(headers.get(name), null);
-    return new Response(new Uint8Array([0, 255, 17]), { headers: { "content-type": "image/png", "set-cookie": "secret=value", location: "https://evil.test" } });
+    return new Response(new Uint8Array([0, 255, 17]), { headers: { "content-type": "image/png", "set-cookie": "secret=value", location: "https://evil.test", "X-Bambam-Aok-Protocol": "2" } });
   });
   assert.deepEqual(new Uint8Array(await response.arrayBuffer()), new Uint8Array([0, 255, 17]));
   assert.equal(response.headers.get("content-type"), "image/png");
@@ -83,13 +85,13 @@ test("forwarder blocks writes, external clients, cross-origin callers and intern
 
 test("upstream errors are preserved; redirects and network errors do not fall back to DB", async () => {
   mode();
-  const request = new NextRequest("http://localhost:3000/api/v1/me");
+  const request = new NextRequest("http://localhost:3000/api/v1/me", { headers: { cookie: `bam_session=${token}` } });
   for (const status of [403, 404, 500]) {
     const response = await forwardAok(request, async () => Response.json({ error: { code: "EXPECTED" } }, { status }));
     assert.equal(response.status, status);
     assert.equal((await response.json()).error.code, "EXPECTED");
   }
-  const rejected = await forwardAok(request, async () => Response.json({ error: { code: "UNAUTHENTICATED" } }, { status: 401 }));
+  const rejected = await forwardAok(request, async () => Response.json({ error: { code: "AOK_CREDENTIAL_REJECTED" } }, { status: 401 }));
   assert.equal(rejected.status, 502);
   assert.equal((await rejected.json()).error.code, "AOK_CREDENTIAL_REJECTED");
   assert.equal((await forwardAok(request, async () => new Response(null, { status: 302, headers: { location: "https://evil.test" } }))).status, 502);
@@ -99,27 +101,33 @@ test("upstream errors are preserved; redirects and network errors do not fall ba
   assert.throws(() => pool(), /disabled in API mode/);
 });
 
-test("API principal reloads permissions per request and cannot override identity with cookies or headers", async () => {
+test("API principal follows the read session and reloads permissions without fixed-user fallback", async () => {
   process.env = { ...testConfig, NODE_ENV: "test", AOK_SECRET_KEY_HASH: hash, AOK_EMPLOYEE_CODE: "READ-USER" };
   const db = pool(), originalQuery = db.query;
   let permissions = ["repair.ticket.view_all"], calls = 0;
   // Only the principal SELECT is stubbed; the real permission registry and request resolver run.
   db.query = (async (sql: string, args: unknown[]) => {
     calls++;
-    assert.ok(sql.includes("WHERE u.employee_code=$1 AND NOT u.is_demo"));
-    assert.deepEqual(args, ["READ-USER"]);
-    return { rows: [{ id: "principal", employee_code: "READ-USER", role: "admin", permissions }] };
+    if (sql.includes("FROM platform.sessions")) {
+      assert.deepEqual(args, [createHash("sha256").update(token).digest()]);
+      return { rows: [{ user_id: "sso-person", origin_user_id: null }] };
+    }
+    assert.ok(sql.includes("WHERE u.id=$1"));
+    assert.deepEqual(args, ["sso-person"]);
+    return { rows: [{ id: "sso-person", employee_code: "SSO-USER", role: "admin", permissions }] };
   }) as typeof db.query;
   try {
-    const request = new NextRequest("https://prod.test/api/v1/me", { headers: { [AOK_HEADER]: key, cookie: "bam_session=other-user", "x-employee-code": "OTHER" } });
+    const request = new NextRequest("https://prod.test/api/v1/me", { headers: { [AOK_HEADER]: key, [AOK_SESSION_HEADER]: token, cookie: "bam_session=other-user", "x-employee-code": "OTHER" } });
     assert.deepEqual((await resolveRequest(request)).user.permissions, permissions);
     permissions = [];
     assert.deepEqual((await resolveRequest(request)).user.permissions, []);
-    assert.equal(calls, 2);
+    assert.equal(calls, 4);
+    await assert.rejects(resolveRequest(new NextRequest("https://prod.test/api/v1/me", { headers: { [AOK_HEADER]: key } })), /no or expired session/);
+    assert.equal(calls, 4);
     process.env.AOK_SECRET_KEY_HASH = "b".repeat(64);
     await assert.rejects(resolveRequest(request), /invalid API credential/);
-    assert.equal(calls, 2);
+    assert.equal(calls, 4);
     await assert.rejects(resolveRequest(new NextRequest("https://prod.test/api/v1/repair/tickets", { method: "POST", headers: { [AOK_HEADER]: key } })), /read-only/);
-    assert.equal(calls, 2);
+    assert.equal(calls, 4);
   } finally { db.query = originalQuery; }
 });
