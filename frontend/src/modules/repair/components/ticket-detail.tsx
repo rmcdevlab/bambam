@@ -504,8 +504,12 @@ function ResultTab({ ticket, viewer, story }: { ticket: TicketDetail; viewer: St
   const result = ticket.result && (ticket.status !== "in_progress" || ticket.step === "reworking") ? ticket.result : null;
   const rework = ticket.step === "reworking";
   const closed = ticket.status === "closed";
+  // Owner 2026-12-11: a job the team closed itself (CR-079 team-close, or reported already done) has no technician
+  // result — its note and after photos live on the team_handled event, so show those as the result instead.
+  const team = !result && closed && ticket.closedReason === "team_handled"
+    ? ticket.timeline.filter((e) => e.type === "team_handled").at(-1) : undefined;
   const [StatusIcon, statusText, statusTone] = rework ? [RotateCcw, "อยู่ระหว่างแก้ไข", "text-status-rework"]
-    : result ? [CircleCheck, "บันทึกผลแล้ว", "text-success"]
+    : result || team ? [CircleCheck, "บันทึกผลแล้ว", "text-success"]
       : closed ? [FolderCheck, "ไม่มีบันทึกผลซ่อม", "text-muted-foreground"] : [Clock, "รอผลการซ่อม", "text-muted-foreground"];
   const waiting = viewer === "technician" ? "ผู้แจ้ง" : you;
   return <div>
@@ -523,6 +527,10 @@ function ResultTab({ ticket, viewer, story }: { ticket: TicketDetail; viewer: St
           {/* CR-062: staff only — the server sends `cost` to technicians / Admin only. */}
           {result.cost && <p className="mt-2 inline-flex items-start gap-1.5 rounded-md border bg-card px-2.5 py-1.5 text-sm leading-5">
             <Receipt className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden /><span><span className="text-muted-foreground">ค่าใช้จ่าย </span><b className="font-medium">{costText(result.cost)}</b></span></p>}
+        </> : team ? <>
+          <h3 className="text-[13px] leading-5 font-medium text-muted-foreground">สิ่งที่ทีมดำเนินการ</h3>
+          <p className="mt-1 text-[15px] leading-relaxed whitespace-pre-wrap wrap-break-word">{team.note || "ทีมดำเนินการเองแล้ว"}</p>
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">{[team.actor?.name ?? "ทีม", `${shortDate(team.at, true)} เวลา ${timeOf(team.at)} น.`].join(" · ")}</p>
         </> : closed ? <>
           <h3 className="text-[13px] leading-5 font-medium text-muted-foreground">งานนี้ปิดโดยไม่มีบันทึกผลซ่อม</h3>
           <p className="mt-1 text-[15px] leading-relaxed">{closedLine(ticket)}</p>
@@ -537,7 +545,7 @@ function ResultTab({ ticket, viewer, story }: { ticket: TicketDetail; viewer: St
     </div>}
     <div className="grid gap-5 px-4 py-5 sm:grid-cols-2 sm:gap-x-8 sm:gap-y-4 sm:px-7">
       <PhotoSet title="ก่อนซ่อม" from={`จาก${you}`} photos={ticket.photos} empty="ไม่มีรูปแนบ" />
-      <PhotoSet title={rework ? "หลังซ่อมครั้งก่อน" : "หลังซ่อม"} from="จากช่าง" photos={result?.photos ?? []}
+      <PhotoSet title={rework ? "หลังซ่อมครั้งก่อน" : "หลังซ่อม"} from={team ? "จากทีม" : "จากช่าง"} photos={result?.photos ?? team?.photos ?? []}
         empty={result || closed ? "ไม่มีรูปหลังซ่อม" : "รอช่างบันทึกผลการซ่อม"} pending={!result && !closed} />
     </div>
     {closed && ticket.closedReason === "confirmed" && ticket.rating && <div className="mx-4 mb-5 rounded-lg bg-muted/60 px-4 py-3 text-sm sm:mx-7">

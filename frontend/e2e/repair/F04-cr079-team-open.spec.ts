@@ -80,6 +80,15 @@ test.describe("housekeeper lead", () => {
     expect(closed.timeline[0].photos).toHaveLength(1);
     expect(closed.allowedActions).toContain("handover");
     expect(closed.allowedActions).not.toContain("team_close");
+
+    // Owner 2026-12-11: ผลการซ่อม shows the team's note and its after photo under หลังซ่อม.
+    await page.reload();
+    await page.getByRole("tab", { name: "ผลการซ่อม" }).click();
+    const result = page.getByRole("tabpanel", { name: "ผลการซ่อม" });
+    await expect(result.getByText("สิ่งที่ทีมดำเนินการ")).toBeVisible();
+    await expect(result.getByText("เช็ดพื้นและวางป้ายระวังลื่นแล้ว")).toBeVisible();
+    await expect(result.getByText("จากทีม")).toBeVisible();
+    await expect(result.getByRole("button", { name: /^ขยายรูปหลังซ่อม 1 จาก 1/ })).toBeVisible();
   });
 });
 

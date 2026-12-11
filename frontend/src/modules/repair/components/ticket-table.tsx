@@ -36,7 +36,12 @@ export function daysSince(iso: string, now = new Date()) {
   return Math.max(0, Math.round((day(now) - day(new Date(iso))) / 86_400_000));
 }
 
-export function Elapsed({ createdAt, inline = false }: { createdAt: string; inline?: boolean }) {
+/** Owner 2026-12-11: once the repair result is sent (รอประเมินความพึงพอใจ) or the job is closed, the age is no longer a warning. */
+export const settledStep = (step: TicketRow["step"]) => step === "awaiting_rating" || step === "closed";
+
+export function Elapsed({ createdAt, inline = false, settled = false }: { createdAt: string; inline?: boolean; settled?: boolean }) {
+  // Settled jobs: only when it was reported, no day count / ค้างนาน.
+  if (settled) return <time dateTime={createdAt} className={cn("text-muted-foreground", inline ? "text-xs leading-5" : "block text-sm leading-6")}>แจ้งเมื่อ {shortDate(createdAt, true)}</time>;
   const days = daysSince(createdAt);
   const old = days >= AGE_OLD;
   const text = days === 0 ? "แจ้งวันนี้" : old ? `${days} วัน · ค้างนาน` : `${days} วันผ่านมาแล้ว`;
@@ -94,7 +99,7 @@ export const ticketColumns = {
   title: <T extends TicketRow>(note?: (t: T) => ReactNode): Column<T> => ({ key: "title", header: "เรื่องที่แจ้ง / เลขที่งาน", className: "w-[30%]", cell: (t) => <TicketTitle ticket={t} compact note={note?.(t)} /> }),
   place: <T extends TicketRow>(): Column<T> => ({ key: "place", header: "สถานที่", className: "w-[17%]", cell: (t) => <TicketPlace ticket={t} /> }),
   status: <T extends TicketRow>(caption: (t: T) => ReactNode): Column<T> => ({ key: "status", header: "สถานะล่าสุด", className: "w-[19%]", cell: (t) => <TicketStatus ticket={t} caption={caption(t)} /> }),
-  elapsed: <T extends TicketRow>(): Column<T> => ({ key: "elapsed", header: "ระยะเวลาที่แจ้ง", className: "w-[16%]", cell: (t) => t.createdAt ? <Elapsed createdAt={t.createdAt} /> : null }),
+  elapsed: <T extends TicketRow>(): Column<T> => ({ key: "elapsed", header: "ระยะเวลาที่แจ้ง", className: "w-[16%]", cell: (t) => t.createdAt ? <Elapsed createdAt={t.createdAt} settled={settledStep(t.step)} /> : null }),
   priority: <T extends TicketRow>(): Column<T> => ({ key: "priority", header: "ความเร่งด่วน", className: "w-[10%]", cell: (t) => t.priority ? <PriorityBadge priority={t.priority} /> : null }),
   action: <T extends TicketRow>(render: (t: T) => ReactNode, header = "รายละเอียด", className = "w-[8%] text-right"): Column<T> => ({ key: "action", header, className, cell: render }),
 };
@@ -120,7 +125,7 @@ export function TicketCard({ ticket, caption, meta, action, highlight, note }: {
         <TicketLink href={ticketHref(ticket.id)} className="line-clamp-2 text-base leading-6 font-semibold outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/30">{ticket.title}</TicketLink>
         <p className="text-sm leading-6">{ticket.building.name} · {placeLine(ticket)}</p>
         <p className="text-xs leading-5 text-muted-foreground">{categoryName(ticket)}</p>
-        {ticket.createdAt && <div className="mt-1.5"><Elapsed createdAt={ticket.createdAt} inline /></div>}
+        {ticket.createdAt && <div className="mt-1.5"><Elapsed createdAt={ticket.createdAt} inline settled={settledStep(ticket.step)} /></div>}
         {meta && <div className="mt-1 text-xs leading-5 text-muted-foreground">{meta}</div>}
       </div>
     </div>
