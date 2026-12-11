@@ -89,7 +89,13 @@ old principal as a fallback. (CR-086)
 Automated checks: npm run test:server, npm run typecheck, npm run lint,
 npm run build. Auth tests mock only the SSO provider and SQL adapter; the real
 callback, token validation, local session store and production role resolution
-run. Full real-account browser/per-user data checks remain UAT after API rollout.
+run. The combined release was activated on 2026-12-11 (initial verified source 5ad8878,
+Actions 48700619729). Retrying the existing local browser session loaded the real
+signed-in Superadmin and production data successfully. A cookie-free live local
+logout probe returned 303 directly to configured SSO; the complete provider
+End Session browser round trip remains a manual UAT check. Final accepted tags
+repair-cr-086 / car_booking-cr-029 keep the documentation snapshot and both
+release branches aligned; application files are unchanged from the verified source.
 
 ## Rotate / return to database mode
 

@@ -2,12 +2,13 @@
 
 <!-- The module's memory. Agents update it at the end of every task. Keep under ~60 lines. -->
 
-**Phase:** P3 UI spec   **Stage:** F01/F02   **Updated:** 2026-12-11
+**Phase:** P3 UI spec   **Stage:** F01/F02 preview   **Updated:** 2026-12-11
 
 ## Now
 
+- CR-029 accepted/deployed 2026-12-11 with CR-086: existing UI preview merged into release/rent-car at 5ad8878; Actions 48700619729 passed, running revision verified. Final accepted reference: car_booking-cr-029 (documentation follow-up; application unchanged). No live booking backend or DB persistence.
 - Owner 2026-12-11 explicitly authorized merging/deploying the existing 9ea1120 frontend preview together with latest release and CR-086 SSO. CR-029 covers production asset-path compatibility only; browser-local booking data and pending API/plan questions remain unchanged. Legacy car decisions imported as D-205..D-232 (+21); references updated to avoid release-ID collisions.
-- F01 UI specs and mockup were accepted on 2026-11-26; S01/S03 revisions through CR-014, S04 under CR-015/CR-018, and S03 under CR-016/CR-017/CR-019 were accepted on 2026-11-27. CR-020, CR-022–CR-023, CR-025–CR-028 are applied and awaiting owner acceptance; CR-024 was reverted; CR-021 is accepted. S02 under CR-007 also awaits owner acceptance. CR-027/028 are mockup/spec changes only; no production code has been started.
+- F01 UI specs and mockup were accepted on 2026-11-26; S01/S03 revisions through CR-014, S04 under CR-015/CR-018, and S03 under CR-016/CR-017/CR-019 were accepted on 2026-11-27. CR-020, CR-022–CR-023, CR-025–CR-028 are applied and awaiting owner acceptance; CR-024 was reverted; CR-021 is accepted. S02 under CR-007 also awaits owner acceptance. CR-027/028 describe mockup/spec work; the existing frontend preview was subsequently deployed under CR-029. No production booking backend has been implemented.
 
 ## Next
 
@@ -15,7 +16,7 @@
 
 ## Done (current stage)
 
-- CR-029 release integration: existing UI merged with latest repair/dashboard and CR-086 local SSO; brand/preload paths support /bambam. Fixed two React effect lint errors (timer callback updates, keyed detail state). Typecheck/server tests/build pass; prefix-browser smoke passed list -> search/date/results -> details, with all vehicle/hero/map images loaded. No booking was submitted or production business data changed. Car data remains browser-local; no booking API/DB was added.
+- CR-029 integration checks pass: production-prefix build and typecheck, lint (0 errors, existing/native-img warnings), server tests 30 passed / 2 dedicated DB suites skipped; browser list -> search/date/results -> detail navigation and all hero/vehicle/map images load under /bambam. Two effect lint issues fixed (timer callback, keyed detail state). Live vehicle/map URLs return 200; booking API/DB remains absent. No booking was submitted during smoke checks.
 
 - `output/home-user-redesign/car-booking.html`: offline HTML using existing app tokens, disabled booking action and reserved personal-record area. Home service buttons also disabled. Checked at 7 widths in both app themes.
 - Owner confirmed internal BAMBAM booking, an approver email entered anew per request, cancellation before pickup while pending or approved, and pickup/return capture in the first frontend slice.
@@ -47,5 +48,7 @@
 - Availability and registration values in the F01 mockup are illustrative only; actual availability rules and vehicle data await the API contract.
 
 ## Stage log
+
+- 2026-12-11: owner explicitly accepted deployment of existing UI preview via CR-029; combined release activation verified (5ad8878, Actions 48700619729). Tags car_booking-cr-029 / repair-cr-086 keep the final report and both branches aligned; no P5 persistence stage started.
 
 <!-- one line per finished stage: Stage n — goal — accepted YYYY-MM-DD — tag <module>-stage-n -->
