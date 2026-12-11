@@ -215,11 +215,6 @@ export default function CarBookingPage() {
   }, []);
 
   useEffect(() => {
-    const t = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-
-  useEffect(() => {
     const load = () => {
       try {
         const raw = localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY) || "[]";
@@ -242,26 +237,32 @@ export default function CarBookingPage() {
   }, []);
 
   useEffect(() => {
-    setRecords((prev) => {
-      let changed = false;
-      const next = prev.map((r) => {
-        const createdAt = (r as BookingRecord & { createdAt?: number }).createdAt;
-        if (r.state === "pendingApproval" && createdAt && createdAt + 2 * 60 * 60 * 1000 <= nowMs) {
-          changed = true;
-          return { ...r, state: "notApproved" as BookingRecord["state"] };
+    const tick = () => {
+      const now = Date.now();
+      setNowMs(now);
+      setRecords((prev) => {
+        let changed = false;
+        const next = prev.map((r) => {
+          const createdAt = (r as BookingRecord & { createdAt?: number }).createdAt;
+          if (r.state === "pendingApproval" && createdAt && createdAt + 2 * 60 * 60 * 1000 <= now) {
+            changed = true;
+            return { ...r, state: "notApproved" as BookingRecord["state"] };
+          }
+          return r;
+        });
+        if (changed) {
+          try {
+            const json = JSON.stringify(next);
+            localStorage.setItem(STORAGE_KEY, json);
+            sessionStorage.setItem(STORAGE_KEY, json);
+          } catch { }
         }
-        return r;
+        return changed ? next : prev;
       });
-      if (changed) {
-        try {
-          const json = JSON.stringify(next);
-          localStorage.setItem(STORAGE_KEY, json);
-          sessionStorage.setItem(STORAGE_KEY, json);
-        } catch { }
-      }
-      return changed ? next : prev;
-    });
-  }, [nowMs]);
+    };
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const visibleRecords = useMemo(() => {
     const q = query.trim().toLowerCase();

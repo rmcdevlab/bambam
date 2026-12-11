@@ -2,7 +2,7 @@
 
 <!-- The module's memory. Agents update it at the end of every task. Keep under ~60 lines. -->
 
-**Phase:** P3 UI spec   **Stage:** F01/F02   **Updated:** 2026-11-30
+**Phase:** P3 UI spec   **Stage:** F01/F02   **Updated:** 2026-12-11
 
 ## Now
 
@@ -14,6 +14,8 @@
 - Get owner acceptance of revised S01 under CR-022/CR-023/CR-026–CR-028, S03/S04 under CR-027, S04 under CR-025, and S02 under CR-007/CR-020/CR-027; when creating the stage plan, include CR-007–CR-023 and CR-025–CR-028 rework (CR-024 was rejected), define booking-number, requester/approver, pickup-event, and persisted-status details in the API contract, and approve the plan before module code.
 
 ## Done (current stage)
+
+- CR-029 release integration: existing UI merged with latest repair/dashboard and CR-086 local SSO; brand/preload paths support /bambam. Fixed two React effect lint errors (timer callback updates, keyed detail state). Typecheck/server tests/build pass; prefix-browser smoke passed list -> search/date/results -> details, with all vehicle/hero/map images loaded. No booking was submitted or production business data changed. Car data remains browser-local; no booking API/DB was added.
 
 - `output/home-user-redesign/car-booking.html`: offline HTML using existing app tokens, disabled booking action and reserved personal-record area. Home service buttons also disabled. Checked at 7 widths in both app themes.
 - Owner confirmed internal BAMBAM booking, an approver email entered anew per request, cancellation before pickup while pending or approved, and pickup/return capture in the first frontend slice.

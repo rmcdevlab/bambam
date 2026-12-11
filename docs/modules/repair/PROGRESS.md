@@ -5,7 +5,7 @@
 ## Now
 
 - Latest release dashboard work a2e3df4 preserved: scope filter bar, satisfaction panel layout and team_working donut slice; prior checks typecheck/lint plus F21-cr076-sla 4 passed / 2 intentionally skipped. Full notes in progress/2026-12-10.md.
-- Owner authorized deployment and release alignment 2026-12-11. Merge the latest origin/release (dashboard updates a2e3df4) with corrected CR-086, verify the combined tree, then use the existing release pipeline. No force push or replacement of released dashboard work.
+- Owner authorized deployment/release alignment 2026-12-11, then explicitly included existing car UI 9ea1120 (CR-029) in release. Latest dashboard a2e3df4 preserved; first SSO-only workflow 48699125829 cancelled after scope changed. Combined candidate will update release/rent-car together without force push.
 - CR-086 (owner authorized 2026-12-11, size M): owner corrected the flow: SSO code exchange/UserInfo/logout run locally from private env; data/permissions come from production with verified SSO proof. Old production auth endpoints removed. API authorization rollout and real-account data UAT remain pending. Details/report: `changes/CR-086.md`.
 - AGENTS.md now permits Codex backend/contracts/docs work and treats an explicit user request as authorization without a second CR approval. D-203.
 - Pending owner reviews from 2026-12-10: CR-085 S11 status chips/actions; CR-084 SLA category CC, S06 hero, immediate transfer take and outdoor other zone; CR-083 responsible-Admin actions; CR-082 room plans/names and dashboard order. Full evidence and older pending items: `progress/2026-12-10.md` and their CR files.

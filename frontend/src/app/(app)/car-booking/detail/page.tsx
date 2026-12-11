@@ -102,9 +102,13 @@ const HISTORY_MAP: Record<string, Record<string, string>> = {
 };
 
 function DetailInner() {
-  const router = useRouter();
   const params = useSearchParams();
   const id = params.get("id") || "booking-002";
+  return <BookingDetail key={id} id={id} />;
+}
+
+function BookingDetail({ id }: { id: string }) {
+  const router = useRouter();
   const [booking, setBooking] = useState<Record<string, string>>({
     id,
     bookingNumber: "—",
@@ -135,18 +139,18 @@ function DetailInner() {
   const [pickupSuccess, setPickupSuccess] = useState(false);
 
   useEffect(() => {
-    setPickupSuccess(false);
-    setReturnSuccess(false);
-    setPickupConfirm(false);
-    setCancelConfirm(false);
-    setOdometerError("");
-    try {
-      const raw = JSON.parse(localStorage.getItem("bambam.carBooking.bookings") || "[]");
-      const found = raw.find((x: Record<string, string>) => x.id === id) || HISTORY_MAP[id];
-      if (found) setBooking(found);
-    } catch {
-      if (HISTORY_MAP[id]) setBooking(HISTORY_MAP[id]);
-    }
+    const load = () => {
+      try {
+        const raw = JSON.parse(localStorage.getItem("bambam.carBooking.bookings") || "[]");
+        const found = raw.find((x: Record<string, string>) => x.id === id) || HISTORY_MAP[id];
+        if (found) setBooking(found);
+      } catch {
+        if (HISTORY_MAP[id]) setBooking(HISTORY_MAP[id]);
+      }
+    };
+    load();
+    window.addEventListener("storage", load);
+    return () => window.removeEventListener("storage", load);
   }, [id]);
 
   const [pickupPart, returnPart] = (booking.period || "").split(/\s*[·–]\s*/);
