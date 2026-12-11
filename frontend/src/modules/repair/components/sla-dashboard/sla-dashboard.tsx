@@ -3,12 +3,10 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
-  ArrowRight, Building2, Calendar, CalendarCheck, CalendarClock, ChartColumn, ChartPie, CircleCheck, ClipboardList, Clock3, Download, HardHat,
-  Hourglass, Info, LayoutGrid, Layers, ListChecks, MapPin, RotateCw, Star, Stethoscope, Table2, Target, Timer, TrendingUp, TriangleAlert,
-  UserRound, UsersRound,
+  ArrowRight, Building2, CalendarCheck, CalendarClock, ChartColumn, ChartPie, CircleCheck, ClipboardList, Clock3, Download, HardHat,
+  Hourglass, Info, LayoutGrid, ListChecks, MapPin, RotateCw, Star, Stethoscope, Table2, Target, Timer, TrendingUp, TriangleAlert,
 } from "lucide-react";
 import { useCurrentUser } from "@/components/shared/me-provider";
-import { FilterPill } from "@/components/shared/filter-pill";
 import { MascotPanel } from "@/components/shared/mascot";
 import { PriorityBadge } from "@/components/shared/priority-indicator";
 import { EmptyState, ErrorState, ForbiddenState } from "@/components/shared/states";
@@ -20,13 +18,14 @@ import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { getSlaDashboard } from "../../api";
 import { errorCode } from "../../errors";
-import type { DashboardPeriod, DashboardQuery, DashboardSource, DashboardWatchItem, SlaDashboard } from "../../types";
+import type { DashboardQuery, DashboardWatchItem, SlaDashboard } from "../../types";
 import { CategoryTile } from "../category-icon";
 import { dayLabel, ticketHref } from "../ticket-presentation";
+import { DashboardFilters } from "./dashboard-filters";
 import { AgingChart, Donut, TrendChart, type DonutPart } from "./sla-charts";
 
 // CR-074 แดชบอร์ด (owner 2026-12-08) = mockup `docs/modules/repair/ui/mockups/dashboard-sla.html`: page heading +
-// รีเฟรช / ส่งออก · FilterPill row (ช่วงเวลา · อาคาร · ชั้น · ประเภทงาน · ผู้รับผิดชอบ) · 3 KPI panels · แนวโน้ม / สถานะ /
+// รีเฟรช / ส่งออก · filter bar (owner 2026-12-11, `dashboard-filters.tsx`; was a FilterPill row) · 3 KPI panels · แนวโน้ม / สถานะ /
 // อายุงาน charts · SLA Watchlist + ความพึงพอใจ + BAM Smart Insights. Every number comes from #44. For whoever sees S11.
 // CR-076 (owner 2026-12-09): SLA = the expected date the technician set (no settings); filter การแก้ไข (ส่งช่าง / ทีมแก้เอง);
 // rankings โซน (อาคาร · ชั้น) / หมวดงาน / อาการ; the SLA Watchlist carries the underlined SLA explanation → settings อีเมลแจ้งเตือน (owner 2026-12-09).
@@ -37,11 +36,6 @@ const QUEUE = "/repair/admin/queue";
 export const SLA_RULES_HREF = "/settings/email#sla-reminder";
 const SLA_EXPLAINED = "SLA = วันที่คาดว่าจะเสร็จที่ช่างกำหนดในแต่ละงาน";
 const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
-const PERIODS: { value: DashboardPeriod; label: string }[] = [
-  { value: "30d", label: "30 วันล่าสุด" }, { value: "month", label: "เดือนนี้" }, { value: "prev", label: "เดือนก่อน" },
-  { value: "quarter", label: "ไตรมาสนี้" }, { value: "year", label: "ปีนี้" },
-];
-const ALL = "all";
 const pctText = (met: number, of: number) => (of ? `${((met / of) * 100).toFixed(1)}%` : "—");
 /** Thai runs into a Thai label, but a number gets a space before it ("ใน 30 วันล่าสุด"). */
 const gap = (label: string) => (/^\d/.test(label) ? ` ${label}` : label);
@@ -86,7 +80,7 @@ export function SlaDashboardScreen() {
         </div>
       </div>
 
-      <Filters data={data} query={query} set={set} />
+      <DashboardFilters data={data} query={query} set={set} />
 
       {error && !data ? <div className="rounded-2xl border bg-card shadow-card"><ErrorState onRetry={() => setRevision((r) => r + 1)} /></div>
         : !data ? <DashboardSkeleton />
@@ -98,7 +92,8 @@ export function SlaDashboardScreen() {
               <AgingPanel data={data} />
             </section>
             {/* owner 2026-12-09: Watchlist + ratings · the zone / category / symptom rankings · Insights last */}
-            <section className="mb-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+            {/* owner 2026-12-11: the ratings panel stretches to the Watchlist's height (no empty space under it) */}
+            <section className="mb-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
               <WatchPanel data={data} />
               <RatingPanel data={data} />
             </section>
@@ -109,34 +104,6 @@ export function SlaDashboardScreen() {
             </section>
             <InsightsPanel data={data} />
           </div>}
-    </div>
-  );
-}
-
-// ---- filters ----
-
-function Filters({ data, query, set }: { data: SlaDashboard | null; query: DashboardQuery; set: (p: Partial<DashboardQuery>) => void }) {
-  const f = data?.filters;
-  const floors = f?.floors.filter((x) => x.buildingId === query.buildingId) ?? [];
-  return (
-    <div className="-mx-4 mb-5 flex items-center gap-2 overflow-x-auto px-4 pt-0.5 pb-1.5 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0" role="group" aria-label="ตัวกรองแดชบอร์ด">
-      <FilterPill label="ช่วงเวลา" icon={Calendar} value={query.period ?? "30d"} defaultValue="30d" options={PERIODS} onValueChange={(v) => set({ period: v as DashboardPeriod })} />
-      <FilterPill label="อาคาร" icon={Building2} value={query.buildingId ?? ALL} defaultValue={ALL}
-        options={[{ value: ALL, label: "ทุกอาคาร" }, ...(f?.buildings.map((b) => ({ value: b.id, label: b.name })) ?? [])]}
-        onValueChange={(v) => set({ buildingId: v === ALL ? undefined : v, floorId: undefined })} />
-      {query.buildingId && floors.length > 0 && <FilterPill label="ชั้น" icon={Layers} value={query.floorId ?? ALL} defaultValue={ALL}
-        options={[{ value: ALL, label: "ทุกชั้น" }, ...floors.map((x) => ({ value: x.id, label: `ชั้น ${x.name}` }))]}
-        onValueChange={(v) => set({ floorId: v === ALL ? undefined : v })} />}
-      <FilterPill label="ประเภทงาน" icon={LayoutGrid} value={query.categoryId ?? ALL} defaultValue={ALL}
-        options={[{ value: ALL, label: "ทั้งหมด" }, ...(f?.categories.map((c) => ({ value: c.id, label: c.name })) ?? [])]}
-        onValueChange={(v) => set({ categoryId: v === ALL ? undefined : v })} />
-      <FilterPill label="ผู้รับผิดชอบ" icon={UserRound} value={query.responsible ?? ALL} defaultValue={ALL}
-        options={[{ value: ALL, label: "ทั้งหมด" }, { value: "in_house", label: "ช่างของบริษัท" }, { value: "outside", label: "ช่างภายนอก / CPO" },
-          ...(f?.technicians.map((t) => ({ value: t.id, label: t.name })) ?? [])]}
-        onValueChange={(v) => set({ responsible: v === ALL ? undefined : v })} />
-      <FilterPill label="การแก้ไข" icon={UsersRound} value={query.source ?? ALL} defaultValue={ALL}
-        options={[{ value: ALL, label: "ทั้งหมด" }, { value: "technician", label: "ส่งช่าง" }, { value: "team", label: "ทีมแก้เอง" }]}
-        onValueChange={(v) => set({ source: v === ALL ? undefined : (v as DashboardSource) })} />
     </div>
   );
 }
@@ -261,6 +228,9 @@ function StatusPanel({ data }: { data: SlaDashboard }) {
       sub: "ยังไม่ระบุวันที่คาดว่าจะเสร็จ" }, // CR-081
     { key: "repair", label: "กำลังดำเนินการ", count: s.inRepair + s.reworking, fill: "fill-status-in-progress", dot: "bg-status-in-progress", href: `${QUEUE}?status=repair`,
       sub: `รวมส่งกลับให้แก้ ${s.reworking} งาน` },
+    // CR-079 open team jobs (owner 2026-12-11): counted in งานคงค้าง, so the donut shows them too.
+    { key: "team", label: "ทีมกำลังแก้ไข", count: s.teamWorking ?? 0, fill: "fill-status-in-progress/45", dot: "bg-status-in-progress/45", href: `${QUEUE}?status=team`,
+      sub: "หัวหน้าทีมเปิดเคสไว้ · ไม่ส่งถึงช่าง" },
     { key: "rating", label: "รอประเมินความพึงพอใจ", count: s.awaitingRating, fill: "fill-status-resolved", dot: "bg-status-resolved", href: `${QUEUE}?status=rating`,
       sub: close ? `ปิดอัตโนมัติเร็วสุด${close <= data.today ? "วันนี้" : dayLabel(close)}` : "ไม่มีงานรอประเมิน" },
   ];
@@ -359,7 +329,7 @@ function WatchPanel({ data }: { data: SlaDashboard }) {
     { key: "overdue", label: "เลยกำหนด", n: data.watch.overdue, tone: "bg-attention/10 text-attention" },
     { key: "soon", label: "ใกล้ครบกำหนด", n: data.watch.soon, tone: "bg-status-new/10 text-status-new" },
   ];
-  return <Panel id="watch-title" icon={ListChecks} tone="attention" title="SLA Watchlist" sub="งานที่ใกล้ถึงหรือเลยวันที่คาดว่าจะเสร็จ เรียงจากเร่งด่วนที่สุด"
+  return <Panel id="watch-title" icon={ListChecks} tone="attention" title="SLA Watchlist" sub="งานที่ใกล้ถึงหรือเลยวันที่คาดว่าจะเสร็จ เรียงจากเร่งด่วนที่สุด" className="flex flex-col"
     end={<div role="tablist" aria-label="กรองงานที่ต้องติดตาม" className="flex w-full gap-1 overflow-x-auto rounded-xl border bg-card p-1 sm:w-auto">
       {tabs.map((t) => <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
         className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium whitespace-nowrap text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30",
@@ -382,7 +352,7 @@ function WatchPanel({ data }: { data: SlaDashboard }) {
             <tbody className="max-md:block">{shown.map((w) => <WatchRow key={w.id} w={w} />)}</tbody>
           </table>
         </div>}
-    <Link href={QUEUE} className="flex items-center gap-1.5 border-t px-4.5 py-3 text-[13px] font-semibold text-primary outline-none hover:bg-muted/50 focus-visible:bg-muted">
+    <Link href={QUEUE} className="mt-auto flex items-center gap-1.5 border-t px-4.5 py-3 text-[13px] font-semibold text-primary outline-none hover:bg-muted/50 focus-visible:bg-muted">
       <span className="mr-auto font-normal text-muted-foreground">แสดง {shown.length} จาก {total} งาน</span>
       ดูรายการทั้งหมด<ArrowRight className="size-3.5" aria-hidden />
     </Link>
@@ -422,24 +392,46 @@ function WatchRow({ w }: { w: DashboardWatchItem }) {
 
 // ---- side ----
 
+/**
+ * Owner 2026-12-11: same figures (average, 5→1 distribution, rating rate), laid out to fill the panel. Beside the Watchlist (xl)
+ * it stretches to the Watchlist's height: score · distribution rows (spread over the free height) · rate. Full width (below xl)
+ * it reads left to right: score | distribution | rate (container query, so it follows the panel's width, not the screen).
+ */
 function RatingPanel({ data }: { data: SlaDashboard }) {
   const r = data.rating, max = Math.max(1, ...r.distribution.map((d) => d.count));
-  return <Panel id="rating-title" icon={Star} tone="gold" title="ความพึงพอใจของผู้ใช้งาน" sub="คะแนนที่ผู้แจ้งให้หลังปิดงาน">
-    <div className="grid grid-cols-[auto_1fr] items-center gap-x-5 gap-y-1.5 px-4.5 pb-4">
-      <div>
-        <div className="text-5xl leading-tight font-semibold tracking-tight tabular-nums">{r.average?.toFixed(1) ?? "—"}<small className="text-lg font-medium tracking-normal text-muted-foreground"> / 5</small></div>
-        <div className="mt-1 flex gap-0.5 text-gold" aria-hidden>{[1, 2, 3, 4, 5].map((i) => <Star key={i} className={cn("size-4.5", r.average !== null && i <= Math.round(r.average) ? "fill-current" : "")} strokeWidth={1.5} />)}</div>
-      </div>
-      <div className="grid gap-1.25" aria-label="การกระจายคะแนน" role="list">
-        {r.distribution.map((d) => <div key={d.stars} role="listitem" className="grid grid-cols-[22px_1fr_34px] items-center gap-2 text-xs text-muted-foreground tabular-nums">
-          <span>{d.stars}★</span>
-          <span className="h-1.5 overflow-hidden rounded-full bg-primary/12"><i className="block h-full rounded-full bg-primary" style={{ width: `${(d.count / max) * 100}%` }} /></span>
-          <span className="text-right">{d.count}</span>
-        </div>)}
-      </div>
-      <div className="col-span-2 mt-1.5 flex items-center gap-3 border-t pt-3">
-        <span className="flex-1 text-[13px] leading-5">อัตราการประเมิน<small className="block text-xs text-muted-foreground">{r.rated} จาก {r.closed} งานที่ปิดแล้ว</small></span>
-        <b className="text-[22px] font-semibold tabular-nums">{pctText(r.rated, r.closed)}</b>
+  const rounded = r.average === null ? 0 : Math.round(r.average);
+  return <Panel id="rating-title" icon={Star} tone="gold" title="ความพึงพอใจของผู้ใช้งาน" sub="คะแนนที่ผู้แจ้งให้หลังปิดงาน" className="flex flex-col">
+    <div className="@container flex flex-1 flex-col px-4.5 pb-4.5">
+      <div className="flex flex-1 flex-col gap-4 @2xl:grid @2xl:grid-cols-[13rem_minmax(0,1fr)_14rem] @2xl:items-stretch @2xl:gap-0">
+        <div className="flex items-center gap-4 rounded-xl bg-gold/10 px-4 py-3.5 @2xl:flex-col @2xl:items-start @2xl:justify-center @2xl:gap-2 @2xl:px-5">
+          <p className="text-5xl leading-none font-semibold tracking-tight tabular-nums">{r.average?.toFixed(1) ?? "—"}<small className="ml-1.5 text-lg font-medium tracking-normal text-muted-foreground">/ 5</small></p>
+          <div className="grid gap-1">
+            <span className="flex gap-0.5 text-gold" role="img" aria-label={r.average === null ? "ยังไม่มีคะแนน" : `คะแนนเฉลี่ย ${r.average.toFixed(1)} จาก 5 ดาว`}>
+              {[1, 2, 3, 4, 5].map((i) => <Star key={i} aria-hidden className={cn("size-4.5", i <= rounded && "fill-current")} strokeWidth={1.5} />)}
+            </span>
+            <span className="text-xs text-muted-foreground">คะแนนเฉลี่ย</span>
+          </div>
+        </div>
+        <ul aria-label="การกระจายคะแนน" className="flex flex-1 flex-col justify-evenly gap-2.5 @2xl:justify-center @2xl:px-8">
+          {r.distribution.map((d) => <li key={d.stars} className="grid gap-1.5">
+            <span className="flex items-center gap-1.5 text-[13px] leading-5">
+              <Star aria-hidden className="size-3.5 fill-gold text-gold" strokeWidth={1.5} />
+              <span className="flex-1">{d.stars} ดาว</span>
+              <span className={cn("font-semibold tabular-nums", !d.count && "font-normal text-muted-foreground")}>{d.count}</span>
+            </span>
+            <span aria-hidden className="h-2 overflow-hidden rounded-full bg-gold/15"><i className="block h-full rounded-full bg-gold" style={{ width: `${(d.count / max) * 100}%` }} /></span>
+          </li>)}
+        </ul>
+        <div className="grid content-center gap-2 border-t pt-3.5 @2xl:border-t-0 @2xl:border-l @2xl:pt-0 @2xl:pl-8">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="text-[13px] leading-5">อัตราการประเมิน</span>
+            <b className="text-[22px] leading-none font-semibold tabular-nums">{pctText(r.rated, r.closed)}</b>
+          </span>
+          <span className="h-1.5 overflow-hidden rounded-full bg-primary/12" role="img" aria-label={`ประเมินแล้ว ${pctText(r.rated, r.closed)}`}>
+            <i className="block h-full rounded-full bg-primary" style={{ width: `${pctNum(r.rated, r.closed)}%` }} />
+          </span>
+          <small className="text-xs text-muted-foreground">{r.rated} จาก {r.closed} งานที่ปิดแล้ว</small>
+        </div>
       </div>
     </div>
   </Panel>;

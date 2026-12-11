@@ -4,6 +4,7 @@
 
 ## Now
 
+- Latest release dashboard work a2e3df4 preserved: scope filter bar, satisfaction panel layout and team_working donut slice; prior checks typecheck/lint plus F21-cr076-sla 4 passed / 2 intentionally skipped. Full notes in progress/2026-12-10.md.
 - Owner authorized deployment and release alignment 2026-12-11. Merge the latest origin/release (dashboard updates a2e3df4) with corrected CR-086, verify the combined tree, then use the existing release pipeline. No force push or replacement of released dashboard work.
 - CR-086 (owner authorized 2026-12-11, size M): owner corrected the flow: SSO code exchange/UserInfo/logout run locally from private env; data/permissions come from production with verified SSO proof. Old production auth endpoints removed. API authorization rollout and real-account data UAT remain pending. Details/report: `changes/CR-086.md`.
 - AGENTS.md now permits Codex backend/contracts/docs work and treats an explicit user request as authorization without a second CR approval. D-203.

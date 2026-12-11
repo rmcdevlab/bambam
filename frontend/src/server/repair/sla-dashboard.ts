@@ -176,6 +176,7 @@ export async function dashboard(u: User, url: URL) {
       awaitingDate: working.filter((t) => t.work_by && !t.expected_done_on).length, // CR-081 รอประเมินงาน
       inRepair: working.filter((t) => t.work_by && t.expected_done_on && !(Number(t.send_back_count) > 0)).length,
       reworking: working.filter((t) => t.work_by && t.expected_done_on && Number(t.send_back_count) > 0).length,
+      teamWorking: open.filter((t) => t.status === "team_working").length, // CR-079 ทีมกำลังแก้ไข (owner 2026-12-11)
       awaitingRating: open.filter((t) => t.status === "resolved").length,
       oldestAwaitingAssessmentAt: earliest(awaiting, "created_at"),
       nextAutoCloseAt: earliest(open.filter((t) => t.status === "resolved"), "auto_close_at"),

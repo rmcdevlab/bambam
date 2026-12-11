@@ -1514,7 +1514,7 @@ export function mockSlaDashboard(q: import("./types").DashboardQuery = {}): impo
     kpis: { reported: q.source === "team" ? 41 : 312, reportedPrev: 294, teamHandled: q.source === "technician" ? 0 : 41, response: { met: 251, measured: 271, averageHours: 6.4 }, open: 90, oldestOpenDays: 21, overdueOpen: 6,
       closed: 222, autoClosed: 18, resolution: { met: 205, measured: 212 } },
     trend: [[268, 257], [290, 276], [275, 259], [301, 280], [318, 261], [86, 49]].map(([reported, closed], i) => ({ month: month(i - 5), reported, closed })),
-    steps: { awaitingAssessment: 28, awaitingDate: 4, inRepair: 33, reworking: 5, awaitingRating: 20, oldestAwaitingAssessmentAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), nextAutoCloseAt: new Date(Date.now() + 86_400_000).toISOString() },
+    steps: { awaitingAssessment: 28, awaitingDate: 4, inRepair: 30, reworking: 5, teamWorking: 3, awaitingRating: 20, oldestAwaitingAssessmentAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), nextAutoCloseAt: new Date(Date.now() + 86_400_000).toISOString() },
     aging: [["0–1 วัน", 21], ["2–3 วัน", 27], ["4–7 วัน", 18], ["8–15 วัน", 16], ["มากกว่า 15 วัน", 8]].map(([label, count]) => ({ label: label as string, count: count as number })),
     watch: { overdue: 6, soon: 3, items },
     rating: { average: 4.8, distribution: [[5, 178], [4, 28], [3, 4], [2, 1], [1, 1]].map(([stars, count]) => ({ stars, count })), rated: 212, closed: 222 },
