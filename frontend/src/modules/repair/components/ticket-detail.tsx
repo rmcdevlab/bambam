@@ -347,8 +347,10 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
   // F08-B: admin can close any open ticket, whatever their relation to it (BR-F08B-1).
   if (actions.allowed.has("handover")) buttons.push(<HandoverButton key="handover" onClick={actions.handover} className="min-h-11 max-sm:w-full" />);
   // CR-065: move the job to another Admin (nothing waiting). CR-084: the button opens a menu — to me / to another Admin.
+  // Owner 2026-12-14: keep data-slot="button" (the trigger would set its own) so the blue reporter band styles it like
+  // its other buttons — otherwise a white card with white text, the label invisible.
   if (actions.allowed.has("transfer")) buttons.push(<TransferMenu key="transfer" canTake={actions.allowed.has("take_transfer")} onTake={onTake} onSend={onTransfer} align="start">
-    <Button type="button" variant="outline" className="h-11 max-sm:w-full"><ArrowLeftRight aria-hidden />โยกงาน<ChevronDown className="opacity-60" aria-hidden /></Button>
+    <Button type="button" variant="outline" data-slot="button" className="h-11 max-sm:w-full"><ArrowLeftRight aria-hidden />โยกงาน<ChevronDown className="opacity-60" aria-hidden /></Button>
   </TransferMenu>);
   if (actions.allowed.has("close")) buttons.push(<Button key="close" type="button" variant="outline" onClick={actions.close}
     className="h-11 border-destructive/40 text-destructive hover:bg-destructive/5 hover:text-destructive max-sm:w-full"><CircleX aria-hidden />ปิดงาน</Button>);

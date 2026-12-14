@@ -57,8 +57,6 @@ const UPLOADED_PHOTO_TTL_MS = 20 * 60 * 60 * 1000;
 
 type Values = {
   categoryId: string;
-  /** Typed category name, only under the "อื่น ๆ" category (CR-014, optional). */
-  categoryOther: string;
   symptomIds: string[];
   /** "อาการอื่นๆ" ticked → `symptomOther` required. */
   symptomOtherOn: boolean;
@@ -74,13 +72,15 @@ type Values = {
   teamMode: "close" | "open";
 };
 const initial: Values = {
-  categoryId: "", categoryOther: "", symptomIds: [], symptomOtherOn: false, symptomOther: "", details: "",
+  categoryId: "", symptomIds: [], symptomOtherOn: false, symptomOther: "", details: "",
   buildingId: "", floorId: "", roomId: "", locationDetail: "", teamNote: "", teamMode: "close",
 };
 const TEAM_MODES = [{ value: "close", label: "ปิดงานเลย" }, { value: "open", label: "เปิดเคสไว้ก่อน" }];
 const SPOT_REQUIRED = "กรุณาระบุจุดที่ต่างจากงานเดิม ก่อนดำเนินการต่อ";
 const CATEGORY_CLEARED = "หมวดงานที่เลือกไว้ไม่มีในอาคารประเภทนี้ เลือกใหม่อีกครั้ง";
-const NO_CATEGORY: Partial<Values> = { categoryId: "", categoryOther: "", symptomIds: [], symptomOtherOn: false, symptomOther: "" };
+const NO_CATEGORY: Partial<Values> = { categoryId: "", symptomIds: [], symptomOtherOn: false, symptomOther: "" };
+/** Owner 2026-12-14: in the form the `isOther` category reads `อาการอื่น ๆ`; its typed name field is gone. */
+const categoryName = (c: Category) => (c.isOther ? "อาการอื่น ๆ" : c.name);
 
 type StepKey = "problem" | "location" | "send";
 const STEPS: { key: StepKey; label: string }[] = [
@@ -89,7 +89,7 @@ const STEPS: { key: StepKey; label: string }[] = [
   { key: "send", label: "รูปภาพและส่ง" },
 ];
 const FIELD_STEP: Record<string, StepKey> = {
-  categoryId: "problem", categoryOther: "problem", symptomIds: "problem", symptomOther: "problem",
+  categoryId: "problem", symptomIds: "problem", symptomOther: "problem",
   buildingId: "location", floorId: "location", roomId: "location", locationDetail: "location",
   /** BR-F03-2 block: the inline extra spot in the step-2 duplicate card (CR-025). */
   duplicateSpot: "problem",
@@ -142,11 +142,8 @@ function sanitizeValues(input: Partial<Values>, categories: Category[], building
   const v = { ...initial, ...input };
   if (v.teamMode !== "open") v.teamMode = "close";
   const category = categories.find((c) => c.id === v.categoryId);
-  if (!category) Object.assign(v, { categoryId: "", categoryOther: "", symptomIds: [], symptomOtherOn: false, symptomOther: "" });
-  else {
-    v.symptomIds = v.symptomIds.filter((id) => category.symptoms.some((s) => s.id === id));
-    if (!category.isOther) v.categoryOther = "";
-  }
+  if (!category) Object.assign(v, NO_CATEGORY);
+  else v.symptomIds = v.symptomIds.filter((id) => category.symptoms.some((s) => s.id === id));
   const building = buildings.find((b) => b.id === v.buildingId);
   const floor = building?.floors.find((f) => f.id === v.floorId);
   if (!building) Object.assign(v, { buildingId: "", floorId: "", roomId: "" });
@@ -375,7 +372,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
       const next = { ...old };
       for (const k of Object.keys(patch)) delete next[k];
       if ("teamNote" in patch) delete next["teamHandled.note"];
-      if ("categoryId" in patch) { delete next.symptomIds; delete next.symptomOther; delete next.categoryOther; }
+      if ("categoryId" in patch) { delete next.symptomIds; delete next.symptomOther; }
       if ("symptomIds" in patch || "symptomOtherOn" in patch) delete next.symptomIds;
       if ("buildingId" in patch) { delete next.floorId; delete next.roomId; }
       if ("locationDetail" in patch) delete next.duplicateSpot;
@@ -387,7 +384,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
   function pickCategory(id: string) {
     if (id === values.categoryId) return;
     setCategoryCleared(false);
-    update({ categoryId: id, symptomIds: [], symptomOtherOn: false, symptomOther: "", categoryOther: "" });
+    update({ categoryId: id, symptomIds: [], symptomOtherOn: false, symptomOther: "" });
   }
   function focusStep(next: StepKey, field?: string) {
     window.requestAnimationFrame(() => {
@@ -418,7 +415,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
     if (blocking.length) { setDuplicateDialog(blocking); submitting.current = false; setBusy(false); return; }
     // CR-044: one last check before anything is sent.
     setBusy(false);
-    const place = [category?.isOther && values.categoryOther.trim() ? values.categoryOther.trim() : category?.name, room?.name].filter(Boolean).join(" · ");
+    const place = [category && categoryName(category), room?.name].filter(Boolean).join(" · ");
     const ok = await confirm(teamOpen
       ? { title: "ยืนยันเปิดเคสงานทีม?", description: `${place} — เปิดเคสไว้ก่อน แล้วเพิ่มรูปหลังทำและปิดงานได้ที่หน้ารายละเอียดงาน`, action: "เปิดเคส" }
       : team
@@ -441,7 +438,6 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
     try {
       const ticket = await createTicket({
         categoryId: values.categoryId,
-        ...(category?.isOther && values.categoryOther.trim() ? { categoryOther: values.categoryOther.trim() } : {}),
         symptomIds: values.symptomIds,
         ...(values.symptomOtherOn && values.symptomOther.trim() ? { symptomOther: values.symptomOther.trim() } : {}),
         buildingId: values.buildingId,
@@ -535,7 +531,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
       submitting.current = false; setFollowing(null);
     }
   }
-  const duplicateProps = { category: category?.name ?? "", busyId: following, disabled: busy, onFollow: follow,
+  const duplicateProps = { category: category ? categoryName(category) : "", busyId: following, disabled: busy, onFollow: follow,
     onVisit: (ticket: DuplicateTicket) => guard.leave(`/repair/tickets/${encodeURIComponent(ticket.id)}`) };
   const duplicateCard = duplicates.length > 0 ? <DuplicateCard {...duplicateProps} tickets={duplicates} /> : null;
   // Step 2 (S04 CR-025): the card carries the extra spot, bound to the same value as step 1.
@@ -650,7 +646,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
               {categoryCleared && !values.categoryId && <p role="status" className="flex items-start gap-2 rounded-lg border border-primary/15 bg-secondary px-3.5 py-2.5 text-sm text-secondary-foreground">
                 <Info className="mt-0.5 size-4 shrink-0" aria-hidden />{CATEGORY_CLEARED}</p>}
               <ProblemStep values={values} categories={visibleCategories} category={category} errors={shown}
-                priority={priority && { level: priority.priority, reason: priorityReason({ source: priority.source, symptom: priority.symptom, categoryName: category?.name }) }}
+                priority={priority && { level: priority.priority, reason: priorityReason({ source: priority.source, symptom: priority.symptom, categoryName: category && categoryName(category) }) }}
                 onPickCategory={pickCategory} onChange={update} />
               {problemCard}
             </div>
@@ -763,7 +759,7 @@ function ProblemStep({ values, categories, category, errors, priority, onPickCat
       {!desktop ? <Picker id="categoryId" aria-labelledby="category-label" aria-describedby="categoryId-error" title="หมวดงาน" placeholder="เลือกหมวดงาน"
         searchable searchPlaceholder="ค้นหาหมวดงาน" emptyText="ไม่พบหมวดงานที่ค้นหา" invalid={!!errors.categoryId}
         value={values.categoryId} onValueChange={onPickCategory}
-        options={categories.map((c): PickerOption => ({ value: c.id, label: c.name, icon: categoryIcon(c) }))} />
+        options={categories.map((c): PickerOption => ({ value: c.id, label: categoryName(c), icon: categoryIcon(c) }))} />
       : <div role="radiogroup" aria-labelledby="category-label" aria-describedby="categoryId-error" aria-invalid={!!errors.categoryId} className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {categories.map((c) => {
           const on = values.categoryId === c.id;
@@ -771,18 +767,12 @@ function ProblemStep({ values, categories, category, errors, priority, onPickCat
           return <label key={c.id} className={cn(choiceCard(on, !!errors.categoryId), "min-h-14 py-2")}>
             <input type="radio" name="category" value={c.id} checked={on} onChange={() => onPickCategory(c.id)} className="sr-only" />
             <span className={cn("grid size-8.5 shrink-0 place-items-center rounded-md", on ? "bg-card text-primary" : "bg-svc-repair/10 text-svc-repair")}><Icon className="size-4.5" aria-hidden /></span>
-            <span className="min-w-0 flex-1">{c.name}</span>
+            <span className="min-w-0 flex-1">{categoryName(c)}</span>
           </label>;
         })}
       </div>}
       <FieldError id="categoryId-error" message={errors.categoryId} />
     </div>
-
-    {category?.isOther && <div data-field="categoryOther">
-      <Label htmlFor="categoryOther" optional>ระบุหมวดงาน</Label>
-      <Input id="categoryOther" value={values.categoryOther} maxLength={MAX_OTHER} onChange={(e) => onChange({ categoryOther: e.target.value })} placeholder="เช่น ลิฟต์ ระบบเสียง" aria-invalid={!!errors.categoryOther} aria-describedby="categoryOther-error" className="h-11 rounded-sm bg-card px-3.5 text-base" />
-      <FieldError id="categoryOther-error" message={errors.categoryOther} />
-    </div>}
 
     <div data-field="symptomIds">
       <Label id="symptom-label" required help="เลือกได้มากกว่า 1 ข้อ">อาการที่พบ</Label>
@@ -808,7 +798,7 @@ function ProblemStep({ values, categories, category, errors, priority, onPickCat
           <div className="pt-2.5"><label className={cn(symptomOption, "w-fit max-w-full")}>
             <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={values.symptomOtherOn}
               onChange={(e) => { onChange({ symptomOtherOn: e.target.checked, ...(e.target.checked ? {} : { symptomOther: "" }) }); if (e.target.checked) window.requestAnimationFrame(() => document.getElementById("symptomOther")?.focus()); }} />
-            อาการอื่นๆ
+            อาการอื่นๆ/สิ่งที่ต้องการให้แก้ไข
           </label></div>
         </div> : <p className="grid min-h-23 place-items-center rounded-sm border border-dashed bg-muted/40 px-4 py-3 text-center text-sm text-muted-foreground">เลือกหมวดงานก่อน แล้วเลือกอาการที่พบได้ที่นี่</p>}
         <FieldError id="symptomIds-error" message={errors.symptomIds} />
@@ -995,7 +985,7 @@ function ReviewList({ category, values, priority, building, floor, room, asset, 
     ...(category?.symptoms.filter((s) => values.symptomIds.includes(s.id)).map((s) => s.name) ?? []),
     ...(values.symptomOtherOn && values.symptomOther.trim() ? [values.symptomOther.trim()] : []),
   ];
-  const categoryLabel = category ? [category.name, category.isOther ? values.categoryOther.trim() : ""].filter(Boolean).join(" · ") : "";
+  const categoryLabel = category ? categoryName(category) : "";
   const dash = <span className="text-muted-foreground">ยังไม่ได้เลือก</span>;
   const row = (label: string, body: ReactNode, step?: StepKey) => <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-start gap-2.5 border-t px-3.5 py-2.5 text-sm first:border-0">
     <dt className="pt-px text-muted-foreground">{label}</dt>
@@ -1021,7 +1011,7 @@ function Summary({ category, values, priority, building, floor, room, asset, me,
     ...(category?.symptoms.filter((s) => values.symptomIds.includes(s.id)).map((s) => s.name) ?? []),
     ...(values.symptomOtherOn && values.symptomOther.trim() ? [values.symptomOther.trim()] : []),
   ];
-  const categoryLabel = category ? [category.name, category.isOther ? values.categoryOther.trim() : ""].filter(Boolean).join(" · ") : "";
+  const categoryLabel = category ? categoryName(category) : "";
   const dash = <span className="text-muted-foreground">ยังไม่ได้เลือก</span>;
   const row = (label: string, tile: ReactNode, body: ReactNode, step?: StepKey) => <div className="flex items-start gap-3 border-t px-5 py-4 first:border-0">
     {tile}

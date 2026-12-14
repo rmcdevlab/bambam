@@ -150,19 +150,20 @@
 }
 
 /* CR-035: the mascot (snow leopard since D-181) always sits on a solid primary panel (S06 tracking treatment, replaces the CR-029
-   blob backdrops). Inside the panel focus rings turn white and shared buttons flip to the blue surface. */
+   blob backdrops). Inside the panel focus rings turn white and shared buttons flip to the blue surface. A Button used as a
+   Radix trigger (`asChild`, e.g. S07 โยกงาน) carries the trigger's data-slot instead of "button", so both are matched. */
 .mascot-image { filter: drop-shadow(0 3px 4px rgb(10 18 60 / 28%)); }
 .mascot-panel :is(a, button):focus-visible { outline: 3px solid var(--primary-foreground); outline-offset: 2px; }
-.mascot-panel [data-slot="button"][data-variant="default"] { background: var(--primary-foreground); color: var(--primary); }
-.mascot-panel [data-slot="button"][data-variant="default"]:hover { background: var(--secondary); }
-.mascot-panel [data-slot="button"][data-variant="outline"] {
+.mascot-panel :is([data-slot="button"], [data-slot$="-trigger"])[data-variant="default"] { background: var(--primary-foreground); color: var(--primary); }
+.mascot-panel :is([data-slot="button"], [data-slot$="-trigger"])[data-variant="default"]:hover { background: var(--secondary); }
+.mascot-panel :is([data-slot="button"], [data-slot$="-trigger"])[data-variant="outline"] {
   background: transparent;
   border-color: color-mix(in srgb, var(--primary-foreground) 45%, transparent);
   color: var(--primary-foreground);
   box-shadow: none;
 }
-.mascot-panel [data-slot="button"][data-variant="outline"]:hover { background: color-mix(in srgb, var(--primary-foreground) 14%, transparent); }
-.mascot-panel [data-slot="button"][data-variant="link"] { color: var(--primary-foreground); text-decoration: underline; text-underline-offset: 4px; }
+.mascot-panel :is([data-slot="button"], [data-slot$="-trigger"])[data-variant="outline"]:hover { background: color-mix(in srgb, var(--primary-foreground) 14%, transparent); }
+.mascot-panel :is([data-slot="button"], [data-slot$="-trigger"])[data-variant="link"] { color: var(--primary-foreground); text-decoration: underline; text-underline-offset: 4px; }
 
 /* CR-047 — S06 hero, ported from output/repair-hero/index.html (v2: character sprite). Nothing is loaded from output/:
    the sprite is /brand/bam-leopard-actions.webp (4 × 3 poses). Layout follows the banner width (container

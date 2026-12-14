@@ -62,29 +62,29 @@ test("AC2 (CR-025): categories follow the building type; no อื่นๆ symp
   await open(page);
   await pickPlace(page, "อาคาร 1", "4", "อ.1 ห้อง 401");
   await next(page);
-  expect(await categoryNames(page)).toEqual(["ไฟฟ้าและแสงสว่าง", "ระบบปรับอากาศ", "ประปาและสุขาภิบาล", "ห้องประชุมและโสตทัศนูปกรณ์", "อาคารและพื้นที่ส่วนกลาง", "อื่น ๆ"]);
+  expect(await categoryNames(page)).toEqual(["ไฟฟ้าและแสงสว่าง", "ระบบปรับอากาศ", "ประปาและสุขาภิบาล", "ห้องประชุมและโสตทัศนูปกรณ์", "อาคารและพื้นที่ส่วนกลาง", "อาการอื่น ๆ"]);
   const p = step(page, "problem");
   await pickCategory(page, "ระบบปรับอากาศ");
   // CR-044: grouped by each symptom's urgency, most urgent first (seed: no ฉุกเฉิน in ระบบปรับอากาศ); อาการอื่นๆ last
-  await expect(p.getByRole("group", { name: /อาการที่พบ/ }).locator("label")).toHaveText(["น้ำหยด/รั่วซึม", "เปิดไม่ติด", "แอร์ไม่เย็น", "มีเสียงดัง", "มีกลิ่น", "รีโมทเสีย", "อาการอื่นๆ"]);
+  await expect(p.getByRole("group", { name: /อาการที่พบ/ }).locator("label")).toHaveText(["น้ำหยด/รั่วซึม", "เปิดไม่ติด", "แอร์ไม่เย็น", "มีเสียงดัง", "มีกลิ่น", "รีโมทเสีย", "อาการอื่นๆ/สิ่งที่ต้องการให้แก้ไข"]);
   await expect(p.getByRole("group", { name: /^สูง/ }).locator("label")).toHaveText(["น้ำหยด/รั่วซึม", "เปิดไม่ติด"]);
   await expect(p.getByRole("group", { name: /^ปกติ/ }).locator("label")).toHaveText(["แอร์ไม่เย็น", "มีเสียงดัง"]);
   await expect(p.getByRole("group", { name: /^ต่ำ/ }).locator("label")).toHaveText(["มีกลิ่น", "รีโมทเสีย"]);
   await expect(p.getByRole("group", { name: /^ฉุกเฉิน/ })).toHaveCount(0);
   await p.getByRole("group", { name: /อาการที่พบ/ }).getByText("น้ำหยด/รั่วซึม", { exact: true }).click();
   await expect(p.getByText("ความเร่งด่วนของงานนี้:")).toBeVisible();
-  await pickCategory(page, "อื่น ๆ");
+  await pickCategory(page, "อาการอื่น ๆ");
   await expect(p.getByRole("checkbox", { checked: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "ย้อนกลับ" }).click();
   await pickPlace(page, WAREHOUSE, null, "พื้นที่เก็บสินค้า");
   await next(page);
-  expect(await categoryNames(page)).toEqual(["ไฟฟ้าและแสงสว่าง", "ประปาและสุขาภิบาล", "อาคารและพื้นที่ส่วนกลาง", "อื่น ๆ"]);
+  expect(await categoryNames(page)).toEqual(["ไฟฟ้าและแสงสว่าง", "ประปาและสุขาภิบาล", "อาคารและพื้นที่ส่วนกลาง", "อาการอื่น ๆ"]);
 
   await page.getByRole("button", { name: "ย้อนกลับ" }).click();
   await pickPlace(page, OUTDOOR, null, "ลานจอดรถ");
   await next(page);
-  expect(await categoryNames(page)).toEqual(["ไฟฟ้าและแสงสว่าง", "ประปาและสุขาภิบาล", "ลานจอด / ไม้กั้น", "อื่น ๆ"]);
+  expect(await categoryNames(page)).toEqual(["ไฟฟ้าและแสงสว่าง", "ประปาและสุขาภิบาล", "ลานจอด / ไม้กั้น", "อาการอื่น ๆ"]);
 });
 
 test("AC3 (CR-025): another building type clears the category with a note; the API refuses ระบบปรับอากาศ in the warehouse", async ({ page, baseURL }) => {
@@ -144,18 +144,19 @@ test("AC5 + demo 1: review in step order, ticket shows the room", async ({ page 
   await expect(page.getByText(`อาคาร 1 ชั้น 4 · อ.1 ห้อง 401 · ${spot}`).first()).toBeVisible();
 });
 
-test("AC2 (CR-014): อื่น ๆ + ใช้งานไม่ได้ + typed ลิฟต์ → category อื่น ๆ · ลิฟต์, priority ปกติ", async ({ page }, info) => {
+// Owner 2026-12-14: the card reads อาการอื่น ๆ in the form and ระบุหมวดงาน is gone (the ticket keeps the DB name อื่น ๆ).
+test("AC2 (CR-014): อาการอื่น ๆ + ใช้งานไม่ได้ → category อื่น ๆ, priority ปกติ; no ระบุหมวดงาน field", async ({ page }, info) => {
   await open(page);
   await pickPlace(page, "อาคาร 1", "4", "พื้นที่ส่วนกลางชั้น 4", uniqueSpot(info, "หน้าลิฟต์"));
   await next(page);
   const p = step(page, "problem");
-  await pickCategory(page, "อื่น ๆ");
+  await pickCategory(page, "อาการอื่น ๆ");
   await p.getByRole("group", { name: /อาการที่พบ/ }).getByText("ใช้งานไม่ได้", { exact: true }).click();
-  await p.getByLabel("ระบุหมวดงาน").fill("ลิฟต์");
+  await expect(p.getByLabel("ระบุหมวดงาน")).toHaveCount(0);
   await expect(p.getByText("ปกติ", { exact: true }).last()).toBeVisible();
   await next(page);
   await attachAndSend(page);
-  await expect(page.getByText("ใช้งานไม่ได้ · อื่น ๆ · ลิฟต์").first()).toBeVisible();
+  await expect(page.getByText("ใช้งานไม่ได้ · อื่น ๆ").first()).toBeVisible();
 });
 
 test("AC7 (CR-026 A1): picking sends nothing; a failed upload keeps form + photos; the retry sends", async ({ page }, info) => {
