@@ -1,6 +1,6 @@
 # CR-030 / CR-031 — Stage 1A PostgreSQL import report
 
-Status: ACCEPTED (2026-12-15) — owner authorized merge/commit/push to release; tag car_booking-stage-1A
+Status: ACCEPTED AND DEPLOYED (2026-12-15) — release 5e8c998; tag car_booking-stage-1A
 
 ## What was built
 
@@ -18,7 +18,7 @@ Status: ACCEPTED (2026-12-15) — owner authorized merge/commit/push to release;
 - [x] Same-batch rerun changes zero rows; a separate post-commit dry-run proposes zero inserts/fills and shows no pending migrations.
 - [x] Source accounts remain read-only; existing BAMBAM `platform.users` still has 25 rows. No user accounts, roles or bookings were created/updated.
 - [x] Private data/reports/env files are ignored by Git; no contact values or passwords in tracked files or aggregate tool output.
-- [x] Stage stopped after schema/import; no runtime API, form or SSO changes/deployment.
+- [x] Stage stopped after schema/import; no runtime API, form or SSO feature changes. Owner subsequently authorized publication through the existing release pipeline.
 
 ## Demo and operation
 
@@ -64,3 +64,12 @@ node frontend/scripts/import-booking-defaults.mjs \
 - Missing-email users require corrected source identity data or an explicitly authorized alternate matching rule; no fallback matching was guessed.
 - Live booking persistence/approval remains outside this stage. Cost Center edit persistence on booking submit still needs a rule before extending the PATCH contract.
 - Shared runtime code touched: none (`internal/platform`, `components/shared`, `lib`, server platform auth unchanged). Shared database: new `platform.user_booking_defaults` only, plus standard Goose history. Shared docs: project glossary and previously authorized SSO requirement documentation.
+
+## Release verification — 2026-12-15
+
+- Owner explicitly accepted the result and requested merge/commit/push of `release`. Both branch bases were `cdf17ce`; committed the work on `rent-car` as `5e8c99850c37b73ab9d1744e449437e06ed3d330`, then fast-forwarded `release` without conflicts. Pushed `release` and accepted-stage tag `car_booking-stage-1A` atomically.
+- [Actions 49455088856](https://github.com/rmcdevlab/bambam/actions/runs/49455088856) completed successfully: image build/publish and deployment, including backup, normal migration checks, readiness and public login.
+- Running immutable image: `ghcr.io/rmcdevlab/bambam@sha256:808e3bda329eab73f90477741ef43b1cc44d49c224389ceabec8491cd85a8885`. Independently inspected container revision matches `5e8c998`; status running/healthy.
+- Independent post-deploy database query from the new container: 208 defaults / 129 phones / 86 Cost Centers; exactly one applied Goose record for `20261215000001`. Public login HTTP 200.
+- Private env, passwords, snapshots and reports were excluded from Git and the Docker context. Staged content was checked against private configuration values before committing.
+- This evidence is a docs-only follow-up with `[skip ci]`; it does not change application files or trigger another deployment. The accepted tag identifies the verified application release. Stage 1B remains pending.

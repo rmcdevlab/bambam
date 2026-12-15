@@ -6,7 +6,7 @@
 
 ## Now
 
-- Stage 1A accepted 2026-12-15: owner requested merge/commit/push to `release`. Import completed: `bam_workspace.platform.user_booking_defaults`, 208 email mappings, 129 phones / 86 latest Cost Centers, 39 source users excluded for missing email. Migration `20261215000001` and data committed atomically; existing users remain 25. Release pipeline verification follows the push. Full report: `changes/CR-030-031-stage-1A-report.md`.
+- Stage 1A accepted/deployed 2026-12-15: `rent-car` fast-forwarded into `release`, commit `5e8c998`, tag `car_booking-stage-1A` pushed. Actions 49455088856 passed; production revision matches, container healthy, login HTTP 200. `bam_workspace.platform.user_booking_defaults` verified after deployment: 208 email mappings / 129 phones / 86 latest Cost Centers, migration applied once. Full report: `changes/CR-030-031-stage-1A-report.md`.
 - Source ordering: latest nonblank `booking.costcenter` per `created_by` by `created_at DESC, id DESC`; source users matched to BAMBAM by normalized email. Private snapshots/reports retained, 0 conflicting emails; no guessed alternate matching.
 - Stage 1B runtime remains draft: read/edit/save phone in S02 and use verified SSO `COSTCENTER_PAYMENT` at login only for missing Cost Center. 122 email-matched users currently have NULL Cost Center. Existing/imported defaults must be preserved.
 - CR-029 accepted/deployed 2026-12-11 with CR-086: existing UI preview merged into release/rent-car at 5ad8878; Actions 48700619729 passed, running revision verified. Final accepted reference: car_booking-cr-029 (documentation follow-up; application unchanged). No live booking backend or DB persistence.
@@ -15,7 +15,7 @@
 
 ## Next
 
-- Complete owner-authorized merge/commit/push of accepted Stage 1A to `release`, tag `car_booking-stage-1A`, and verify the release workflow. Stage 1B remains draft; no runtime API/form/SSO work or live booking persistence starts in this release task.
+- Stage 1A release complete. Stage 1B remains draft; wait for its plan/contract approval before runtime defaults API/form/SSO implementation. Live booking persistence remains a separate plan. Release-evidence documentation follows in a docs-only commit with CI skipped; deployed application revision stays `5e8c998`.
 - Get owner acceptance of revised S01 under CR-022/CR-023/CR-026–CR-028, S03/S04 under CR-027, S04 under CR-025, and S02 under CR-007/CR-020/CR-027; when creating the stage plan, include CR-007–CR-023 and CR-025–CR-028 rework (CR-024 was rejected), define booking-number, requester/approver, pickup-event, and persisted-status details in the API contract, and approve the plan before module code.
 
 ## Done (current stage)
@@ -44,7 +44,7 @@
 
 ## Stage log
 
-- 2026-12-15 Stage 1A accepted: PostgreSQL schema/import for CR-030/031 completed and verified (208 mappings / 129 phones / 86 Cost Centers); backup `/opt/rmc-deploy/bambam/backups/before-booking-defaults-20261215T031802Z.dump`. Owner authorized merge/commit/push `release`; tag `car_booking-stage-1A`. Stage 1B not started.
+- 2026-12-15 Stage 1A accepted/deployed: PostgreSQL import (208 mappings / 129 phones / 86 Cost Centers), release `5e8c998`, tag `car_booking-stage-1A`, Actions 49455088856 verified. Backup `/opt/rmc-deploy/bambam/backups/before-booking-defaults-20261215T031802Z.dump`. Stage 1B not started.
 - 2026-12-11: owner explicitly accepted deployment of existing UI preview via CR-029; combined release activation verified (5ad8878, Actions 48700619729). Tags car_booking-cr-029 / repair-cr-086 keep the final report and both branches aligned; no P5 persistence stage started.
 
 <!-- one line per finished stage: Stage n — goal — accepted YYYY-MM-DD — tag <module>-stage-n -->
