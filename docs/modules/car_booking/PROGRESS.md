@@ -2,20 +2,20 @@
 
 <!-- The module's memory. Agents update it at the end of every task. Keep under ~60 lines. -->
 
-**Phase:** P5 Stage 1B runtime correction built   **Stage:** 1A accepted; 1B built / release pending   **Updated:** 2026-12-15
+**Phase:** P5 Stage 1B runtime correction deployed   **Stage:** 1A accepted; 1B built/deployed   **Updated:** 2026-12-15
 
 ## Now
 
 - Stage 1A accepted/deployed 2026-12-15: `rent-car` fast-forwarded into `release`, commit `5e8c998`, tag `car_booking-stage-1A` pushed. Actions 49455088856 passed; production revision matches, container healthy, login HTTP 200. `bam_workspace.platform.user_booking_defaults` verified after deployment: 208 email mappings / 129 phones / 86 latest Cost Centers, migration applied once. Full report: `changes/CR-030-031-stage-1A-report.md`.
 - Source ordering: latest nonblank `booking.costcenter` per `created_by` by `created_at DESC, id DESC`; source users matched to BAMBAM by normalized email. Private snapshots/reports retained, 0 conflicting emails; no guessed alternate matching.
-- CR-032 / Stage 1B built: owner reports blank production fields and explicitly says fix without waiting for approval. Both defaults already exist for the reported email; S02 had no API connection. Added own-contact GET/PATCH, default prefill/phone save, actual requester identity, loading/retry/error/read-only states, and verified SSO missing-Cost-Center fallback. Release publication/verification is in progress; no schema change/reimport.
+- CR-032 / Stage 1B deployed: owner explicitly authorized fixing blank fields without further approval. Release `88ec8fe`, Actions 49458283137 passed; running container revision matches and is healthy. The reported email's own-contact service returns both values matching PostgreSQL. S02 now prefills both, saves phone on confirmation, uses actual requester identity, handles loading/retry/error/read-only states, and supports verified SSO missing-Cost-Center fallback. No schema change/reimport.
 - CR-029 accepted/deployed 2026-12-11 with CR-086: existing UI preview merged into release/rent-car at 5ad8878; Actions 48700619729 passed, running revision verified. Final accepted reference: car_booking-cr-029 (documentation follow-up; application unchanged). No live booking backend or DB persistence.
 - Owner 2026-12-11 explicitly authorized merging/deploying the existing 9ea1120 frontend preview together with latest release and CR-086 SSO. CR-029 covers production asset-path compatibility only; browser-local booking data and pending API/plan questions remain unchanged. Legacy car decisions imported as D-205..D-232 (+21); references updated to avoid release-ID collisions.
 - F01 UI specs and mockup were accepted on 2026-11-26; S01/S03 revisions through CR-014, S04 under CR-015/CR-018, and S03 under CR-016/CR-017/CR-019 were accepted on 2026-11-27. CR-020, CR-022–CR-023, CR-025–CR-028 are applied and awaiting owner acceptance; CR-024 was reverted; CR-021 is accepted. S02 under CR-007 also awaits owner acceptance. CR-027/028 describe mockup/spec work; the existing frontend preview was subsequently deployed under CR-029. No production booking backend has been implemented.
 
 ## Next
 
-- Complete CR-032 release publication and verify production revision/health/defaults. Owner explicitly waived further approval for this correction. Stop after reporting Stage 1B; live booking persistence remains a separate plan.
+- Owner can refresh the production search page to check the completed Stage 1B correction. Stop here; live booking persistence remains a separate plan. Release evidence is recorded in a docs-only follow-up with CI skipped; deployed application revision stays `88ec8fe`.
 - Get owner acceptance of revised S01 under CR-022/CR-023/CR-026–CR-028, S03/S04 under CR-027, S04 under CR-025, and S02 under CR-007/CR-020/CR-027; when creating the stage plan, include CR-007–CR-023 and CR-025–CR-028 rework (CR-024 was rejected), define booking-number, requester/approver, pickup-event, and persisted-status details in the API contract, and approve the plan before module code.
 
 ## Done (current stage)
@@ -46,6 +46,7 @@
 ## Stage log
 
 - 2026-12-15 Stage 1A accepted/deployed: PostgreSQL import (208 mappings / 129 phones / 86 Cost Centers), release `5e8c998`, tag `car_booking-stage-1A`, Actions 49455088856 verified. Backup `/opt/rmc-deploy/bambam/backups/before-booking-defaults-20261215T031802Z.dump`. Stage 1B not started.
+- 2026-12-15 Stage 1B / CR-032 deployed: release `88ec8fe`, Actions 49458283137; healthy exact revision, public contact endpoint requires auth, reported user's service defaults match DB. Tests: 35 server + 10 browser scenarios; lint/typecheck/build pass. No production booking/phone edit in verification.
 - 2026-12-11: owner explicitly accepted deployment of existing UI preview via CR-029; combined release activation verified (5ad8878, Actions 48700619729). Tags car_booking-cr-029 / repair-cr-086 keep the final report and both branches aligned; no P5 persistence stage started.
 
 <!-- one line per finished stage: Stage n — goal — accepted YYYY-MM-DD — tag <module>-stage-n -->

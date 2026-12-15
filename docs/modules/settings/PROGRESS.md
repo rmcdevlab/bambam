@@ -4,7 +4,7 @@
 
 ## Now
 
-- Owner's MySQL contact import completed: `192.168.1.52:3306`, read-only `bambam`, private env and workspace snapshots. Subsequent car_booking Stage 1A imported defaults into `bam_workspace.platform.user_booking_defaults` by email: 208 mappings / 129 phones / 86 Cost Centers; existing users unchanged. Report: `docs/modules/car_booking/changes/CR-030-031-stage-1A-report.md`. Form/SSO integration remains Stage 1B.
+- Owner's MySQL contact import completed: `192.168.1.52:3306`, read-only `bambam`, private env and workspace snapshots. Subsequent car_booking Stage 1A imported defaults into `bam_workspace.platform.user_booking_defaults` by email: 208 mappings / 129 phones / 86 Cost Centers; existing users unchanged. Report: `docs/modules/car_booking/changes/CR-030-031-stage-1A-report.md`. Stage 1B / CR-032 form/phone-save/SSO fallback subsequently deployed (release 88ec8fe, Actions 49458283137).
 - Repair CR-067 (built 2026-12-07, D-189): ตั้งค่างานซ่อม gets section อีเมลแจ้งเตือน — who gets which ticket e-mail (#62 / #63 / #64, `settings.repair_options.manage`, audited `repair_option` / `repair.email_rules`), fallback "no Admin ผู้ดูแล → every Admin / nobody", sample mail per row. Waiting for owner acceptance.
 - Repair CR-066 (built 2026-12-07): no technician role (S24 column, S25 / switcher option gone), new page ตั้งค่างานซ่อม (`settings.repair_options.manage`, #60 / #61, audited `repair_option`), add Role without "คัดลอกจาก Superadmin" (API refuses for everyone). Waiting for owner acceptance.
 - Repair CR-061 (approved 2026-11-26): shared read-only API-key auth also covers existing settings GET routes with existing permission checks. Local API mode has no DB; all key writes are denied. Contract updated; no settings UI/DB change or product-stage advancement. Accepted and deployed 2026-11-26 (`repair-cr-061`); production/private local key active, read/write guard verification passes.
@@ -23,7 +23,7 @@
 
 ## Next
 
-- Car_booking Stage 1A awaits acceptance; Stage 1B API/form/SSO runtime integration is pending its plan approval. No settings UI or permission changes in this import.
+- Car_booking Stage 1A accepted and Stage 1B / CR-032 deployed; no settings UI or role-permission defaults changed. Booking backend work remains separate.
 - repair CR-065 (approved 2026-12-01): S22 `Admin ผู้ดูแล` per category (#58 / #59) + e-mail to added / removed Admins (BR-F27-3 / BR-F27-4), audit `category_admins_change` (BR-F30-4), S24 row `repair.ticket.transfer`. Built 2026-12-01 in repair stage CR-065 (e2e `e2e/repair/F32-cr065-transfer.spec.ts` AC5); waiting for owner acceptance.
 - Owner to verify a complete SSO login with a real account; provider registration and browser handoff are verified, credential entry/token exchange were not exercised.
 - Owner will upload replacement photos later; the 41 existing database photo records were retained without their missing files.
