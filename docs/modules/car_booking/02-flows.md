@@ -85,6 +85,8 @@ Flow updated by CR-001 through CR-004, CR-007–CR-009, CR-020, CR-026, and CR-0
 - BR-F01-10 (CR-007): The maintenance form asks for maintenance details and an approver email, appends `@scg.com`, and shows awaiting-approval feedback after mock submission. Required-field validation and persistence are undefined.
 - BR-F01-11 (CR-026): S01 shows all existing bookings belonging to the current employee before the monthly availability summary, reusing the same booking records as S03. If there are no records, show `ยังไม่มีรายการจองรถ`; do not create duplicate booking data or expose other employees' records.
 - BR-F01-12 (CR-027): A successful booking mock adds one record with the selected vehicle, period, and S02 form values; S01/S03 show the same summary and status, `ดูรายละเอียด` opens S04 with submitted values, and cancellation updates the shared session record using the existing pre-pickup confirmation logic.
+- BR-F01-13 (CR-030): Default S02's contact phone from BAMBAM saved contact data, initially imported from Ploishared by email (owner confirmed 2026-12-15). The employee can edit it; a confirmed save adds or updates their BAMBAM phone for subsequent bookings. No source MySQL writes. Contact persistence is planned separately from the existing browser-local booking preview; implementation awaits the Stage 1 plan gate.
+- BR-F01-14 (CR-031): Default S02 Cost Center from the latest source booking's nonblank Cost Center imported into BAMBAM and matched by email. If no BAMBAM Cost Center exists, fill it from verified RMC SSO `COSTCENTER_PAYMENT` at login. Preserve existing values; if both are missing, leave the required field empty for entry. Runtime implementation awaits Stage 1 plan approval.
 
 **Open questions**
 
