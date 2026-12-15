@@ -7,7 +7,7 @@ Status: APPROVED (2026-11-26)
 - **Purpose of this screen:** Let the employee submit a booking for the selected vehicle by default or switch to a maintenance request from within the booking-confirmation panel, then show mock awaiting-approval feedback. (CR-007, CR-020, CR-021)
 - **Route:** `/(app)/car-booking` (dialog opened from S01)
 - **Mockup:** `../mockups/S01-availability.html` (open a vehicle's `จองรถคันนี้` action)
-- **Data:** Static local mock data for this review; successful booking submissions are stored in the browser session only (CR-027). API endpoints and persistence are pending the approved API contract.
+- **Data:** Vehicles and booking records remain the browser-local preview (CR-027). Saved phone/Cost Center use the authenticated own-contact API and PostgreSQL; phone persistence and verified SSO fallback are implemented under CR-032.
 
 ## Layout — mobile first
 
@@ -15,15 +15,15 @@ Status: APPROVED (2026-11-26)
 2. Keep both choices visible at the top. Mark the selected choice accessibly and show only its matching form below; allow switching types without leaving the dialog or clearing the other form's entered values. Keep the title `ยืนยันการจองรถ` for booking and change it to `ส่งคำขอซ่อมบำรุงรถ` for maintenance. (CR-020, CR-021)
 3. With `จองรถ` selected by default, show the booking period summary and existing booking form. Start with a compact summary of the selected vehicle and registration plate. Show the registration plate on the preceding S01 vehicle card as well. (CR-001, CR-007, CR-020, CR-021)
 4. Stack booking fields vertically in this order:
-   - `เบอร์โทรศัพท์ติดต่อ` (required, editable); default from BAMBAM saved phone matched by the authenticated user's email. If absent, leave blank. Confirmed save adds/updates the phone for future bookings; initial source is Ploishared, with no writes back to MySQL. (CR-030; implementation pending Stage 1 plan approval)
+   - `เบอร์โทรศัพท์ติดต่อ` (required, editable); default from BAMBAM saved phone matched by the authenticated user's email. If absent, leave blank. Confirmed save adds/updates the phone for future bookings; initial source is Ploishared, with no writes back to MySQL. (CR-030, CR-032)
    - `จังหวัดปลายทาง` (required)
    - `จุดหมาย` (required)
-   - `Cost Center` (required, editable); default from the latest imported booking Cost Center matched by email. If missing in BAMBAM, use verified SSO `COSTCENTER_PAYMENT` at login; if still absent, leave blank. Do not replace an in-progress edit with a late response. (CR-031; planned)
+   - `Cost Center` (required, editable); default from the latest imported booking Cost Center matched by email. If missing in BAMBAM, use verified SSO `COSTCENTER_PAYMENT` at login; if still absent, leave blank. Do not replace an in-progress edit with a late response. (CR-031, CR-032)
    - `รายละเอียดเพิ่มเติม` (optional)
    - `ผู้อนุมัติ` (required; free-entry email with the `@scg.com` suffix shown in the source flow)
 5. If the employee chooses `ซ่อมบำรุงรถ`, show a maintenance request form with `รายละเอียดการซ่อมบำรุง` and `ผู้อนุมัติ`. The employee enters the approver email and the UI appends `@scg.com`. Required-field validation is not defined. (CR-007, CR-020)
 6. Keep `ยกเลิก` and the matching submit action visible at the bottom of the dialog. The employee can change type using the two choices at the top. (CR-007, CR-020)
-7. On valid booking submit, create one browser-session mock record from the selected vehicle, period, and entered booking form values; close the dialog, show `ส่งคำขอจองรถแล้ว · สถานะ: รออนุมัติ`, and immediately show the record in S01 and S03. The list card keeps its existing summary/status with `ดูรายละเอียด` and eligible pre-pickup cancellation; S04 displays the entered values. No API/DB persistence is added. Maintenance submission remains a mock awaiting-approval interaction. (CR-007, CR-027)
+7. On valid booking submit, create one browser-session mock record from the selected vehicle, period, and entered booking form values; close the dialog, show `ส่งคำขอจองรถแล้ว · สถานะ: รออนุมัติ`, and immediately show the record in S01 and S03. The list card keeps its existing summary/status with `ดูรายละเอียด` and eligible pre-pickup cancellation; S04 displays the entered values. Booking records remain browser-local; confirmed submission first saves the phone through the own-contact API, with failures preserving the form and creating no booking. Maintenance submission remains a mock awaiting-approval interaction. (CR-007, CR-027, CR-032)
 
 ## Components
 
@@ -52,6 +52,13 @@ Status: APPROVED (2026-11-26)
 | Cancel button | ยกเลิก |
 | Submit button | ยืนยัน |
 | Booking success feedback | ส่งคำขอจองรถแล้ว · สถานะ: รออนุมัติ |
+| Loading saved defaults | กำลังโหลดเบอร์โทรและ Cost Center... (CR-032) |
+| Defaults load failure / retry | โหลดเบอร์โทรและ Cost Center ไม่สำเร็จ กรุณาลองใหม่ / ลองใหม่ (CR-032) |
+| Own-contact forbidden | คุณไม่มีสิทธิ์ใช้บริการจองรถ (CR-032) |
+| Missing authenticated email | บัญชีนี้ยังไม่มีอีเมล กรุณาติดต่อผู้ดูแลระบบ (CR-032) |
+| Read-only defaults | โหมดอ่านอย่างเดียว ดูข้อมูลได้ แต่ยังบันทึกเบอร์โทรและส่งคำขอไม่ได้ (CR-032) |
+| Save in progress | กำลังบันทึก... (CR-032) |
+| Phone save failure | บันทึกเบอร์โทรไม่สำเร็จ กรุณาลองใหม่ ข้อมูลที่กรอกยังอยู่ครบ (CR-032) |
 | Maintenance success feedback | ส่งคำขอซ่อมบำรุงแล้ว · สถานะ: รออนุมัติ (CR-007) |
 
 ## States
@@ -62,7 +69,7 @@ Status: APPROVED (2026-11-26)
 | Empty | Not applicable; the dialog is opened for a selected vehicle |
 | Error | Booking field-level validation; mock submit failure preserves entered values |
 | Forbidden | Inherited from S01; do not allow opening the dialog without service access |
-| Contact loading/error | Load only the current user's saved phone; never replace a user edit with a late response. Preserve input on failure and show retry. Contact-save failure prevents submission success; AOK remains read-only. (CR-030; planned) |
+| Contact loading/error | Load only the current user's saved phone/Cost Center; never replace a user edit with a late response. Preserve input on failure and show retry. Phone-save failure prevents submission success; AOK remains read-only. (CR-030, CR-032) |
 | Booking success feedback | Dialog closes; show `ส่งคำขอจองรถแล้ว · สถานะ: รออนุมัติ` |
 | Maintenance success feedback | Dialog closes; show `ส่งคำขอซ่อมบำรุงแล้ว · สถานะ: รออนุมัติ` (CR-007) |
 

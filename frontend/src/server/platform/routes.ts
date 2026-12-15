@@ -20,7 +20,7 @@ const settings = [
  "GET email-cc", "PUT email-cc", // repair CR-072
 ];
 export function matchesRoute(moduleKey:string,method:string,path:string[]) {
- const routes=moduleKey==="repair"?repair:moduleKey==="settings"?settings:[];
+ const routes=moduleKey==="repair"?repair:moduleKey==="settings"?settings:moduleKey==="car-booking"?["GET contact","PATCH contact"]:[];
  return routes.some(route=>{
  const [verb,pattern]=route.split(" "),segments=pattern.split("/");
  return verb===method&&segments.length===path.length&&segments.every((s,i)=>s.startsWith(":")?!!path[i]:s===path[i]);

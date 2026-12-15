@@ -5,6 +5,7 @@ import { config } from "./config";
 import type { User } from "./repository";
 import { ApiError } from "./errors";
 import { pictureClaim } from "./sso-claims";
+import { costCenterPaymentClaim, fillBookingCostCenterFromSSO } from "./booking-defaults";
 import { effectivePermissions } from "./permissions";
 import * as repo from "./repository";
 import type { NextRequest } from "next/server";
@@ -51,10 +52,12 @@ export async function upsertSSO(subject: string, info: Record<string, unknown>, 
     return "";
   };
   const code = get("USER");
+  const email = get("EMAIL") || get("email");
   if (!code) throw new ApiError("invalid", "SSO_CLAIM_MISSING", "USER claim missing");
   return transaction(async db => {
-    const id = await repo.saveSSOUser([code, subject, ...["FIRSTNAME_TH", "LASTNAME_TH", "FIRSTNAME_EN", "LASTNAME_EN", "EMAIL", "DEPARTMENT", "DIVISION", "POSITION_TH"].map(k => get(k) || null),
+    const id = await repo.saveSSOUser([code, subject, ...["FIRSTNAME_TH", "LASTNAME_TH", "FIRSTNAME_EN", "LASTNAME_EN", "EMAIL", "DEPARTMENT", "DIVISION", "POSITION_TH"].map(k => (k === "EMAIL" ? email : get(k)) || null),
       pictureClaim(get("picture") || get("PICTURE"))], db);
+    await fillBookingCostCenterFromSSO(email || null, costCenterPaymentClaim(info, claims), db);
     await repo.assignSuperAdmins(db);
     return getUser(id, db);
   });

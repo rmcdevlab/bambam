@@ -5,6 +5,11 @@ import { appPath } from "@/lib/app-path";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Calendar, CarFront, Check, ChevronDown, ChevronLeft, ChevronRight, MapPin } from "lucide-react";
+import { useCurrentUser } from "@/components/shared/me-provider";
+import type { Me } from "@/lib/platform/types";
+import { ApiError } from "@/lib/http";
+import { useBookingContact } from "@/modules/car_booking/use-booking-contact";
+import { saveBookingPhone } from "@/modules/car_booking/api";
 
 const PROVINCES_BY_REGION: Record<string, string[]> = {
   central: ["กรุงเทพมหานคร", "กำแพงเพชร", "ชัยนาท", "นครนายก", "นครปฐม", "นครสวรรค์", "นนทบุรี", "ปทุมธานี", "พระนครศรีอยุธยา", "พิจิตร", "พิษณุโลก", "เพชรบูรณ์", "ลพบุรี", "สมุทรปราการ", "สมุทรสงคราม", "สมุทรสาคร", "สระบุรี", "สิงห์บุรี", "สุโขทัย", "สุพรรณบุรี", "อ่างทอง", "อุทัยธานี"],
@@ -251,7 +256,13 @@ function DateTimePopover({
 }
 
 export default function CarBookingSearchPage() {
+  const me = useCurrentUser();
+  return <CarBookingSearchForm key={me.id} me={me} />;
+}
+
+function CarBookingSearchForm({ me }: { me: Me }) {
   const router = useRouter();
+  const contact = useBookingContact();
   const now = useMemo(() => new Date(), []);
   const firstMonth = useMemo(() => new Date(now.getFullYear(), now.getMonth(), 1), [now]);
   const todayStr = useMemo(() => dateKey(now), [now]);
@@ -267,8 +278,10 @@ export default function CarBookingSearchPage() {
   const [showResults, setShowResults] = useState(false);
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
 
-  const [phone, setPhone] = useState("");
-  const [costCenter, setCostCenter] = useState("");
+  const [phoneInput, setPhoneInput] = useState<string | null>(null);
+  const [costCenterInput, setCostCenterInput] = useState<string | null>(null);
+  const phone = phoneInput ?? contact.data?.phoneNumber ?? "";
+  const costCenter = costCenterInput ?? contact.data?.costCenter ?? "";
   const [region, setRegion] = useState("");
   const [province, setProvince] = useState("");
   const [destination, setDestination] = useState("");
@@ -279,6 +292,10 @@ export default function CarBookingSearchPage() {
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const submittingRef = useRef(false);
+  const canSubmit = contact.status === "ready" && contact.data.canSavePhone;
 
   const rangeRef = useRef<HTMLElement>(null);
   const resultsRef = useRef<HTMLElement>(null);
@@ -328,35 +345,52 @@ export default function CarBookingSearchPage() {
     }
   }
 
-  function handleConfirmSubmit() {
-    if (!selectedVehicle) return;
-    const approverEmail = approverUser.trim();
-    const records = JSON.parse(localStorage.getItem("bambam.carBooking.bookings") || "[]");
-    records.push({
-      id: `booking-session-${Date.now()}`,
-      createdAt: Date.now(),
-      bookingNumber: `CB-2569-${String(Date.now()).slice(-6)}`,
-      vehicle: selectedVehicle.name,
-      plate: selectedVehicle.plate.split(" ").slice(0, 2).join(" "),
-      vehicleProvince: selectedVehicle.plate.split(" ").slice(2).join(" "),
-      period: `รับ ${formatThaiDateSlash(startDate)} ${startTime} · คืน ${formatThaiDateSlash(endDate)} ${endTime}`,
-      state: "pendingApproval",
-      requesterName: "กมล",
-      requesterEmail: "kamon@scg.com",
-      phone,
-      province,
-      destination,
-      costCenter,
-      extra: details || "—",
-      approver: approverEmail,
-    });
-    localStorage.setItem("bambam.carBooking.bookings", JSON.stringify(records));
-    sessionStorage.setItem("bambam.carBooking.bookings", JSON.stringify(records));
-    setSubmittedSuccess(true);
-    setTimeout(() => {
-      setConfirmOpen(false);
-      router.push("/car-booking");
-    }, 1400);
+  async function handleConfirmSubmit() {
+    if (!selectedVehicle || submittingRef.current || !canSubmit) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    setSubmitError("");
+    let phoneSaved = false;
+    try {
+      const approverEmail = approverUser.trim();
+      const records: unknown = JSON.parse(localStorage.getItem("bambam.carBooking.bookings") || sessionStorage.getItem("bambam.carBooking.bookings") || "[]");
+      if (!Array.isArray(records)) throw new Error("Invalid local booking records");
+      await saveBookingPhone(phone);
+      phoneSaved = true;
+      records.push({
+        id: `booking-session-${Date.now()}`,
+        createdAt: Date.now(),
+        bookingNumber: `CB-2569-${String(Date.now()).slice(-6)}`,
+        vehicle: selectedVehicle.name,
+        plate: selectedVehicle.plate.split(" ").slice(0, 2).join(" "),
+        vehicleProvince: selectedVehicle.plate.split(" ").slice(2).join(" "),
+        period: `รับ ${formatThaiDateSlash(startDate)} ${startTime} · คืน ${formatThaiDateSlash(endDate)} ${endTime}`,
+        state: "pendingApproval",
+        requesterName: me.name,
+        requesterEmail: me.email ?? "",
+        phone,
+        province,
+        destination,
+        costCenter,
+        extra: details || "—",
+        approver: approverEmail,
+      });
+      localStorage.setItem("bambam.carBooking.bookings", JSON.stringify(records));
+      try { sessionStorage.setItem("bambam.carBooking.bookings", JSON.stringify(records)); }
+      catch { /* localStorage already contains the booking; the session mirror is optional. */ }
+      setSubmittedSuccess(true);
+      setTimeout(() => {
+        setConfirmOpen(false);
+        router.push("/car-booking");
+      }, 1400);
+    } catch (error) {
+      setSubmitError(phoneSaved ? "บันทึกเบอร์โทรแล้ว แต่ยังบันทึกรายการจองไม่สำเร็จ กรุณาลองใหม่" :
+        error instanceof ApiError && error.code === "AOK_READ_ONLY" ? "โหมดอ่านอย่างเดียว ยังบันทึกเบอร์โทรและส่งคำขอไม่ได้" :
+        error instanceof ApiError && error.status === 403 ? "คุณไม่มีสิทธิ์บันทึกข้อมูลการจองรถ" :
+        error instanceof ApiError && error.code === "VALIDATION_FAILED" ? "กรุณาตรวจสอบเบอร์โทร ไม่เกิน 100 ตัวอักษร" :
+        "บันทึกเบอร์โทรไม่สำเร็จ กรุณาลองใหม่ ข้อมูลที่กรอกยังอยู่ครบ");
+      submittingRef.current = false;
+    } finally { setSubmitting(false); }
   }
 
   const regionOptions = Object.entries(REGION_LABELS).map(([value, label]) => ({ value, label }));
@@ -575,22 +609,33 @@ export default function CarBookingSearchPage() {
             <div className="text-muted-foreground">เวลาคืนรถ: {formatThaiDateSlash(endDate)} {endTime}</div>
           </div>
 
+          {contact.status === "loading" && <p role="status" className="mb-3 text-sm text-muted-foreground">กำลังโหลดเบอร์โทรและ Cost Center...</p>}
+          {(contact.status === "error" || contact.status === "forbidden") && (
+            <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 text-sm text-destructive">
+              <span>{contact.message}</span>
+              {contact.status === "error" && <button type="button" onClick={contact.retry} className="h-11 rounded-lg border px-3 font-semibold">ลองใหม่</button>}
+            </div>
+          )}
+          {contact.status === "ready" && !contact.data.canSavePhone && (
+            <p role="status" className="mb-3 text-sm text-muted-foreground">โหมดอ่านอย่างเดียว ดูข้อมูลได้ แต่ยังบันทึกเบอร์โทรและส่งคำขอไม่ได้</p>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!agreePolicy || !agreeMileage) return;
+              if (!agreePolicy || !agreeMileage || !canSubmit) return;
               setSubmittedSuccess(false);
+              setSubmitError("");
               setConfirmOpen(true);
             }}
             className="grid gap-3 lg:grid-cols-2"
           >
             <label className="grid gap-1 text-sm font-semibold">
               <span>เบอร์โทรศัพท์ติดต่อ <span className="text-destructive">*</span></span>
-              <input required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="081-xxx-xxxx" className="h-11 rounded-lg border bg-white px-3 font-normal" />
+              <input required type="tel" autoComplete="tel" maxLength={100} value={phone} onChange={(e) => setPhoneInput(e.target.value)} placeholder="081-xxx-xxxx" className="h-11 rounded-lg border bg-white px-3 font-normal" />
             </label>
             <label className="grid gap-1 text-sm font-semibold">
               <span>Cost Center <span className="text-destructive">*</span></span>
-              <input required value={costCenter} onChange={(e) => setCostCenter(e.target.value)} placeholder="ระบุ Cost Center" className="h-11 rounded-lg border bg-white px-3 font-normal" />
+              <input required maxLength={100} value={costCenter} onChange={(e) => setCostCenterInput(e.target.value)} placeholder="ระบุ Cost Center" className="h-11 rounded-lg border bg-white px-3 font-normal" />
             </label>
 
             <div className="grid gap-1 text-sm font-semibold">
@@ -655,7 +700,7 @@ export default function CarBookingSearchPage() {
               <Link href="/car-booking" className="inline-flex h-11 items-center rounded-lg border px-4 text-sm font-semibold">กลับหน้าจองรถ</Link>
               <button
                 type="submit"
-                disabled={!agreePolicy || !agreeMileage || !region || !province || !approverUser.trim()}
+                disabled={!canSubmit || !agreePolicy || !agreeMileage || !region || !province || !approverUser.trim()}
                 className="h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
               >
                 ยืนยันส่งคำขอ
@@ -666,7 +711,7 @@ export default function CarBookingSearchPage() {
       )}
 
       {confirmOpen && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4">
+        <div role="dialog" aria-modal="true" aria-label="ยืนยันการจองรถ" className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4">
           <div className="w-full max-w-lg rounded-2xl border bg-white p-5 shadow-xl">
             {!submittedSuccess ? (
               <div className="overflow-hidden rounded-2xl border bg-white">
@@ -682,7 +727,7 @@ export default function CarBookingSearchPage() {
 
                 <div className="p-4">
                   <div className="text-xs text-muted-foreground">ผู้จอง</div>
-                  <div className="text-base font-bold text-foreground">กมล · {phone}</div>
+                  <div className="text-base font-bold text-foreground">{me.name} · {phone}</div>
 
                   <div className="my-3 grid grid-cols-[1fr_auto_1fr] items-start gap-2 rounded-xl bg-muted/40 p-3 text-center">
                     <div>
@@ -712,9 +757,10 @@ export default function CarBookingSearchPage() {
                     <div className="col-span-2 sm:col-span-3"><div className="text-muted-foreground">ผู้อนุมัติ</div><div className="font-semibold">{approverUser.trim()}</div></div>
                   </div>
 
+                  {submitError && <p role="alert" className="mt-3 text-sm text-destructive">{submitError}</p>}
                   <div className="mt-4 flex justify-end gap-2 border-t border-dashed pt-3">
-                    <button type="button" onClick={() => setConfirmOpen(false)} className="h-10 rounded-lg border px-4 text-sm font-semibold">ยกเลิก</button>
-                    <button type="button" onClick={handleConfirmSubmit} className="h-10 rounded-lg bg-primary px-5 text-sm font-semibold text-white">ยืนยัน</button>
+                    <button type="button" disabled={submitting} onClick={() => setConfirmOpen(false)} className="h-11 rounded-lg border px-4 text-sm font-semibold disabled:opacity-50">ยกเลิก</button>
+                    <button type="button" disabled={submitting || !canSubmit} onClick={handleConfirmSubmit} className="h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-white disabled:opacity-50">{submitting ? "กำลังบันทึก..." : "ยืนยัน"}</button>
                   </div>
                 </div>
               </div>

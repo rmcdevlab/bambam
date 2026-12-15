@@ -10,6 +10,7 @@ export const AOK_HEADER = "x-bambam-api-key";
 // Keep this snapshot explicit: adding a GET route must not automatically expose it
 // to development credentials without reviewing its side effects and visibility.
 const readPatterns: Record<string, string[]> = {
+  "car-booking": ["contact"],
   repair: ["categories", "buildings", "me/recent-places", "photos/:id", "tickets", "tickets/:id",
     "technicians", "contractor-types", "contractors", "contractors/:id", "contractors/:id/jobs",
     "admin/overview", "asset-types", "floors/:id/plan", "floors/:id/room-plan", "assets/:code"],

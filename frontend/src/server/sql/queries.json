@@ -1257,6 +1257,26 @@
       "target_id"
     ]
   },
+  "platform.GetBookingDefaults": {
+    "sql": "SELECT phone_number, cost_center\nFROM platform.user_booking_defaults\nWHERE email = $1;",
+    "params": [
+      "email"
+    ]
+  },
+  "platform.SaveBookingPhone": {
+    "sql": "INSERT INTO platform.user_booking_defaults AS saved (email, phone_number)\nVALUES ($1, $2)\nON CONFLICT (email) DO UPDATE SET phone_number = EXCLUDED.phone_number, updated_at = now()\nRETURNING phone_number;",
+    "params": [
+      "email",
+      "phone_number"
+    ]
+  },
+  "platform.FillBookingCostCenterFromSSO": {
+    "sql": "INSERT INTO platform.user_booking_defaults AS saved (email, cost_center)\nVALUES ($1, $2)\nON CONFLICT (email) DO UPDATE SET cost_center = EXCLUDED.cost_center, updated_at = now()\nWHERE NULLIF(btrim(saved.cost_center), '') IS NULL;",
+    "params": [
+      "email",
+      "cost_center"
+    ]
+  },
   "platform.InsertEmails": {
     "sql": "\n\nINSERT INTO platform.email_outbox (\r\n    ref_type, ref_id, topic, to_user_id, to_email, recipient_role, subject, html_body, text_body, cc_emails,\r\n    next_attempt_at, created_at, updated_at)\r\nSELECT $1, $2, $3, m.to_user_id, m.to_email, m.recipient_role, m.subject, m.html_body, m.text_body,\r\n       COALESCE(ARRAY(SELECT jsonb_array_elements_text(m.cc_emails)), '{}'),\r\n       $4, $4, $4\r\nFROM jsonb_to_recordset($5::jsonb) AS m (\r\n    to_user_id uuid, to_email text, recipient_role text, subject text, html_body text, text_body text, cc_emails jsonb);",
     "params": [

@@ -69,7 +69,7 @@ Remove the exception once RMC SSO moves to JWKS/RS256 with `iss` always present 
 | `EMAIL` | `email` | |
 | `DEPARTMENT`, `DIVISION` | `department`, `division` | shown on profile and tickets |
 | `POSITION_TH` | `position_th` | shown on profile |
-| `COSTCENTER_PAYMENT` | `platform.user_booking_defaults.cost_center` (planned) | Fill missing booking Cost Center only at verified login; preserve existing/imported values. Match by authenticated email; a missing/blank claim leaves the value empty. Stage 1 plan approval is pending; not implemented. (car_booking CR-031) |
+| `COSTCENTER_PAYMENT` | `platform.user_booking_defaults.cost_center` | Fill missing Cost Center only in verified login/profile synchronization; preserve existing/imported values and phone. Match by authenticated email; missing/blank/non-string claims leave it empty without failing login. Implemented in Stage 1B. (car_booking CR-031, CR-032) |
 | `picture` (OIDC, `profile` scope) | `picture_url` | owner 2026-12-11: avatar in the navbar, profile, S03 summary and S25 users; kept only as an https URL (≤ 2048) or a png/jpeg/webp/gif data URI (≤ 200 kB), else null → initials |
 | `LINE_USER_ID` | ✏️ store only if LINE notifications are approved | personal data — do not store "just in case" |
 | (role) | **not from SSO** → `platform.user_roles` | first login = `employee`; others set by seed (phase 1) then admin (F15) |
