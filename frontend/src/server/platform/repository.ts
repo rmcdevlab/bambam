@@ -22,6 +22,13 @@ export async function findUserByEmployeeCode(code: string): Promise<User> {
   if (!rows[0]) throw unauthenticated();
   return rows[0];
 }
+// CR-088: a role and its stored permissions, for the AOK view-role downgrade.
+export async function findRoleByKey(key: string): Promise<{ key: string; name: string; permissions: string[] } | null> {
+  const { rows } = await pool().query<{ key: string; name: string; permissions: string[] }>(`SELECT r.key, r.name,
+    ARRAY(SELECT permission FROM platform.role_permissions WHERE role_id=r.id ORDER BY permission) AS permissions
+    FROM platform.roles r WHERE r.key=$1`, [key]);
+  return rows[0] ?? null;
+}
 export async function findUser(id: string, db: Pick<PoolClient, "query"> = pool()): Promise<User> {
   const { rows } = await db.query<User>(`${userQuery} WHERE u.id=$1`, [id]);
   if (!rows[0]) throw new ApiError("not_found", "USER_NOT_FOUND", "user not found");

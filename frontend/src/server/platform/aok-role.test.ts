@@ -1,108 +1,133 @@
 import { test } from "@playwright/test";
 import assert from "node:assert/strict";
 import { NextRequest } from "next/server";
+import { AOK_VIEW_ROLE_ECHO, AOK_VIEW_ROLE_HEADER } from "@/lib/aok-mode";
+import { forwardAok } from "./aok";
 import { aokRoleView } from "./aok-role";
 import { createLocalAokSession, localAokSession } from "./aok-session";
+import type { User } from "./repository";
+import { viewAsRole } from "./service";
 
-// CR-087: local role switcher in API mode. Production is faked; nothing leaves the process.
+// CR-088: API-mode own-role switch (Admin ⇄ พนักงานทั่วไป). Production is faked here; nothing leaves the process.
 const key = "a".repeat(64);
 const original = { ...process.env };
 test.afterEach(() => { process.env = { ...original }; });
-const mode = (switcher = "true") => {
-  process.env = { NODE_ENV: "test", is_aok: "true", APP_ENV: "development", secret_key: key, NEXT_PUBLIC_ROLE_SWITCHER: switcher };
-};
+const mode = () => { process.env = { NODE_ENV: "test", is_aok: "true", APP_ENV: "development", secret_key: key }; };
 const session = () => createLocalAokSession({ idToken: "id", accessToken: "access", expires: new Date(Date.now() + 600_000) }).token;
-const realMe = { id: "u1", name: "Real Admin", role: "admin", roleName: "Admin", permissions: ["settings.roles.manage", "repair.overview.view"],
-  isDemoUser: false, environment: null, technicianCategories: [] };
-const matrix = { version: 1, roles: [
-  { key: "super_admin", name: "Superadmin", permissions: ["settings.roles.manage", "repair.ticket.work"] },
-  { key: "employee", name: "พนักงาน", permissions: ["repair.ticket.report"] },
-  { key: "admin", name: "Admin", permissions: realMe.permissions },
-] };
-const production = (calls: string[], overrides: Record<string, () => Response> = {}): typeof fetch => async input => {
-  const path = new URL(String(input)).pathname.replace("/bambam/api/v1", "");
-  calls.push(path);
-  if (overrides[path]) return overrides[path]();
-  const body = path === "/me" ? realMe : path === "/settings/permissions" ? matrix : null;
-  return body ? Response.json({ data: body }, { headers: { "X-Bambam-Aok-Protocol": "3" } }) : Response.json({ error: { code: "NOT_FOUND" } }, { status: 404 });
-};
+
+const admin = { id: "u1", name: "Real Admin", role: "admin", roleName: "Admin", permissions: ["repair.ticket.report", "repair.ticket.view_all"] };
+const employee = { ...admin, role: "employee", roleName: "พนักงานทั่วไป", permissions: ["repair.ticket.report"] };
+type Seen = { path: string; viewRole: string | null };
+// A production that applies the view role and echoes it (protocol 3 + CR-088), or an old one that ignores it.
+function production(seen: Seen[], options: { echo?: boolean; deny?: boolean } = {}): typeof fetch {
+  return async (input, init) => {
+    const path = new URL(String(input)).pathname.replace("/bambam/api/v1", "");
+    const viewRole = new Headers(init?.headers).get(AOK_VIEW_ROLE_HEADER);
+    seen.push({ path, viewRole });
+    const headers = new Headers({ "X-Bambam-Aok-Protocol": "3" });
+    if (viewRole && options.deny) return Response.json({ error: { code: "AOK_VIEW_ROLE_DENIED" } }, { status: 403, headers });
+    if (viewRole && options.echo !== false) headers.set(AOK_VIEW_ROLE_ECHO, viewRole);
+    const body = path === "/me" ? (viewRole === "employee" && options.echo !== false ? employee : admin) : [];
+    return Response.json({ data: body }, { headers });
+  };
+}
 const get = (path: string, token: string, headers: Record<string, string> = {}) =>
   new NextRequest(`http://localhost:3000${path}`, { headers: { host: "localhost:3000", cookie: `bam_session=${token}`, ...headers } });
 const post = (role: unknown, token: string, headers: Record<string, string> = {}) =>
-  new NextRequest("http://localhost:3000/api/v1/dev/role-switch", { method: "POST", body: JSON.stringify({ role }),
+  new NextRequest("http://localhost:3000/api/v1/aok/view-role", { method: "POST", body: JSON.stringify({ role }),
     headers: { host: "localhost:3000", cookie: `bam_session=${token}`, "content-type": "application/json", ...headers } });
-const read = async (response: NextResponse | null) => { assert.ok(response); return { status: response.status, body: await response.json() }; };
-type NextResponse = import("next/server").NextResponse;
+async function read(response: Response | null) { assert.ok(response); return { status: response.status, body: await response.json() }; }
+const meOf = async (token: string, fetcher: typeof fetch) => (await read(await aokRoleView(get("/api/v1/me", token), "/api/v1/me", fetcher))).body.data;
 
-test("disabled switcher leaves every request to the normal forwarder", async () => {
-  mode("false");
-  const token = session(), calls: string[] = [];
-  assert.equal(await aokRoleView(get("/api/v1/me", token), "/api/v1/me", production(calls)), null);
-  assert.equal(await aokRoleView(get("/api/v1/dev/demo-users", token), "/api/v1/dev/demo-users", production(calls)), null);
-  assert.equal(await aokRoleView(post("employee", token), "/api/v1/dev/role-switch", production(calls)), null);
+test("only /me and the view-role endpoint are handled locally; /me carries the switch marker", async () => {
   mode();
-  assert.equal(await aokRoleView(get("/api/v1/repair/tickets", token), "/api/v1/repair/tickets", production(calls)), null);
-  assert.deepEqual(calls, []);
+  const token = session(), seen: Seen[] = [];
+  for (const [method, path] of [["GET", "/api/v1/repair/tickets"], ["GET", "/api/v1/dev/demo-users"], ["POST", "/api/v1/dev/role-switch"]]) {
+    assert.equal(await aokRoleView(new NextRequest(`http://localhost:3000${path}`, { method }), path, production(seen)), null);
+  }
+  const me = await meOf(token, production(seen));
+  assert.deepEqual([me.role, me.aokRoleSwitch], ["admin", { viewing: false, realRoleName: "Admin" }]);
+  assert.equal(me.environment, undefined, "no DEV marker: the demo-user switcher strip stays hidden");
+  assert.deepEqual(seen, [{ path: "/me", viewRole: null }]);
 });
 
-test("an admin lists production roles, previews another role and returns to their own", async () => {
+test("Admin switches to employee: every forwarded read carries the role, and back again", async () => {
   mode();
-  const token = session(), calls: string[] = [];
-  const fetcher = production(calls);
-  let me = await read(await aokRoleView(get("/api/v1/me", token), "/api/v1/me", fetcher));
-  assert.equal(me.body.data.environment, "DEV");
-  assert.equal(me.body.data.role, "admin");
-
-  const demo = await read(await aokRoleView(get("/api/v1/dev/demo-users", token), "/api/v1/dev/demo-users", fetcher));
-  assert.deepEqual(demo.body.data.map((d: { role: string }) => d.role), ["super_admin", "employee", "admin"]);
-  assert.equal(demo.body.data[1].roleName, "พนักงาน");
-
-  const switched = await read(await aokRoleView(post("employee", token), "/api/v1/dev/role-switch", fetcher));
+  const token = session(), seen: Seen[] = [], fetcher = production(seen);
+  const switched = await read(await aokRoleView(post("employee", token), "/api/v1/aok/view-role", fetcher));
   assert.equal(switched.status, 200);
-  assert.equal(switched.body.data.role, "employee");
-  me = await read(await aokRoleView(get("/api/v1/me", token), "/api/v1/me", fetcher));
-  assert.deepEqual([me.body.data.role, me.body.data.roleName, me.body.data.permissions, me.body.data.isDemoUser, me.body.data.name],
-    ["employee", "พนักงาน", ["repair.ticket.report"], false, "Real Admin"]);
+  assert.deepEqual([switched.body.data.role, switched.body.data.aokRoleSwitch], ["employee", { viewing: true, realRoleName: "Admin" }]);
+  assert.deepEqual(localAokSession(token).viewRole, { role: "employee", realRoleName: "Admin" });
 
-  // Choosing the real role clears the preview.
-  await read(await aokRoleView(post("admin", token), "/api/v1/dev/role-switch", fetcher));
+  seen.length = 0;
+  assert.equal((await forwardAok(get("/api/v1/repair/tickets", token), fetcher)).status, 200);
+  const me = await meOf(token, fetcher);
+  assert.deepEqual([me.role, me.permissions, me.name], ["employee", ["repair.ticket.report"], "Real Admin"]);
+  assert.deepEqual(seen.map(s => s.viewRole), ["employee", "employee"]);
+
+  const back = await read(await aokRoleView(post(null, token), "/api/v1/aok/view-role", fetcher));
+  assert.deepEqual([back.body.data.role, back.body.data.aokRoleSwitch.viewing], ["admin", false]);
   assert.equal(localAokSession(token).viewRole, undefined);
-  me = await read(await aokRoleView(get("/api/v1/me", token), "/api/v1/me", fetcher));
-  assert.deepEqual([me.body.data.role, me.body.data.permissions], ["admin", realMe.permissions]);
-  // Only reads went to production; the role choice never did.
-  assert.ok(calls.every(path => path === "/me" || path === "/settings/permissions"));
-});
-
-test("the preview is per session and a new login starts in the real role", async () => {
-  mode();
-  const a = session(), b = session(), fetcher = production([]);
-  await aokRoleView(post("employee", a), "/api/v1/dev/role-switch", fetcher);
-  assert.equal((await read(await aokRoleView(get("/api/v1/me", b), "/api/v1/me", fetcher))).body.data.role, "admin");
-  assert.equal((await read(await aokRoleView(get("/api/v1/me", a), "/api/v1/me", fetcher))).body.data.role, "employee");
-});
-
-test("role switch rejects unknown roles, bad bodies, missing sessions and foreign callers", async () => {
-  mode();
-  const token = session(), fetcher = production([]);
-  for (const role of ["ghost", 1, null]) assert.equal((await aokRoleView(post(role, token), "/api/v1/dev/role-switch", fetcher))?.status, 400);
-  const text = new NextRequest("http://localhost:3000/api/v1/dev/role-switch", { method: "POST", body: "role=employee",
-    headers: { host: "localhost:3000", cookie: `bam_session=${token}`, "content-type": "text/plain" } });
-  assert.equal((await aokRoleView(text, "/api/v1/dev/role-switch", fetcher))?.status, 400);
-  assert.equal((await aokRoleView(post("employee", "aok.unknown"), "/api/v1/dev/role-switch", fetcher))?.status, 401);
-  assert.equal((await aokRoleView(post("employee", token, { origin: "https://evil.test" }), "/api/v1/dev/role-switch", fetcher))?.status, 403);
-  assert.equal((await aokRoleView(post("employee", token, { "sec-fetch-site": "cross-site" }), "/api/v1/dev/role-switch", fetcher))?.status, 403);
-  assert.equal((await aokRoleView(post("employee", token, { host: "external.test" }), "/api/v1/dev/role-switch", fetcher))?.status, 403);
-  assert.equal((await aokRoleView(get("/api/v1/dev/demo-users", token, { origin: "https://evil.test" }), "/api/v1/dev/demo-users", fetcher))?.status, 403);
+  seen.length = 0;
+  await forwardAok(get("/api/v1/repair/tickets", token), fetcher);
+  assert.deepEqual(seen.map(s => s.viewRole), [null]);
+  // Choosing the own role is the same as going back.
+  await read(await aokRoleView(post("admin", token), "/api/v1/aok/view-role", fetcher));
   assert.equal(localAokSession(token).viewRole, undefined);
 });
 
-test("production errors pass through: no permission to read roles, expired session", async () => {
+test("an old or refusing production never shows Admin data under the employee label", async () => {
   mode();
   const token = session();
-  const forbidden = production([], { "/settings/permissions": () => Response.json({ error: { code: "FORBIDDEN" } }, { status: 403 }) });
-  assert.equal((await aokRoleView(get("/api/v1/dev/demo-users", token), "/api/v1/dev/demo-users", forbidden))?.status, 403);
-  assert.equal((await aokRoleView(post("employee", token), "/api/v1/dev/role-switch", forbidden))?.status, 403);
-  const expired = production([], { "/me": () => Response.json({ error: { code: "UNAUTHENTICATED" } }, { status: 401 }) });
-  assert.equal((await aokRoleView(get("/api/v1/me", token), "/api/v1/me", expired))?.status, 401);
+  const old = await read(await aokRoleView(post("employee", token), "/api/v1/aok/view-role", production([], { echo: false })));
+  assert.deepEqual([old.status, old.body.error.code], [502, "AOK_VIEW_ROLE_UNSUPPORTED"]);
   assert.equal(localAokSession(token).viewRole, undefined);
+
+  const denied = await read(await aokRoleView(post("employee", token), "/api/v1/aok/view-role", production([], { deny: true })));
+  assert.deepEqual([denied.status, denied.body.error.code], [403, "AOK_VIEW_ROLE_DENIED"]);
+  assert.equal(localAokSession(token).viewRole, undefined);
+
+  // A failed switch keeps the previous view.
+  await aokRoleView(post("employee", token), "/api/v1/aok/view-role", production([]));
+  await aokRoleView(post("employee", token), "/api/v1/aok/view-role", production([], { deny: true }));
+  assert.equal(localAokSession(token).viewRole?.role, "employee");
+  // Reads stop if production loses the view role.
+  const stale = await read(await forwardAok(get("/api/v1/repair/tickets", token), production([], { echo: false })));
+  assert.deepEqual([stale.status, stale.body.error.code], [502, "AOK_VIEW_ROLE_UNSUPPORTED"]);
+});
+
+test("the browser cannot choose the role header; bad requests and foreign callers are rejected", async () => {
+  mode();
+  const token = session(), seen: Seen[] = [], fetcher = production(seen);
+  await forwardAok(get("/api/v1/repair/tickets", token, { [AOK_VIEW_ROLE_HEADER]: "super_admin" }), fetcher);
+  assert.deepEqual(seen.map(s => s.viewRole), [null]);
+  for (const role of ["", "bad role", 1, undefined]) assert.equal((await aokRoleView(post(role, token), "/api/v1/aok/view-role", fetcher))?.status, 400);
+  const text = new NextRequest("http://localhost:3000/api/v1/aok/view-role", { method: "POST", body: "role=employee",
+    headers: { host: "localhost:3000", cookie: `bam_session=${token}`, "content-type": "text/plain" } });
+  assert.equal((await aokRoleView(text, "/api/v1/aok/view-role", fetcher))?.status, 400);
+  assert.equal((await aokRoleView(post("employee", "aok.unknown"), "/api/v1/aok/view-role", fetcher))?.status, 401);
+  for (const headers of [{ origin: "https://evil.test" }, { "sec-fetch-site": "cross-site" }, { host: "external.test" }] as Record<string, string>[]) {
+    assert.equal((await aokRoleView(post("employee", token, headers), "/api/v1/aok/view-role", fetcher))?.status, 403);
+  }
+  assert.equal(localAokSession(token).viewRole, undefined);
+});
+
+test("production applies a view role only as a downgrade of the same person", async () => {
+  const user = { id: "u1", employee_code: "E1", role: "admin", role_name: "Admin",
+    permissions: ["repair.ticket.report", "repair.ticket.view_all", "settings.users.view"] } as User;
+  const roles: Record<string, { key: string; name: string; permissions: string[] }> = {
+    employee: { key: "employee", name: "พนักงานทั่วไป", permissions: ["repair.ticket.report"] },
+    housekeeper_lead: { key: "housekeeper_lead", name: "หัวหน้าแม่บ้าน", permissions: ["repair.ticket.report", "repair.ticket.team_handle"] },
+    super_admin: { key: "super_admin", name: "Superadmin", permissions: [] },
+  };
+  const lookups: string[] = [];
+  const findRole = async (k: string) => { lookups.push(k); return roles[k] ?? null; };
+  const viewed = await viewAsRole(user, "employee", findRole);
+  assert.deepEqual([viewed.id, viewed.employee_code, viewed.role, viewed.role_name, viewed.permissions],
+    ["u1", "E1", "employee", "พนักงานทั่วไป", ["repair.ticket.report"]]);
+  assert.equal(await viewAsRole(user, "admin", findRole), user);
+  for (const k of ["housekeeper_lead", "super_admin", "missing", "bad key", ""]) {
+    await assert.rejects(viewAsRole(user, k, findRole), /view role not allowed/);
+  }
+  assert.ok(!lookups.includes("super_admin") && !lookups.includes("bad key"));
 });

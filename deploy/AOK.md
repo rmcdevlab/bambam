@@ -17,11 +17,10 @@ Data and BAMBAM permissions come from production. (CR-086, 2026-12-11)
    APP_SESSION_TTL defaults to 12h, SSO_CLOCK_SKEW to 60s.
 3. Run `cd frontend && npm run dev:aok`, then open `http://localhost:3000`.
    The launcher reads `.env.aok.local` (or `.env.aok`), binds localhost, clears
-   DATABASE_URL, disables mocks and leaves the private local env file unchanged.
-   The role switcher stays off unless that file sets
-   `NEXT_PUBLIC_ROLE_SWITCHER=true`; see "Local role switcher". At start it prints
-   `[dev:aok]` lines: the env file used (and any ignored one), the switcher ON/OFF
-   with its raw value, and the Node version/env parser; no secret values. (CR-087)
+   DATABASE_URL, disables mocks and the demo-user switcher strip, and leaves the
+   private local env file unchanged. At start it prints `[dev:aok]` lines: the env
+   file used (and any ignored one) and the Node version/env parser; no secret
+   values. (CR-087, CR-088) Role switching: see "Local role switch".
 4. Sign in using a real RMC SSO account. The local callback exchanges the code
    directly with the configured SSO Token URL, validates the ID token, calls
    UserInfo and checks matching subjects. It never calls BAMBAM production auth.
@@ -76,16 +75,20 @@ old principal as a fallback. (CR-086)
 - The previously proposed /api/auth/aok/session and /api/auth/aok/logout routes
   have been removed. Do not provision AOK_SSO_REDIRECT_URI. (CR-086)
 
-## Local role switcher (CR-087)
+## Local role switch (CR-088)
 
-With `NEXT_PUBLIC_ROLE_SWITCHER=true`, the local server answers the role switcher
-itself: roles and their permissions are read from production `settings/permissions`
-(the account needs `settings.roles.manage`, which Admin has by default), the chosen
-role is kept only in the process-local session, and `/me` shows that role with
-`environment: "DEV"`. Choosing your own role, logging in again or restarting returns
-to the real role. It changes only the local UI: production still authorizes every
-read as the real person, so lists show what your own account may see, and writes
-stay blocked. For a true per-role check use the database runtime.
+The profile menu (avatar, top right) offers `สลับเป็นพนักงานทั่วไป` and, while
+viewing, `กลับเป็น <real role>`. No env setting is needed. The choice is kept in the
+process-local session (logout, a new login or a restart returns to the real role)
+and the local server sends it on every forwarded read as `X-Bambam-Aok-View-Role`.
+
+Production applies it to the same person as a downgrade only: every permission of
+the viewed role must already be held; super_admin, unknown or higher roles return
+403 AOK_VIEW_ROLE_DENIED. Data, permissions and menus then follow the viewed role;
+writes stay blocked. Successful reads echo the header; a response without it is
+rejected locally (502 AOK_VIEW_ROLE_UNSUPPORTED), so a production without this
+change never shows real-role data under the viewed role. The header is honoured only
+together with a valid API key and SSO proof; browser sessions never read it.
 
 ## Errors and verification
 

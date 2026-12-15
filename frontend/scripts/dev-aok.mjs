@@ -28,21 +28,17 @@ if (!candidates.length) throw new Error("Configure .env.aok.local (or .env.aok) 
 const file = new URL(`../${candidates[0]}`, import.meta.url);
 const privateEnv = (util.parseEnv ?? parseEnvFallback)(readFileSync(file, "utf8"));
 if (!privateEnv.secret_key) throw new Error(`Configure secret_key in ${candidates[0]} first; see deploy/AOK.md`);
-const roleSwitcher = String(privateEnv.NEXT_PUBLIC_ROLE_SWITCHER ?? "").trim().toLowerCase() === "true";
-
-// Startup summary: which private file is used and whether the switcher is on. No secret values. (CR-087)
-const rawSwitcher = privateEnv.NEXT_PUBLIC_ROLE_SWITCHER === undefined ? "(not set)" : JSON.stringify(privateEnv.NEXT_PUBLIC_ROLE_SWITCHER);
+// Startup summary: which private file is used. No secret values. (CR-087)
 console.log(`[dev:aok] env file      : ${fileURLToPath(file)}`);
 for (const ignored of candidates.slice(1)) console.log(`[dev:aok] ignored       : ${ignored} (${candidates[0]} takes precedence)`);
-console.log(`[dev:aok] role switcher : ${roleSwitcher ? "ON" : "OFF"}  NEXT_PUBLIC_ROLE_SWITCHER=${rawSwitcher}`);
-if (!roleSwitcher) console.log(`[dev:aok]                 add NEXT_PUBLIC_ROLE_SWITCHER=true to ${candidates[0]} and restart to enable`);
+console.log("[dev:aok] role switch   : profile menu (avatar) -> view as employee / back to own role (CR-088)");
 console.log(`[dev:aok] node          : ${process.version} (env parser: ${util.parseEnv ? "built-in" : "fallback"})`);
 const child = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "localhost", ...process.argv.slice(2)], {
   stdio: "inherit",
   env: { ...process.env, ...privateEnv, is_aok: "true", APP_ENV: "development", DATABASE_URL: "",
     NEXT_PUBLIC_USE_MOCKS: "false", NEXT_PUBLIC_BASE_PATH: "", NEXT_PUBLIC_API_BASE_URL: "/api/v1",
-    // Off unless the private file opts in; the local switcher only changes the UI view. (CR-087)
-    NEXT_PUBLIC_ROLE_SWITCHER: roleSwitcher ? "true" : "false" },
+    // The demo-user switcher strip stays off; API mode uses the profile-menu role switch. (CR-088)
+    NEXT_PUBLIC_ROLE_SWITCHER: "false" },
 });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
 child.once("error", () => { console.error("Unable to start local API mode"); process.exitCode = 1; });

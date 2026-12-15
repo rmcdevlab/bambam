@@ -3,6 +3,10 @@
 export const AOK_SESSION_PREFIX = "aok.";
 export const AOK_ID_TOKEN_HEADER = "x-bambam-sso-id-token";
 export const AOK_ACCESS_TOKEN_HEADER = "x-bambam-sso-access-token";
+// CR-088: role the local AOK user views as (downgrade only). Set by the local server, never by the
+// browser; production echoes it in AOK_VIEW_ROLE_ECHO when it was applied.
+export const AOK_VIEW_ROLE_HEADER = "x-bambam-aok-view-role";
+export const AOK_VIEW_ROLE_ECHO = "X-Bambam-Aok-View-Role";
 
 // NextURL normalizes 127.0.0.1 to localhost. The Host header retains the browser
 // origin, which must match the registered OIDC cookie/redirect host exactly.

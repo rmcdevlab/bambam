@@ -37,6 +37,11 @@ export type Me = {
   isDemoUser: boolean;
   /** "DEV" | "UAT", null in production */
   environment: "DEV" | "UAT" | null;
+  /**
+   * Present only in local API mode (is_aok, CR-088): the profile menu then offers viewing as พนักงานทั่วไป.
+   * `viewing` = a lower role is active; `realRoleName` labels the way back.
+   */
+  aokRoleSwitch?: { viewing: boolean; realRoleName: string };
 };
 
 /** P2 GET /api/v1/dev/demo-users item — one per role in role order. */

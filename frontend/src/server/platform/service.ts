@@ -11,7 +11,7 @@ import * as repo from "./repository";
 import type { NextRequest } from "next/server";
 import { AOK_HEADER, aokReadPath, validAokKey } from "./aok";
 import { stripBasePath } from "@/lib/app-path";
-import { AOK_ID_TOKEN_HEADER, AOK_ACCESS_TOKEN_HEADER } from "@/lib/aok-mode";
+import { AOK_ID_TOKEN_HEADER, AOK_ACCESS_TOKEN_HEADER, AOK_VIEW_ROLE_HEADER } from "@/lib/aok-mode";
 import { verifySSOIdentity } from "./sso";
 export async function resolveRequest(request: NextRequest) {
   if (!request.headers.has(AOK_HEADER)) return resolveSession(request.cookies.get("bam_session")?.value);
@@ -30,7 +30,22 @@ export async function resolveRequest(request: NextRequest) {
   // Provider-verified USER/sub, never browser-supplied employee/role claims.
   // Synchronization is the existing SSO user operation; business writes stay denied.
   const user = await upsertSSO(identity.payload.sub!, identity.info, identity.payload);
-  return { user, origin: null };
+  const viewRole = request.headers.get(AOK_VIEW_ROLE_HEADER);
+  return { user: viewRole === null ? user : await viewAsRole(user, viewRole), origin: null };
+}
+
+// CR-088: a local AOK user may view as a lower role of their own account (e.g. Admin → employee).
+// Same person, same records; only role and permissions change, and only downwards: every
+// permission of the viewed role must already be held. Requests without the AOK key never get here.
+export async function viewAsRole(user: User, key: string, findRole: typeof repo.findRoleByKey = repo.findRoleByKey): Promise<User> {
+  const denied = () => new ApiError("forbidden", "AOK_VIEW_ROLE_DENIED", "view role not allowed");
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(key)) throw denied();
+  if (key === user.role) return user;
+  const role = key === "super_admin" ? null : await findRole(key);
+  if (!role) throw denied();
+  const permissions = effectivePermissions(role.key, role.permissions);
+  if (permissions.some(permission => !user.permissions.includes(permission))) throw denied();
+  return { ...user, role: role.key, role_name: role.name, permissions };
 }
 export { createSession, deleteSession, assignSuperAdmins } from "./repository";
 export type { User } from "./repository";

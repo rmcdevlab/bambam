@@ -3,7 +3,7 @@ import { basePath, stripBasePath } from "@/lib/app-path";
 import { randomUUID } from "node:crypto";
 import { NextResponse, connection } from "next/server";
 import { ApiError } from "./errors";
-import { isAok } from "@/lib/aok-mode";
+import { AOK_VIEW_ROLE_ECHO, AOK_VIEW_ROLE_HEADER, isAok } from "@/lib/aok-mode";
 import { AOK_HEADER, aokReadPath, forwardAok } from "./aok";
 import { aokRoleView } from "./aok-role";
 const statuses = { invalid: 400, unauthenticated: 401, forbidden: 403, not_found: 404, conflict: 409, business_rule: 422, internal: 500 };
@@ -36,7 +36,13 @@ export function live(handler: (request: import("next/server").NextRequest) => Pr
       return NextResponse.json({ error: { code: "AOK_READ_ONLY", message: "API key is restricted to approved reads" } }, { status: 403, headers: { "Cache-Control": "no-store" } });
     }
     const response = await handler(request);
-    if (request.headers.has(AOK_HEADER) && aokReadPath(path)) response.headers.set("X-Bambam-Aok-Protocol", "3");
+    if (request.headers.has(AOK_HEADER) && aokReadPath(path)) {
+      response.headers.set("X-Bambam-Aok-Protocol", "3");
+      // CR-088: every approved read resolves its user through resolveRequest, which applies the view
+      // role or rejects it; a successful response therefore confirms it was applied.
+      const viewRole = request.headers.get(AOK_VIEW_ROLE_HEADER);
+      if (viewRole !== null && response.ok) response.headers.set(AOK_VIEW_ROLE_ECHO, viewRole);
+    }
     return response;
   };
 }

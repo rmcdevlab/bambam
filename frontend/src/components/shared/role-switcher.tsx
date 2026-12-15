@@ -161,6 +161,15 @@ function RolePicker({ current, inSheet, onDone }: { current: Role; inSheet: bool
   );
 }
 
+/** Queues the toast shown after the reload that follows a role switch (also used by CR-088's profile-menu switch). */
+export function rememberRoleSwitchToast(message: string) {
+  try {
+    window.sessionStorage.setItem(TOAST_KEY, message);
+  } catch {
+    // ignore
+  }
+}
+
 /** Shows the success toast after the reload that follows a role switch. */
 export function RoleSwitchToast() {
   useEffect(() => {

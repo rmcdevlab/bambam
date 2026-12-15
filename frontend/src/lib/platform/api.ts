@@ -52,6 +52,11 @@ export async function switchRole(role: Role): Promise<Me> {
   return http.post<Me>("/dev/role-switch", { role });
 }
 
+/** Local API mode only (CR-088): view as `role` (a lower role of the own account), or null = own role. */
+export async function setAokViewRole(role: Role | null): Promise<Me> {
+  return http.post<Me>("/aok/view-role", { role });
+}
+
 /** Login start (S01). Full-page navigation: the API redirects to RMC SSO. */
 export function loginUrl(next: string): string {
   return appPath(`/api/auth/login?${new URLSearchParams({ next: safeNext(next) })}`);

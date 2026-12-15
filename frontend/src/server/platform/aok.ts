@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { stripBasePath } from "@/lib/app-path";
-import { AOK_ID_TOKEN_HEADER, AOK_ACCESS_TOKEN_HEADER, isAok, isLoopback, localRequestURL } from "@/lib/aok-mode";
+import { AOK_ID_TOKEN_HEADER, AOK_ACCESS_TOKEN_HEADER, AOK_VIEW_ROLE_ECHO, AOK_VIEW_ROLE_HEADER, isAok, isLoopback, localRequestURL } from "@/lib/aok-mode";
 import { localAokSession } from "./aok-session";
 import { matchesRoute } from "./routes";
 
@@ -75,9 +75,12 @@ export async function forwardAok(request: NextRequest, fetcher: typeof fetch = f
   const target = new URL(c.url + path.slice("/api/v1".length) + request.nextUrl.search);
   let upstream: Response;
   const abort = AbortSignal.any([request.signal, AbortSignal.timeout(15_000)]);
+  // CR-088: the role chosen in the local profile menu; only this server sets it.
+  const viewRole = session.viewRole?.role;
   try {
     upstream = await fetcher(target, {
-      method: "GET", headers: { Accept: "application/json, image/*", [AOK_HEADER]: c.key, [AOK_ID_TOKEN_HEADER]: session.idToken, [AOK_ACCESS_TOKEN_HEADER]: session.accessToken },
+      method: "GET", headers: { Accept: "application/json, image/*", [AOK_HEADER]: c.key, [AOK_ID_TOKEN_HEADER]: session.idToken, [AOK_ACCESS_TOKEN_HEADER]: session.accessToken,
+        ...(viewRole ? { [AOK_VIEW_ROLE_HEADER]: viewRole } : {}) },
       cache: "no-store", redirect: "manual", signal: abort,
     });
     if (upstream.status >= 300 && upstream.status < 400) {
@@ -94,6 +97,11 @@ export async function forwardAok(request: NextRequest, fetcher: typeof fetch = f
     if (upstream.ok && upstream.headers.get("X-Bambam-Aok-Protocol") !== "3") {
       await upstream.body?.cancel();
       return error("AOK_UPGRADE_REQUIRED", 502);
+    }
+    // Never show the real role's data under the viewed role's label if production ignored it.
+    if (upstream.ok && viewRole && upstream.headers.get(AOK_VIEW_ROLE_ECHO) !== viewRole) {
+      await upstream.body?.cancel();
+      return error("AOK_VIEW_ROLE_UNSUPPORTED", 502);
     }
     // Buffer within the timeout, so response streams cannot keep a local request open indefinitely.
     const body = await upstream.arrayBuffer();

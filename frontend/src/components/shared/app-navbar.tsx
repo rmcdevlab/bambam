@@ -6,7 +6,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ChartColumn, ChevronDown, Home, LogOut, QrCode, Settings, UserRound, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, ChartColumn, ChevronDown, Home, Loader2, LogOut, QrCode, Settings, UserRound, type LucideIcon } from "lucide-react";
+import { toast } from "sonner";
+import { ApiError } from "@/lib/http";
+import { setAokViewRole } from "@/lib/platform/api";
+import { rememberRoleSwitchToast } from "./role-switcher";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { canAnySettings, canReport, repairHome, seesRepairQueue, usesService, type ServiceKey } from "@/lib/platform/permissions";
 import { UserAvatar } from "@/components/shared/user-avatar";
@@ -187,6 +191,36 @@ function desktopItem(active: boolean) {
   );
 }
 
+/**
+ * Local API mode only (is_aok, CR-088): view the app as พนักงานทั่วไป with the own account, and back.
+ * Production applies the role to data and permissions; the hard reload drops every cached piece of data.
+ */
+function AokRoleSwitchItem({ me, className, onDone }: { me: Me; className: string; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const viewing = me.aokRoleSwitch?.viewing ?? false;
+  async function onClick() {
+    setBusy(true);
+    try {
+      const next = await setAokViewRole(viewing ? null : "employee");
+      rememberRoleSwitchToast(`กำลังดูในบทบาท ${next.roleName}`);
+      onDone();
+      window.location.assign(appPath("/"));
+    } catch (e) {
+      toast.error(e instanceof ApiError && e.code === "AOK_VIEW_ROLE_UNSUPPORTED"
+        ? "ระบบหลักยังไม่รองรับการสลับบทบาท"
+        : "สลับบทบาทไม่สำเร็จ ลองอีกครั้ง");
+      setBusy(false);
+    }
+  }
+  const Icon = busy ? Loader2 : ArrowLeftRight;
+  return (
+    <button type="button" role="menuitem" className={className} disabled={busy} aria-busy={busy || undefined} onClick={onClick}>
+      <Icon className={cn("size-4.5 text-muted-foreground", busy && "animate-spin")} aria-hidden />
+      {viewing ? `กลับเป็น ${me.aokRoleSwitch?.realRoleName}` : "สลับเป็นพนักงานทั่วไป"}
+    </button>
+  );
+}
+
 /** Avatar → โปรไฟล์ · ออกจากระบบ (CR-066: the ธีมสี choice of D-069 is gone) (logout keeps the S14 confirm). Escape and outside click close it; focus returns to the trigger. */
 function AccountMenu({ me }: { me: Me }) {
   const [open, setOpen] = useState(false);
@@ -245,6 +279,9 @@ function AccountMenu({ me }: { me: Me }) {
                 <Settings className="size-4.5 text-muted-foreground" aria-hidden />
                 ตั้งค่าระบบ
               </Link>
+            )}
+            {me.aokRoleSwitch && (me.aokRoleSwitch.viewing || me.role !== "employee") && (
+              <AokRoleSwitchItem me={me} className={item} onDone={() => setOpen(false)} />
             )}
             <div role="none" className="my-1 border-t" />
             <button

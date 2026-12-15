@@ -3,8 +3,8 @@ import { AOK_SESSION_PREFIX } from "@/lib/aok-mode";
 import { hashToken, randomToken } from "./crypto";
 import { unauthenticated } from "./errors";
 
-// CR-087: role previewed by the local role switcher (UI only; production still authorizes the real person).
-export interface AokViewRole { role: string; roleName: string; permissions: string[] }
+// CR-088: role the local user views as; sent to production, which applies it as a downgrade.
+export interface AokViewRole { role: string; realRoleName: string }
 interface LocalAokSession { idToken: string; accessToken: string; expires: Date; viewRole?: AokViewRole }
 const runtime = globalThis as typeof globalThis & { bambamAokSessions?: Map<string, LocalAokSession> };
 function sessions() { return runtime.bambamAokSessions ??= new Map(); }
@@ -32,7 +32,7 @@ export function localAokSession(token: string | undefined) {
 
 export function deleteLocalAokSession(token: string) { sessions().delete(hashToken(token).toString("hex")); }
 
-// null returns the session to the signed-in person's own role. (CR-087)
+// null returns the session to the signed-in person's own role. (CR-088)
 export function setLocalAokViewRole(token: string | undefined, viewRole: AokViewRole | null) {
   const session = localAokSession(token);
   if (viewRole) session.viewRole = viewRole; else delete session.viewRole;

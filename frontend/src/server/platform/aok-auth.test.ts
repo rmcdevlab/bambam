@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { SignJWT } from "jose";
 import { NextRequest } from "next/server";
-import { AOK_ACCESS_TOKEN_HEADER, AOK_ID_TOKEN_HEADER } from "@/lib/aok-mode";
+import { AOK_ACCESS_TOKEN_HEADER, AOK_ID_TOKEN_HEADER, AOK_VIEW_ROLE_HEADER } from "@/lib/aok-mode";
 import { proxy } from "../../proxy";
 import { AOK_HEADER, forwardAok } from "./aok";
 import { createLocalAokSession, localAokSession } from "./aok-session";
@@ -56,6 +56,11 @@ test("local callback exchanges directly with SSO; API resolves each user's curre
     if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql)) return { rows: [] };
     assert.ok(!sql.includes("platform.sessions"), "AOK sessions must never reach a database");
     if (sql.includes("INSERT INTO platform.users")) return { rows: [{ id: args[0] }] };
+    // CR-088 view-role lookup.
+    if (sql.includes("FROM platform.roles r WHERE r.key=$1")) {
+      return { rows: args[0] === "employee" ? [{ key: "employee", name: "พนักงานทั่วไป", permissions: [] }]
+        : args[0] === "admin" ? [{ key: "admin", name: "Admin", permissions: ["repair.ticket.view_all"] }] : [] };
+    }
     assert.ok(sql.includes("WHERE u.id=$1"));
     return { rows: [{ id: args[0], employee_code: args[0], role: args[0] === "PERSON-A" ? "admin" : "employee",
       permissions: args[0] === "PERSON-A" && allowAll ? ["repair.ticket.view_all"] : [] }] };
@@ -98,6 +103,12 @@ test("local callback exchanges directly with SSO; API resolves each user's curre
       const principal = await resolveRequest(request);
       assert.equal(principal.user.employee_code, person);
       assert.equal(principal.user.role, person === "PERSON-A" ? "admin" : "employee");
+      // CR-088: the view-role header downgrades the same person; it never raises a role.
+      const withRole = (role: string) => new NextRequest(request.url, { headers: { ...Object.fromEntries(request.headers), [AOK_VIEW_ROLE_HEADER]: role } });
+      if (person === "PERSON-A") {
+        const viewed = (await resolveRequest(withRole("employee"))).user;
+        assert.deepEqual([viewed.employee_code, viewed.role, viewed.role_name, viewed.permissions], [person, "employee", "พนักงานทั่วไป", []]);
+      } else await assert.rejects(resolveRequest(withRole("admin")), /view role not allowed/);
       if (person === "PERSON-A") {
         assert.deepEqual(principal.user.permissions, ["repair.ticket.view_all"]);
         allowAll = false; assert.deepEqual((await resolveRequest(request)).user.permissions, []);
