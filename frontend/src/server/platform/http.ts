@@ -5,6 +5,7 @@ import { NextResponse, connection } from "next/server";
 import { ApiError } from "./errors";
 import { isAok } from "@/lib/aok-mode";
 import { AOK_HEADER, aokReadPath, forwardAok } from "./aok";
+import { aokRoleView } from "./aok-role";
 const statuses = { invalid: 400, unauthenticated: 401, forbidden: 403, not_found: 404, conflict: 409, business_rule: 422, internal: 500 };
 export function ok(data: unknown) { return NextResponse.json({ data }); }
 export function endpoint(handler: (request: import("next/server").NextRequest) => Promise<NextResponse>) {
@@ -30,7 +31,7 @@ export function live(handler: (request: import("next/server").NextRequest) => Pr
     const path = stripBasePath(request.nextUrl.pathname);
     const localAuth = (request.method === "GET" && ["/api/auth/login", "/api/auth/callback/rmc-sso"].includes(path)) ||
       (request.method === "POST" && path === "/api/auth/logout");
-    if (isAok()) return localAuth ? handler(request) : forwardAok(request);
+    if (isAok()) return localAuth ? handler(request) : (await aokRoleView(request, path)) ?? forwardAok(request);
     if (request.headers.has(AOK_HEADER) && (request.method !== "GET" || !aokReadPath(path))) {
       return NextResponse.json({ error: { code: "AOK_READ_ONLY", message: "API key is restricted to approved reads" } }, { status: 403, headers: { "Cache-Control": "no-store" } });
     }

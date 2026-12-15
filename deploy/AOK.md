@@ -16,8 +16,10 @@ Data and BAMBAM permissions come from production. (CR-086, 2026-12-11)
    SSO_POST_LOGOUT_REDIRECT_URI=http://localhost:3000/signed-out.
    APP_SESSION_TTL defaults to 12h, SSO_CLOCK_SKEW to 60s.
 3. Run `cd frontend && npm run dev:aok`, then open `http://localhost:3000`.
-   The launcher binds localhost, clears DATABASE_URL, disables mocks/role
-   switching and leaves the private local env file unchanged.
+   The launcher reads `.env.aok.local` (or `.env.aok`), binds localhost, clears
+   DATABASE_URL, disables mocks and leaves the private local env file unchanged.
+   The role switcher stays off unless that file sets
+   `NEXT_PUBLIC_ROLE_SWITCHER=true`; see "Local role switcher". (CR-087)
 4. Sign in using a real RMC SSO account. The local callback exchanges the code
    directly with the configured SSO Token URL, validates the ID token, calls
    UserInfo and checks matching subjects. It never calls BAMBAM production auth.
@@ -71,6 +73,17 @@ old principal as a fallback. (CR-086)
   pipeline. No database migration or new BAMBAM auth endpoint is needed.
 - The previously proposed /api/auth/aok/session and /api/auth/aok/logout routes
   have been removed. Do not provision AOK_SSO_REDIRECT_URI. (CR-086)
+
+## Local role switcher (CR-087)
+
+With `NEXT_PUBLIC_ROLE_SWITCHER=true`, the local server answers the role switcher
+itself: roles and their permissions are read from production `settings/permissions`
+(the account needs `settings.roles.manage`, which Admin has by default), the chosen
+role is kept only in the process-local session, and `/me` shows that role with
+`environment: "DEV"`. Choosing your own role, logging in again or restarting returns
+to the real role. It changes only the local UI: production still authorizes every
+read as the real person, so lists show what your own account may see, and writes
+stay blocked. For a true per-role check use the database runtime.
 
 ## Errors and verification
 
