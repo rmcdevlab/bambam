@@ -19,7 +19,9 @@ Data and BAMBAM permissions come from production. (CR-086, 2026-12-11)
    The launcher reads `.env.aok.local` (or `.env.aok`), binds localhost, clears
    DATABASE_URL, disables mocks and leaves the private local env file unchanged.
    The role switcher stays off unless that file sets
-   `NEXT_PUBLIC_ROLE_SWITCHER=true`; see "Local role switcher". (CR-087)
+   `NEXT_PUBLIC_ROLE_SWITCHER=true`; see "Local role switcher". At start it prints
+   `[dev:aok]` lines: the env file used (and any ignored one), the switcher ON/OFF
+   with its raw value, and the Node version/env parser; no secret values. (CR-087)
 4. Sign in using a real RMC SSO account. The local callback exchanges the code
    directly with the configured SSO Token URL, validates the ID token, calls
    UserInfo and checks matching subjects. It never calls BAMBAM production auth.
