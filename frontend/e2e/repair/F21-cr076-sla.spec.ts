@@ -131,12 +131,12 @@ test.describe("CR-076 SLA = expected date", () => {
       await page.goto("/dashboard");
       await expect(page.getByRole("heading", { name: "แดชบอร์ด", level: 1 })).toBeVisible({ timeout: 30_000 });
       for (const name of ["โซนที่แจ้งซ่อมมากที่สุด", "หมวดงานที่แจ้งบ่อย", "อาการที่พบบ่อยที่สุด"]) await expect(page.getByRole("heading", { name: new RegExp(`^${name}`) })).toBeVisible();
-      // owner 2026-12-11: filter bar — การแก้ไข / ช่วงเวลา are segmented radio groups; อาคาร / ชั้น … are scope fields (ชั้น disabled until อาคาร).
+      // owner 2026-12-11: filter bar — การแก้ไข is a segmented radio group (CR-091: ช่วงเวลา a field); อาคาร / ชั้น … are scope fields (ชั้น disabled until อาคาร).
       const filters = page.getByRole("region", { name: "ตัวกรองแดชบอร์ด" });
       const source = filters.getByRole("radiogroup", { name: "การแก้ไข" });
       await source.getByRole("radio", { name: "ทีมแก้เอง" }).click();
       await expect(source.getByRole("radio", { name: "ทีมแก้เอง" })).toBeChecked();
-      await expect(filters.getByRole("radiogroup", { name: "ช่วงเวลา" }).getByRole("radio")).toHaveCount(5);
+      await expect(filters.getByRole("button", { name: "ช่วงเวลา: 30 วันล่าสุด" })).toBeVisible(); // CR-091: a field, not a 5-choice radio group
       await expect(filters.getByRole("button", { name: "ชั้น: เลือกอาคารก่อน" })).toBeDisabled();
       await filters.getByRole("button", { name: /^อาคาร:/ }).click();
       await page.getByRole("option").nth(1).click();

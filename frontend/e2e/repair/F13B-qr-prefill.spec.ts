@@ -1,8 +1,9 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { API, as, attachVia, auth, expectCategory, PLACE, placeIds, confirmPopup, submitReady } from "./helpers";
 
-// F13-B (Stage 5, CR-036): a printed QR holds `{origin}/q/{code}` → S03 prefilled from #25. Logged out it goes
-// through login first (real SSO cannot be automated: the redirect keeps `next`). The asset is created per run in
+// F13-B (Stage 5, CR-036). CR-094 (owner 2026-12-18): a printed QR holds the signed `BAM1.<code>.<sig>` (no link); only the
+// in-app scanner reads it (#65 confirms the signature) → S03 prefilled from #25. An old `{origin}/q/{code}` label opens a
+// public "label is outdated" page and nothing else. The asset is created per run in
 // PLACE (อาคาร 1 ชั้น 4) as a เครื่องปรับอากาศ (type → ระบบปรับอากาศ) and deactivated afterwards. In-app scan on
 // phones (mobile project): the camera is Chrome's fake device and the decoder a stubbed BarcodeDetector.
 
@@ -13,6 +14,8 @@ const AIRCON = "c016a700-0000-4000-8000-000000000001"; // platform.asset_types '
 const NAME = "แอร์ทดสอบ QR";
 let code = "";
 let assetId = "";
+/** The signed label text of the asset (settings #56). */
+let payload = "";
 
 test.beforeAll(async ({ baseURL }, info) => {
   const admin = await as("admin", baseURL);
@@ -21,6 +24,8 @@ test.beforeAll(async ({ baseURL }, info) => {
   const res = await admin.post(`${API}/assets`, { data: { assetTypeId: AIRCON, code, name: NAME, roomId: ids.roomId } });
   expect(res.status(), await res.text()).toBe(201);
   assetId = (await res.json()).data.id;
+  const labels = await admin.get(`/api/v1/settings/assets/labels?buildingId=${ids.buildingId}&roomId=${ids.roomId}`);
+  payload = (await labels.json()).data.find((a: { id: string }) => a.id === assetId).qrPayload;
   await admin.dispose();
 });
 
@@ -57,18 +62,35 @@ async function ticketAsset(api: APIRequestContext, id: string) {
 test.describe("logged out", () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test("AC1: /q/{code} logged out → login keeps the label as next", async ({ page }) => {
+  test("CR-094: an old /q/{code} label (phone camera) → public outdated-label page, no login, no asset data", async ({ page }) => {
     await page.goto(`/q/${code}`);
-    await expect(page).toHaveURL(new RegExp(`/login\\?next=%2Fq%2F${code}$`));
+    await expect(page).toHaveURL(new RegExp(`/q/${code}$`));
+    await expect(page.getByRole("heading", { name: "ป้าย QR นี้เป็นรุ่นเก่า ใช้แจ้งซ่อมไม่ได้แล้ว" })).toBeVisible();
+    await expect(page.getByText(NAME)).toHaveCount(0);
   });
 });
 
 test.describe("employee", () => {
   test.use({ storageState: auth("employee") });
 
-  test("AC1 + AC4: /q/{code} (any case) → prefilled on ปัญหาที่พบ; the ticket carries the asset, S07 shows it", async ({ page, baseURL }, info) => {
-    await page.goto(`/q/${code.toLowerCase()}`);
-    await expect(page).toHaveURL(new RegExp(`/repair/new\\?asset=${code.toLowerCase()}$`));
+  test("CR-094 #65: only a genuine signed label resolves; links, old labels and edited signatures are refused", async ({ baseURL }) => {
+    const api = await as("employee", baseURL);
+    const resolve = (p: string) => api.get(`${API}/qr?payload=${encodeURIComponent(p)}`);
+    const ok = await resolve(payload);
+    expect(ok.status(), await ok.text()).toBe(200);
+    expect((await ok.json()).data).toEqual({ code });
+    const sig = payload.split(".")[2];
+    const flipped = `${sig.slice(0, -1)}${sig.endsWith("A") ? "B" : "A"}`;
+    for (const bad of [`${baseURL}/q/${code}`, code, `BAM1.${code}.${flipped}`, `BAM1.OTHER-${code}.${sig}`, `BAM2.${code}.${sig}`, ""]) {
+      const res = await resolve(bad);
+      expect(res.status(), bad).toBe(404);
+      expect((await res.json()).error.code, bad).toBe("QR_INVALID");
+    }
+    await api.dispose();
+  });
+
+  test("AC1 + AC4: a scanned label (any case of the code in the form URL) → prefilled on ปัญหาที่พบ; the ticket carries the asset, S07 shows it", async ({ page, baseURL }, info) => {
+    await page.goto(`/repair/new?asset=${code.toLowerCase()}`);
     await expect(banner(page)).toContainText("เติมข้อมูลจาก QR แล้ว");
     await expect(banner(page)).toContainText(`${NAME} · ${code}`);
     await expect(step(page, "problem").getByRole("heading", { name: "ปัญหาที่พบ" })).toBeVisible();
@@ -118,7 +140,7 @@ test.describe("desktop", () => {
 
     await page.goto("/repair/scan");
     const card = page.getByTestId("qr-manual-card");
-    await expect(card).toContainText("ใช้กล้องมือถือสแกน QR บนอุปกรณ์ได้เลย ไม่ต้องเปิดแอปก่อน");
+    await expect(card).toContainText("สแกน QR บนอุปกรณ์ด้วยปุ่มสแกน QR ในแอป BAMBAM บนมือถือ");
     await card.getByRole("button", { name: "ค้นหา" }).click();
     await expect(card.getByText("กรุณากรอกรหัสอุปกรณ์")).toBeVisible();
     await card.getByRole("textbox", { name: "รหัสอุปกรณ์" }).fill("xx-nope-99");
@@ -149,7 +171,7 @@ test.describe("phone camera", () => {
     });
   });
 
-  test("AC3 + AC5: tab bar สแกน QR (CR-040) → camera; a foreign QR toasts and keeps scanning; our /q/{code} opens the form and stops the camera", async ({ page }) => {
+  test("AC3 + AC5: tab bar สแกน QR (CR-040) → camera; a foreign QR, an old /q label or an edited signature toasts and keeps scanning; the signed label opens the form and stops the camera", async ({ page }) => {
     await page.goto("/repair/my");
     await page.getByTestId("bottom-nav").getByRole("link", { name: "สแกน QR" }).click();
     await expect(page).toHaveURL(/\/repair\/scan$/);
@@ -161,7 +183,17 @@ test.describe("phone camera", () => {
     await expect(page.getByText("QR นี้ไม่ใช่ของ BAMBAM")).toHaveCount(1); // not repeated for the same QR
     await expect(page).toHaveURL(/\/repair\/scan$/);
 
-    await page.evaluate((c) => { (window as unknown as { __qr: string }).__qr = `${location.origin}/q/${c}`; }, code);
+    // CR-094: the old label and a forged one are not BAMBAM's any more
+    const setQr = (text: string) => page.evaluate((t) => { (window as unknown as { __qr: string }).__qr = t; }, text);
+    await setQr(`${await page.evaluate(() => location.origin)}/q/${code}`);
+    await page.waitForTimeout(1000);
+    await expect(page).toHaveURL(/\/repair\/scan$/);
+    const sig = payload.split(".")[2];
+    await setQr(`BAM1.${code}.${sig.slice(0, -1)}${sig.endsWith("A") ? "B" : "A"}`);
+    await page.waitForTimeout(1000);
+    await expect(page).toHaveURL(/\/repair\/scan$/);
+
+    await setQr(payload);
     await expect(page).toHaveURL(new RegExp(`/repair/new\\?asset=${code}$`));
     await expect(banner(page)).toContainText(`${NAME} · ${code}`);
     expect(await page.evaluate(() => [...document.querySelectorAll("video")].some((v) => v.srcObject))).toBe(false);
@@ -184,3 +216,33 @@ test.describe("phone camera", () => {
     await expect(banner(page)).toContainText("เติมข้อมูลจาก QR แล้ว");
   });
 });
+
+// repair CR-090 (owner 2026-12-18): the tab bar is symmetric — every column the same width, สแกน QR in the middle column,
+// the same number of tabs on each side. แดชบอร์ด is a top-bar icon on phones (admin), not a tab.
+for (const role of ["employee", "admin"] as const) {
+  test.describe(`bottom tab bar (${role})`, () => {
+    test.use({ storageState: auth(role) });
+    test.skip(({ isMobile }) => !isMobile, "the tab bar is for phones");
+
+    test("CR-090: equal columns, the scan button centred with as many tabs on each side", async ({ page }) => {
+      await page.goto("/repair/my");
+      const nav = page.getByTestId("bottom-nav");
+      const scan = nav.getByRole("link", { name: "สแกน QR" });
+      await expect(scan).toBeVisible({ timeout: 30_000 });
+      const width = page.viewportSize()!.width;
+      const cells = nav.locator("ul > li");
+      const boxes = await Promise.all((await cells.all()).map(async (c) => (await c.boundingBox())!));
+      expect(boxes.length % 2).toBe(1); // tabs · scan · tabs
+      for (const b of boxes) expect(Math.abs(b.width - boxes[0].width)).toBeLessThanOrEqual(1);
+      const middle = boxes[(boxes.length - 1) / 2];
+      expect(Math.abs(middle.x + middle.width / 2 - width / 2)).toBeLessThanOrEqual(2);
+      const box = (await scan.boundingBox())!;
+      expect(box.x >= middle.x - 1 && box.x + box.width <= middle.x + middle.width + 1).toBe(true);
+      await expect(nav.getByRole("link", { name: "แดชบอร์ด" })).toHaveCount(0);
+      if (role === "admin") {
+        await page.getByTestId("header-dashboard").click();
+        await expect(page).toHaveURL(/\/dashboard\/repair$/);
+      }
+    });
+  });
+}

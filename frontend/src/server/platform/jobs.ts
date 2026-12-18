@@ -7,11 +7,12 @@ import { deleteFile } from "../repair/photos";
 import { notifyAssessReminder,notifyTicket } from "../repair/notify";
 import { cancelOnClose } from "../repair/transfers";
 import { runSlaDigest } from "../repair/sla";
+import { runDateReminder } from "../repair/date-reminder";
 /** CR-072 (2): how long a ticket may wait for เริ่มดำเนินการ before its Admin ผู้ดูแล is reminded (CR-077: and between reminders). */
 const ASSESS_REMIND_MS=24*3600_000;
 const globalJobs=globalThis as typeof globalThis & {bambamJobs?:ReturnType<typeof setInterval>};
-/** `forceSlaDigest`: send the SLA reminder now, whatever the hour or day (non-production maintenance call, e2e). */
-export async function maintenance({forceSlaDigest=false}:{forceSlaDigest?:boolean}={}) {
+/** `forceSlaDigest` / `forceDateReminder`: send that reminder now, whatever the hour or day (non-production maintenance call, e2e). */
+export async function maintenance({forceSlaDigest=false,forceDateReminder=false}:{forceSlaDigest?:boolean;forceDateReminder?:boolean}={}) {
  const db=await pool().connect();let locked=false;
  try{
   locked=(await db.query("SELECT pg_try_advisory_lock(56004) AS locked")).rows[0].locked;
@@ -37,13 +38,17 @@ export async function maintenance({forceSlaDigest=false}:{forceSlaDigest?:boolea
   let slaDigest=0;
   try{await db.query("BEGIN");slaDigest=await runSlaDigest(db,new Date(),forceSlaDigest);await db.query("COMMIT");}
   catch{await db.query("ROLLBACK");console.error(JSON.stringify({event:"sla_digest_failed"}));}
-  if(closed.length||reminded.length||slaDigest)kickEmails();
+  // repair CR-093: the รอประเมินงาน reminder (Monday / Thursday 09:00 Bangkok). Its own transaction as well.
+  let dateReminder=0;
+  try{await db.query("BEGIN");dateReminder=await runDateReminder(db,new Date(),forceDateReminder);await db.query("COMMIT");}
+  catch{await db.query("ROLLBACK");console.error(JSON.stringify({event:"date_reminder_failed"}));}
+  if(closed.length||reminded.length||slaDigest||dateReminder)kickEmails();
   const expired=await query("platform.DeleteExpiredSessions",{},db);
   const orphaned=await rows("repair.DeleteUnattachedPhotos",{older_than:new Date(Date.now()-24*3600000)},db);
   for(const p of orphaned)for(const key of new Set([p.storage_key,p.thumb_key]))await deleteFile(key);
   const expiredEmails=await expireStaleEmails(db);
   const deletedEmails=await deleteOldEmails(db); // CR-078: outbox retention (90 days)
-  return {closed:closed.length,assessReminders:reminded.length,slaDigest,expiredSessions:expired.rowCount,orphanedPhotos:orphaned.length,expiredEmails,deletedEmails};
+  return {closed:closed.length,assessReminders:reminded.length,slaDigest,dateReminder,expiredSessions:expired.rowCount,orphanedPhotos:orphaned.length,expiredEmails,deletedEmails};
  }finally{if(locked)await db.query("SELECT pg_advisory_unlock(56004)");db.release();}
 }
 export function startJobs() {

@@ -657,6 +657,10 @@
       "responsible"
     ]
   },
+  "repair.DateReminderTickets": {
+    "sql": "\n\nSELECT t.id, t.ticket_no, t.category_id, c.name AS category_name, t.category_other, t.symptom_other, t.priority,\n       t.work_by, t.created_at, t.assessed_at,\n       b.name AS building_name, f.name AS floor_name, rm.name AS room_name, t.location_detail,\n       ct.name AS contractor_name, COALESCE(asg.name, hp.name) AS technician_name,\n       (SELECT string_agg(s.name, ' · ' ORDER BY ts.sort_order) FROM repair.ticket_symptoms ts\n        JOIN repair.symptoms s ON s.id = ts.symptom_id WHERE ts.ticket_id = t.id) AS symptoms\nFROM repair.tickets t\nLEFT JOIN repair.categories c ON c.id = t.category_id\nJOIN platform.buildings b ON b.id = t.building_id\nJOIN platform.floors f ON f.id = t.floor_id\nLEFT JOIN platform.rooms rm ON rm.id = t.room_id\nLEFT JOIN repair.contractors ct ON ct.id = t.contractor_id\nLEFT JOIN repair.people asg ON asg.id = t.assignee_id\nLEFT JOIN repair.people hp ON hp.id = t.holder_id\nWHERE t.status = 'in_progress' AND t.work_by IS NOT NULL AND t.expected_done_on IS NULL\nORDER BY t.assessed_at NULLS FIRST, t.created_at, t.id;",
+    "params": []
+  },
   "repair.InsertTicket": {
     "sql": "\n\nINSERT INTO repair.tickets (\n    id, ticket_no, status, closed_reason, closed_at, priority, priority_source, category_id, category_other, symptom_other,\n    building_id, floor_id, room_id, location_detail, details, asset_code, asset_id, reporter_id, created_at, updated_at\n) VALUES (\n    $1, $2, $3, $4::text, $5::timestamptz,\n    $6, $7, $8::uuid,\n    $9::text, $10::text,\n    $11, $12, $13, $14, $15, $16, $17::uuid,\n    $18, $19, $19\n);",
     "params": [

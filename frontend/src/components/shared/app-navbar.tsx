@@ -29,7 +29,7 @@ import { SERVICES, type Service } from "./service-icon";
 // (option A, any `settings.*` permission) and the account menu (no bell, repair CR-024 — except repair CR-066: the transfer bell for whoever can move jobs). Repair tracking and staff tools live in the repair
 // section nav (modules/repair/components/repair-nav.tsx). Desktop: sticky full-width bar. Phone / tablet: brand row
 // (+ settings sheet, account) that scrolls away; repair CR-040 moved หน้าแรก and the services to a fixed bottom tab bar
-// (`AppBottomNav`), hidden while the keyboard is up. Route-local sticky / fixed bottom bars sit on `--app-bottom`.
+// (`AppBottomNav`), hidden while the keyboard is up; CR-090: แดชบอร์ด is a top-bar icon there. Route-local sticky / fixed bottom bars sit on `--app-bottom`.
 
 type ServiceLink = { service: Service & ServiceKey; href: string; match: string };
 
@@ -43,7 +43,7 @@ function serviceLinks(me: Me): ServiceLink[] {
   return links.filter((l) => usesService(me, l.service));
 }
 
-// bottom tab bar: หน้าแรก + one column per visible service (+ สแกน QR) (static classes for Tailwind)
+// bottom tab bar: หน้าแรก + one column per visible service (+ สแกน QR, + an empty column when needed) (static classes for Tailwind)
 const TAB_COLS = ["grid-cols-1", "grid-cols-2", "grid-cols-3", "grid-cols-4", "grid-cols-5", "grid-cols-6"];
 
 /** repair CR-074: แดชบอร์ด, for whoever sees งานทั้งหมด (S11). */
@@ -94,6 +94,14 @@ export function AppNavbar({ me }: { me: Me }) {
         </nav>
 
         <div className="ml-auto flex items-center gap-0.5 lg:gap-1.5">
+          {/* repair CR-090: on phones / tablets แดชบอร์ด lives here, so the tab bar stays symmetric around สแกน QR */}
+          {seesRepairQueue(me) && (
+            <Link href={DASHBOARD} aria-label="แดชบอร์ด" aria-current={within(pathname, DASHBOARD) ? "page" : undefined} data-testid="header-dashboard"
+              className={cn("grid size-11 place-items-center rounded-xl outline-none hover:bg-muted hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/30 lg:hidden",
+                within(pathname, DASHBOARD) ? "bg-secondary text-primary" : "text-muted-foreground")}>
+              <ChartColumn className="size-5.5" aria-hidden />
+            </Link>
+          )}
           <TransferBell me={me} />
           {settings && (
             <>
@@ -117,22 +125,27 @@ type Tab = { key: string; label: string; href: string; icon: LucideIcon; active:
 
 /**
  * Phone / tablet tab bar (repair CR-040): icon in a pill over the label, like a native app. Fixed to the bottom.
- * สแกน QR (F13-B, CR-036) is the raised round button in the middle, for whoever may report on a phone with a camera
+ * สแกน QR (F13-B, CR-036) is the raised round button, for whoever may report on a phone with a camera
  * (`useCanScanInApp` + `repair.ticket.report`); it replaces the scan buttons on Home and S06.
+ * repair CR-090 (owner 2026-12-18): symmetric — every column the same width and สแกน QR in the middle column with the
+ * same number of tabs on each side. The bar holds หน้าแรก + the services only (2 or 4 tabs); แดชบอร์ด moved to the top
+ * bar on phones / tablets. A role with an odd number of services (custom roles) gets an empty column at the end, so
+ * widths and the centre still hold.
  */
 export function AppBottomNav({ me }: { me: Me }) {
   const pathname = usePathname();
   const scan = useCanScanInApp() && usesService(me, "repair") && canReport(me);
-  const tabs: Tab[] = [
+  const tabs: (Tab | null)[] = [
     { key: "home", label: "หน้าแรก", href: "/", icon: Home, active: pathname === "/" },
     ...serviceLinks(me).map(({ service, href, match }) => ({
       key: service, label: SERVICES[service].label, href, icon: SERVICES[service].icon,
       active: within(pathname, match) && !(scan && within(pathname, "/repair/scan")),
     })),
-    // CR-082: แดชบอร์ด last, as on the desktop bar
-    ...(seesRepairQueue(me) ? [{ key: "dashboard", label: "แดชบอร์ด", href: DASHBOARD, icon: ChartColumn, active: within(pathname, DASHBOARD) }] : []),
   ];
-  if (scan) tabs.splice(Math.ceil(tabs.length / 2), 0, { key: "scan", label: "สแกน QR", href: "/repair/scan", icon: QrCode, active: within(pathname, "/repair/scan"), raised: true });
+  if (scan) {
+    if (tabs.length % 2) tabs.push(null); // keep both sides even
+    tabs.splice(tabs.length / 2, 0, { key: "scan", label: "สแกน QR", href: "/repair/scan", icon: QrCode, active: within(pathname, "/repair/scan"), raised: true });
+  }
   return (
     <nav
       aria-label="บริการหลัก"
@@ -140,28 +153,32 @@ export function AppBottomNav({ me }: { me: Me }) {
       className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] shadow-nav backdrop-blur-md transition-transform duration-200 group-data-typing/shell:pointer-events-none group-data-typing/shell:translate-y-full lg:hidden print:hidden"
     >
       <ul className={cn("mx-auto grid h-16 max-w-140 px-1", TAB_COLS[tabs.length - 1])}>
-        {tabs.map(({ key, label, href, icon: Icon, active, raised }) => (
-          <li key={key} className="min-w-0">
-            <Link
-              href={href}
-              aria-current={active ? "page" : undefined}
-              className="group/tab flex h-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset"
-            >
-              {raised ? (
-                <span className="-mt-6 grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_8px_18px_-6px_color-mix(in_srgb,var(--primary)_70%,transparent)] ring-4 ring-card transition-transform group-active/tab:scale-95">
-                  <Icon className="size-6.5" strokeWidth={2} aria-hidden />
-                </span>
-              ) : (
-                <span className={cn("grid h-8 w-14 place-items-center rounded-full transition-colors", active ? "bg-secondary text-primary" : "text-muted-foreground")}>
-                  <Icon className="size-5.5" strokeWidth={active ? 2.2 : 1.8} aria-hidden />
-                </span>
-              )}
-              <span className={cn("max-w-full truncate px-0.5 text-[11.5px] leading-4", active || raised ? "font-semibold text-primary" : "font-medium text-muted-foreground")}>{label}</span>
-            </Link>
-          </li>
-        ))}
+        {tabs.map((tab, i) => tab
+          ? <li key={tab.key} className="min-w-0"><TabLink tab={tab} /></li>
+          : <li key={`empty-${i}`} aria-hidden className="min-w-0" />)}
       </ul>
     </nav>
+  );
+}
+
+function TabLink({ tab: { label, href, icon: Icon, active, raised } }: { tab: Tab }) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className="group/tab flex h-full min-w-0 flex-col items-center justify-center gap-1 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:ring-inset"
+    >
+      {raised ? (
+        <span className="-mt-6 grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_8px_18px_-6px_color-mix(in_srgb,var(--primary)_70%,transparent)] ring-4 ring-card transition-transform group-active/tab:scale-95">
+          <Icon className="size-6.5" strokeWidth={2} aria-hidden />
+        </span>
+      ) : (
+        <span className={cn("grid h-8 w-14 max-w-full place-items-center rounded-full transition-colors", active ? "bg-secondary text-primary" : "text-muted-foreground")}>
+          <Icon className="size-5.5" strokeWidth={active ? 2.2 : 1.8} aria-hidden />
+        </span>
+      )}
+      <span className={cn("max-w-full truncate px-0.5 text-[11.5px] leading-4", active || raised ? "font-semibold text-primary" : "font-medium text-muted-foreground")}>{label}</span>
+    </Link>
   );
 }
 

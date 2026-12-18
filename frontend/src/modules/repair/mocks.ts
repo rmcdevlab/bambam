@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/http";
+import { monthLabel, rangeLabel } from "@/lib/dashboard-period";
 import { mockMeByRole } from "@/lib/platform/mocks";
 import { can, PERM } from "@/lib/platform/permissions";
 import { roomAt } from "./plan-geometry";
@@ -1509,7 +1510,8 @@ export function mockSlaDashboard(q: import("./types").DashboardQuery = {}): impo
   const labels: Record<string, string> = { "30d": "30 วันล่าสุด", month: "เดือนนี้", prev: "เดือนก่อน", quarter: "ไตรมาสนี้", year: "ปีนี้" };
   return {
     generatedAt: new Date().toISOString(), today,
-    period: { key: q.period ?? "30d", from: day(-29), to: today, label: labels[q.period ?? "30d"] },
+    period: q.period === "custom" && q.from && q.to ? { key: "custom", from: q.from, to: q.to, label: rangeLabel(q.from, q.to), month: null }
+      : { key: q.period ?? "30d", from: day(-29), to: today, label: q.period === "month" && q.month ? monthLabel(q.month) : labels[q.period ?? "30d"], month: q.period === "month" ? (q.month ?? today.slice(0, 7)) : null },
     canSeeEmailRules: true,
     kpis: { reported: q.source === "team" ? 41 : 312, reportedPrev: 294, teamHandled: q.source === "technician" ? 0 : 41, response: { met: 251, measured: 271, averageHours: 6.4 }, open: 90, oldestOpenDays: 21, overdueOpen: 6,
       closed: 222, autoClosed: 18, resolution: { met: 205, measured: 212 } },
@@ -1535,4 +1537,12 @@ export function mockSlaDashboard(q: import("./types").DashboardQuery = {}): impo
       technicians: [{ id: "t-somchai", name: "สมชาย ช่างแอร์" }, { id: "t-wichai", name: "วิชัย ช่างไฟ" }],
     },
   };
+}
+
+// ---- CR-094: #65 signed asset labels (mock mode: any 22-character signature counts as genuine) ----
+
+export function mockResolveAssetQr(payload: string): { code: string } {
+  const m = /^BAM1\.([A-Za-z0-9_-]{1,50})\.[A-Za-z0-9_-]{22}$/.exec(payload.trim());
+  if (!m) throw new ApiError(404, "QR_INVALID", "mock: not a BAMBAM label");
+  return { code: m[1] };
 }

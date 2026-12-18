@@ -7,6 +7,7 @@ import type { User } from "../platform/service";
 import { mapped,version,audit,diff } from "../platform/audit";
 import { nil } from "../repair/service";
 import { suggest } from "../repair/dashboard";
+import { QR_VERSION, signAssetQr } from "../repair/qr";
 export async function buildings(u:User) {
  permit(u.permissions,"settings.locations.manage","settings.assets.manage");const [b,f,r]=await Promise.all([rows("platform.ListPlanBuildings"),rows("platform.ListPlanFloors"),rows("platform.ListPlanRooms")]);
  return b.map(b=>({id:b.id,name:b.name,buildingType:ref(b,"building_type"),updatedAt:b.updated_at,updatedBy:mapped(b).updatedBy,floors:f.filter(f=>f.building_id===b.id).map(f=>({id:f.id,name:f.name,level:f.level,rooms:r.filter(r=>r.floor_id===f.id).map(r=>mapped(r))}))}));
@@ -39,6 +40,8 @@ export async function saveBuildingType(u:User,id:string|null,b:Row) {
 const snapshot=(r:Row)=>({code:r.code,name:r.name,buildingId:r.building_id,buildingName:r.building_name,floorId:r.floor_id,floorName:r.floor_name,roomId:r.room_id,roomName:r.room_name});
 export function labelStatus(r:Row) {
  const s=r.label_snapshot;if(!s)return "never";
+ // repair CR-094: a label printed before the signed QR (or with an older QR version) no longer opens anything → reprint.
+ if(s.qr!==QR_VERSION)return "legacy";
  if(s.roomId!==r.room_id)return "moved";
  return ["code","name","buildingName","floorName","roomName"].some(k=>s[k]!==snapshot(r)[k as keyof ReturnType<typeof snapshot>])?"changed":"current";
 }
@@ -76,11 +79,11 @@ export async function saveAssetType(u:User,id:string|null,b:Row) {
 export async function labels(u:User,url:URL) {
  permit(u.permissions,"settings.assets.manage");const buildingId=uuid(url.searchParams.get("buildingId"),"buildingId");
  if(!Object.values(await one("platform.ActiveBuildingExists",{id:buildingId}))[0])fail("BUILDING_NOT_FOUND","not_found");
- return (await rows("platform.ListLabelAssets",{building_id:buildingId,floor_id:url.searchParams.get("floorId"),room_id:url.searchParams.get("roomId")})).map(r=>({id:r.id,code:r.code,name:r.name,building:ref(r,"building"),floor:{...ref(r,"floor"),level:r.floor_level},room:ref(r,"room"),labelStatus:labelStatus(r),labelPrintedAt:r.label_printed_at}));
+ return (await rows("platform.ListLabelAssets",{building_id:buildingId,floor_id:url.searchParams.get("floorId"),room_id:url.searchParams.get("roomId")})).map(r=>({id:r.id,code:r.code,name:r.name,building:ref(r,"building"),floor:{...ref(r,"floor"),level:r.floor_level},room:ref(r,"room"),labelStatus:labelStatus(r),labelPrintedAt:r.label_printed_at,qrPayload:signAssetQr(r.code)}));
 }
 export async function printed(u:User,b:Row) {
  permit(u.permissions,"settings.assets.manage");if(!Array.isArray(b.assetIds)||!b.assetIds.length)invalid({assetIds:"REQUIRED"});if(b.assetIds.length>500)invalid({assetIds:"TOO_MANY"});const assetIds=ids(b.assetIds,"assetIds",1,500);
- await transaction(async db=>{const locked=await rows("platform.LockLabelAssets",{ids:assetIds},db);if(locked.length!==assetIds.length)fail("ASSET_NOT_ACTIVE");for(const r of locked)await query("platform.MarkLabelPrinted",{id:r.id,snapshot:JSON.stringify(snapshot(r)),actor_id:u.id},db);await query("platform.InsertAuditLog",{actor_user_id:u.id,action:"asset.label_printed",target_type:"asset",target_id:null,data:JSON.stringify({count:assetIds.length,assetIds})},db);});
+ await transaction(async db=>{const locked=await rows("platform.LockLabelAssets",{ids:assetIds},db);if(locked.length!==assetIds.length)fail("ASSET_NOT_ACTIVE");for(const r of locked)await query("platform.MarkLabelPrinted",{id:r.id,snapshot:JSON.stringify({...snapshot(r),qr:QR_VERSION}),actor_id:u.id},db);await query("platform.InsertAuditLog",{actor_user_id:u.id,action:"asset.label_printed",target_type:"asset",target_id:null,data:JSON.stringify({count:assetIds.length,assetIds})},db);});
  return Promise.all(assetIds.map(async id=>assetAdmin(await one("platform.GetAssetAdmin",{id}))));
 }
 export async function suggestCode(u:User,url:URL) {

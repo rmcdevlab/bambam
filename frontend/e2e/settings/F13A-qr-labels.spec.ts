@@ -11,7 +11,7 @@ type Room = { id: string; name: string; updatedAt: string; activeAssetCount: num
 type Floor = { id: string; name: string; level: number; rooms: Room[] };
 type Building = { id: string; name: string; floors: Floor[] };
 type Asset = { id: string; code: string; name: string; roomId: string; updatedAt: string; labelStatus: string };
-type LabelRow = { id: string; code: string; labelStatus: string; room: { id: string } };
+type LabelRow = { id: string; code: string; labelStatus: string; room: { id: string }; qrPayload: string };
 
 const tag = () => Date.now().toString(36).slice(-5).toUpperCase();
 
@@ -99,13 +99,16 @@ test.describe("admin", () => {
     await expect(preview.getByTestId("qr-page")).toHaveCount(2);
     await expect(preview.getByTestId("qr-page").nth(0).getByTestId("qr-label")).toHaveCount(12);
     await expect(preview.getByTestId("qr-page").nth(1).getByTestId("qr-label")).toHaveCount(1);
-    // label text (BR-F13A-1) and the QR target `{origin}/q/{code}`
+    // label text (BR-F13A-1) and the QR: CR-094 the signed `BAM1.<code>.<sig>` from #56 (no link)
     const first = assets[0];
     const cell = preview.getByTestId("qr-label").filter({ hasText: first.code });
     await expect(cell).toContainText(first.name);
     await expect(cell).toContainText(`${short(place.building.name)} · ชั้น ${place.floor.name} · ${place.a.name}`);
     await expect(cell).toContainText("สแกนแจ้งปัญหา"); // CR-037 v7 label
-    await expect(cell.locator("svg[data-qr]")).toHaveAttribute("data-qr", `${baseURL}/q/${encodeURIComponent(first.code)}`);
+    const payload = (await labelRows(page.request, place.building.id)).find((r) => r.id === first.id)!.qrPayload;
+    expect(payload).toMatch(new RegExp(`^BAM1\\.${first.code}\\.[A-Za-z0-9_-]{22}$`));
+    await expect(cell.locator("svg[data-qr]")).toHaveAttribute("data-qr", payload);
+    expect(payload).not.toContain(baseURL!);
     // the print sheet holds the same labels and nothing else prints (only .qr-print-root under @media print)
     await expect(page.locator(".qr-print-root [data-testid=qr-label]")).toHaveCount(13);
 
@@ -178,6 +181,19 @@ test.describe("admin", () => {
     }
     const back = (await labelRows(page.request, place.building.id)).find((r) => r.id === staying.id)!;
     expect(back.labelStatus).toBe("current"); // same text as printed again once the name is back
+  });
+
+  test("CR-094: a label printed before the signed QR → QR รุ่นเก่า ควรพิมพ์ใหม่; reprint clears", async ({ page }) => {
+    const a = assets[5];
+    expect((await page.request.post(`${SETTINGS_API}/assets/labels/printed`, { data: { assetIds: [a.id] } })).status()).toBe(200);
+    psql(`UPDATE platform.assets SET label_snapshot = label_snapshot - 'qr' WHERE id = '${a.id}'`); // as printed before CR-094
+    const old = (await labelRows(page.request, place.building.id)).find((r) => r.id === a.id)!;
+    expect(old.labelStatus).toBe("legacy");
+    await page.goto(`/settings/buildings/labels?building=${place.building.id}`);
+    await page.getByRole("radio", { name: "ควรพิมพ์ใหม่" }).click();
+    await expect(page.locator(`#label-row-${a.id}`).getByTestId("label-badge").filter({ visible: true })).toHaveText("QR รุ่นเก่า ควรพิมพ์ใหม่");
+    const res = await page.request.post(`${SETTINGS_API}/assets/labels/printed`, { data: { assetIds: [a.id] } });
+    expect((await res.json()).data[0].labelStatus).toBe("current");
   });
 
   test("AC4: a printed code is read-only in S20 and refused by #48 and repair #32", async ({ page }) => {

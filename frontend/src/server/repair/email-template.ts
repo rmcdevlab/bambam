@@ -321,3 +321,54 @@ ${sections}
     `เปิด BAMBAM: ${v.link}`, "", why].join("\n");
   return { subject, html, text };
 }
+
+// ---------------------------------------------------------------- repair CR-093: รอประเมินงาน reminder (Mon / Thu 09:00)
+
+/** One job started without an expected date (all text in Thai; every recipient is staff). */
+export type DateReminderItem = {
+  id: string; no: string; title: string; category: string; place: string; priority: string;
+  /** When เริ่มดำเนินการ was pressed, "10 ธ.ค. 2569". */
+  startedOn: string;
+  /** "รอประเมินงาน 5 วัน" (days since เริ่มดำเนินการ; "วันนี้" on the same day). */
+  status: string;
+  repairer: string;
+  link: string;
+};
+export type DateReminderView = {
+  dateLabel: string;
+  recipientName: string;
+  items: DateReminderItem[];
+  link: string;
+  /** The mail goes to the responsible technician (else to the Admin ผู้ดูแล of jobs without one). */
+  responsible: boolean;
+};
+
+const AWAITING_DATE_TONE: Tone = { fg: "#6941C6", bg: "#F4F0FC" };
+
+export function renderDateReminderEmail(v: DateReminderView): RenderedEmail {
+  const n = v.items.length;
+  const summary = `รอประเมินงาน ${n} งาน · ยังไม่ระบุวันที่คาดว่าจะเสร็จ`;
+  const subject = `[BAMBAM] เตือนงานรอประเมินงาน ${v.dateLabel} · ${n} งาน`;
+  const title = "มีงานที่เริ่มดำเนินการแล้วแต่ยังไม่ระบุวันที่คาดว่าจะเสร็จ";
+  const why = `คุณได้รับอีเมลนี้เพราะเป็น${v.responsible ? "ผู้รับผิดชอบงาน" : "Admin ผู้ดูแลงาน"}เหล่านี้ (Admin ผู้ดูแลได้รับสำเนา) · ส่งทุกวันจันทร์และพฤหัสบดี เวลา 09.00 น. จนกว่าจะระบุวันที่คาดว่าจะเสร็จ`;
+  const items = v.items.map((it, i) => {
+    const top = i ? `border-top:1px solid ${C.line};` : "";
+    const facts = [["สถานที่", it.place], ["หมวดงาน", it.category], ["ความเร่งด่วน", it.priority], ["เริ่มดำเนินการเมื่อ", it.startedOn], ["ผู้ดำเนินการ", it.repairer]]
+      .map(([l, x]) => `<div style="font-size:15px;line-height:1.55;color:${C.muted}">${esc(l)}: <span style="color:${l === "ความเร่งด่วน" ? PRIORITY_TONE[x] ?? C.ink : C.ink};font-weight:600">${esc(x)}</span></div>`).join("");
+    return `<tr><td style="padding:12px 16px 14px;${top}">
+<div><a href="${esc(it.link)}" target="_blank" style="font-size:16px;font-weight:700;color:${C.brand};text-decoration:underline">${esc(it.no)}</a>
+&nbsp;<span style="display:inline-block;padding:0 10px;border-radius:10px;background:${AWAITING_DATE_TONE.bg};color:${AWAITING_DATE_TONE.fg};font-size:14px;line-height:1.7;font-weight:700">${esc(it.status)}</span></div>
+<div style="margin:4px 0 6px;font-size:18px;line-height:1.45;font-weight:700;color:${C.ink}">${esc(it.title)}</div>${facts}</td></tr>`;
+  }).join("");
+  const html = frame({ subject, preheader: summary, eyebrow: `เตือนงานรอประเมินงาน ${v.dateLabel}`, title, why,
+    body: `<tr><td style="padding:12px 24px 0;font-size:17px;line-height:1.6;color:${C.ink}">${esc(v.recipientName ? `เรียน คุณ${v.recipientName}` : "เรียน ผู้เกี่ยวข้อง")}<br>${esc(summary)} กรุณาเปิดงานแล้วระบุวันที่คาดว่าจะเสร็จ</td></tr>
+<tr><td style="padding:16px 24px 0">${sectionLabel(`รอประเมินงาน (${n} งาน)`)}${box(items)}</td></tr>
+<tr><td style="padding:24px 24px 28px">${button(v.link, "เปิด BAMBAM")}</td></tr>` });
+  const rule = "—".repeat(24);
+  const text = [`เตือนงานรอประเมินงาน ${v.dateLabel}`, title, "", v.recipientName ? `เรียน คุณ${v.recipientName}` : "เรียน ผู้เกี่ยวข้อง", `${summary} กรุณาเปิดงานแล้วระบุวันที่คาดว่าจะเสร็จ`, "",
+    `รอประเมินงาน (${n} งาน)`, rule, ...v.items.flatMap((it) => [
+      `${it.no} · ${it.status}`, it.title, `สถานที่: ${it.place}`, `หมวดงาน: ${it.category} · ความเร่งด่วน: ${it.priority}`,
+      `เริ่มดำเนินการเมื่อ: ${it.startedOn}`, `ผู้ดำเนินการ: ${it.repairer}`, it.link, ""]),
+    `เปิด BAMBAM: ${v.link}`, "", why].join("\n");
+  return { subject, html, text };
+}

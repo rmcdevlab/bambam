@@ -345,12 +345,13 @@ Floors and rooms come from the building plan: settings never creates, deletes, r
 { "data": [ { "id": "a1…", "code": "AC-1-012", "name": "แอร์ห้องประชุม 1A ตัวซ้าย",
   "building": { "id": "b1…", "name": "อาคาร 1" }, "floor": { "id": "f5…", "name": "5", "level": 5 },
   "room": { "id": "r5…", "name": "ห้องประชุม 5B" },
-  "labelStatus": "never", "labelPrintedAt": null } ] }
+  "labelStatus": "never", "labelPrintedAt": null, "qrPayload": "BAM1.AC-1-012.Xc3…" } ] }
 ```
-No pagination (one building ≤ ~2 000 assets). The QR text and the short location (`อ.1 · ชั้น 5 · ห้องประชุม 5B`) are built by the frontend (`{FRONTEND_URL}/q/{code}`, repair BR-F13A-1). Errors: 400 `VALIDATION_FAILED` (`buildingId: REQUIRED|INVALID`), 404 `BUILDING_NOT_FOUND`.
+(repair CR-094) `qrPayload` = what the QR encodes, signed by the server (`BAM1.<code>.<signature>`, see repair #65); `labelStatus` adds `legacy` = printed before CR-094 (snapshot without `qr: "BAM1"`) → "QR รุ่นเก่า ควรพิมพ์ใหม่", counted in ควรพิมพ์ใหม่.
+No pagination (one building ≤ ~2 000 assets). The short location (`อ.1 · ชั้น 5 · ห้องประชุม 5B`) is built by the frontend (repair BR-F13A-1); ~~the QR text `{FRONTEND_URL}/q/{code}` too~~ the QR text is `qrPayload` (CR-094). Errors: 400 `VALIDATION_FAILED` (`buildingId: REQUIRED|INVALID`), 404 `BUILDING_NOT_FOUND`.
 
 ### 57. POST /api/v1/settings/assets/labels/printed
-`{ "assetIds": ["a1…", "…"] }` (1–500) → 200 `{ "data": [ <AssetAdmin> ] }` with `labelStatus: "current"`. Stores `label_snapshot` (code, name, building / floor / room id + name), `label_printed_at = now()`, `label_printed_by` = caller, in one transaction. Errors: 400 `VALIDATION_FAILED` (`assetIds: REQUIRED|TOO_MANY`), 422 `ASSET_NOT_ACTIVE` (any id unknown or inactive → nothing saved). Audit `asset.label_printed` (count + ids).
+`{ "assetIds": ["a1…", "…"] }` (1–500) → 200 `{ "data": [ <AssetAdmin> ] }` with `labelStatus: "current"`. Stores `label_snapshot` (code, name, building / floor / room id + name, (repair CR-094) `qr: "BAM1"`), `label_printed_at = now()`, `label_printed_by` = caller, in one transaction. Errors: 400 `VALIDATION_FAILED` (`assetIds: REQUIRED|TOO_MANY`), 422 `ASSET_NOT_ACTIVE` (any id unknown or inactive → nothing saved). Audit `asset.label_printed` (count + ids).
 
 ### 49. GET /api/v1/settings/assets/suggest-code?assetTypeId=&roomId= → `{ "data": { "code": "AC-1-003" } }`
 Same rule as repair #34 (`{codePrefix}-{floor name}-{nnn}`), floor taken from the room.

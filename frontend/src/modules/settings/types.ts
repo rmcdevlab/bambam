@@ -305,7 +305,8 @@ export type UpdateAssetTypeInput = { name?: string; codePrefix?: string; icon?: 
  * `never` no label printed · `current` label = today's data · `moved` printed room ≠ room · `changed` same room, but the
  * asset / building / floor / room name differs (repair BR-F13A-4). Moves from S20 and from repair S29 both count.
  */
-export type LabelStatus = "never" | "current" | "moved" | "changed";
+/** repair CR-094 `legacy`: printed before the signed QR (`BAM1`) — the old label opens nothing, print it again. */
+export type LabelStatus = "never" | "current" | "moved" | "changed" | "legacy";
 
 /** #56 row: active assets of one building, ordered floor `level` → room name → code. */
 export type LabelAsset = {
@@ -317,6 +318,8 @@ export type LabelAsset = {
   room: { id: string; name: string };
   labelStatus: LabelStatus;
   labelPrintedAt: string | null;
+  /** repair CR-094: what the QR encodes, `BAM1.<code>.<signature>` (signed by the server; read only by the in-app scanner). */
+  qrPayload: string;
 };
 
 /** #56 query: `buildingId` required; `floorId` / `roomId` narrow it. */

@@ -15,34 +15,17 @@ import "./login.css";
 // The headline keeps the previous login's IBM Plex Sans Thai 650 + underline swoosh (owner, 2026-11-03; D-095).
 const plex = IBM_Plex_Sans_Thai({ subsets: ["thai", "latin"], weight: ["600", "700"], display: "swap" });
 
-// S01 เข้าสู่ระบบ + ออกจากระบบแล้ว (CR-037): a port of output/qr-login-redesign/login.html — logo + help, the
-// headline, one plain-language login button (CR-060; it still starts RMC SSO) with the account hint, the login mascot on a blue arch, footer. Anuphan like the
-// rest of the app (headline: see `plex`). Never starts login by itself (sso.md Flow 1). /signed-out renders the same screen with an
-// "ออกจากระบบแล้ว" notice.
-
-const MESSAGES = {
-  error: { title: "เข้าสู่ระบบไม่สำเร็จ", body: "กรุณาลองใหม่", destructive: true },
-  expired: { title: "เซสชันหมดอายุ", body: "กรุณาเข้าสู่ระบบอีกครั้ง ระบบจะพากลับไปหน้าเดิม", destructive: false },
-  maintenance: {
-    title: "ปิดปรับปรุงชั่วคราว",
-    body: "ระบบเข้าสู่ระบบ RMC SSO ปิดปรับปรุงอยู่ กรุณาลองใหม่ภายหลัง",
-    destructive: false,
-  },
-} as const;
-const SIGNED_OUT = { title: "ออกจากระบบแล้ว", body: "ขอบคุณที่ใช้ BAMBAM", destructive: false };
+// S01 เข้าสู่ระบบ (CR-037): a port of output/qr-login-redesign/login.html — logo + help, the headline, one
+// plain-language login button (CR-060; it still starts RMC SSO) with the account hint, the login mascot on a blue arch,
+// footer. Anuphan like the rest of the app (headline: see `plex`). Never starts login by itself (sso.md Flow 1).
+// repair CR-089 (owner 2026-12-18): the screen never says why the user landed here — no expired / error / maintenance /
+// signed-out notice; /login and /signed-out look the same and the button is always available.
 
 export function LoginScreen({ signedOut = false }: { signedOut?: boolean }) {
   const params = useSearchParams();
   const [busy, setBusy] = useState(false);
   const [help, setHelp] = useState(false);
   const next = signedOut ? "/" : safeNext(params.get("next"));
-  const reason = params.get("reason");
-  const message = signedOut ? SIGNED_OUT
-    : params.get("error") ? MESSAGES.error
-      : reason === "expired" ? MESSAGES.expired
-        : reason === "maintenance" ? MESSAGES.maintenance
-          : null;
-  const maintenance = !signedOut && reason === "maintenance";
 
   function start() {
     setBusy(true);
@@ -62,13 +45,8 @@ export function LoginScreen({ signedOut = false }: { signedOut?: boolean }) {
           <h1 className={`bl-title ${plex.className}`}>ทุกเรื่องในที่ทำงาน<br /><span>ให้ BAM ช่วยดูแล</span></h1>
           <p className="bl-description">แจ้งซ่อม จองรถ และจองห้องประชุม</p>
 
-          {message && (
-            <div className={`bl-notice${message.destructive ? " bl-noticeError" : ""}`} role={message.destructive ? "alert" : "status"}>
-              <strong>{message.title}</strong>{message.body}
-            </div>
-          )}
 
-          <button type="button" className="bl-cta" onClick={start} disabled={busy || maintenance} aria-describedby="bl-busy">
+          <button type="button" className="bl-cta" onClick={start} disabled={busy} aria-describedby="bl-busy">
             <span>เข้าสู่ระบบ</span>
             <svg viewBox="0 0 24 24" aria-hidden><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
           </button>

@@ -31,6 +31,9 @@ const schema = z.object({
   PHOTO_STORAGE_DIR: z.string().optional(),
   MAINTENANCE_SCHEDULER: z.enum(["interval", "external"]).default("interval"),
   MAINTENANCE_JOB_SECRET: z.string().min(32).optional(),
+  // repair CR-094: key that signs asset QR labels (`BAM1.<code>.<sig>`). Unset → derived from APP_SESSION_SECRET (then
+  // changing that secret makes every printed label unreadable). Changing it means reprinting every label.
+  QR_SIGNING_SECRET: z.string().min(32).optional(),
   // How often the in-process scheduler runs maintenance (auto-close, expired sessions, orphan photos). Nothing in it
   // needs minute precision; dev uses `1m` so a shortened auto-close window shows up quickly.
   MAINTENANCE_INTERVAL: z.string().default("10m"),

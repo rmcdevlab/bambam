@@ -1,41 +1,22 @@
 "use client";
 
-import { stripBasePath } from "@/lib/app-path";
-
 import { useSyncExternalStore } from "react";
 
-// Stage 5 QR (F13-B, CR-036 / D-140). A printed label holds `{FRONTEND_URL}/q/{code}` only; the app
-// route `/q/{code}` redirects to the report form `/repair/new?asset={code}`, which looks the asset up (#25).
+// Stage 5 QR (F13-B). repair CR-094 (owner 2026-12-18, replaces the CR-036 `{FRONTEND_URL}/q/{code}` label): a label holds
+// `BAM1.<asset code>.<signature>` — not a link, so a phone's own camera cannot open it, and the server signs it so no
+// one can make a label the app accepts. Only the in-app scanner reads it: shape check here, then GET /repair/qr
+// (`resolveAssetQr`) confirms the signature and returns the code → the report form `/repair/new?asset={code}` (#25).
 
-const QR_PATH = /^\/q\/([^/]+)\/?$/;
-const ASSET_CODE = /^[A-Za-z0-9_-]{1,50}$/;
+const ASSET_QR = /^BAM1\.[A-Za-z0-9_-]{1,50}\.[A-Za-z0-9_-]{22}$/;
 
-/** The report form prefilled from an asset (S16 after a scan or a found manual code; `/q` redirects here). */
+/** The report form prefilled from an asset (S16 after a scan or a found manual code). */
 export const assetFormPath = (code: string) => `/repair/new?asset=${encodeURIComponent(code)}`;
 
 /**
- * The asset code in a scanned QR, or `null` when the QR is not a BAMBAM asset label for this
- * environment (S16 → toast "QR นี้ไม่ใช่ของ BAMBAM", keep scanning): same origin, path `/q/{code}`,
- * a code of letters, digits, `-` and `_` (BR-F31-1). Query and hash are ignored.
+ * Whether a scanned text has the shape of a BAMBAM asset label (CR-094). Anything else — a link, the old `/q/{code}`
+ * label, another app's QR — is "QR นี้ไม่ใช่ของ BAMBAM" without asking the server. The signature is checked by the server.
  */
-export function assetCodeFromQr(text: string, origin: string = window.location.origin): string | null {
-  let url: URL;
-  try {
-    url = new URL(text.trim());
-  } catch {
-    return null;
-  }
-  if (url.origin !== origin) return null;
-  const m = QR_PATH.exec(stripBasePath(url.pathname));
-  if (!m) return null;
-  let code: string;
-  try {
-    code = decodeURIComponent(m[1]);
-  } catch {
-    return null;
-  }
-  return ASSET_CODE.test(code) ? code : null;
-}
+export const looksLikeAssetQr = (text: string) => ASSET_QR.test(text.trim());
 
 /**
  * BR-F13B-4: the in-app scan button shows on phones only — a coarse pointer (touch screen) and a camera
@@ -72,7 +53,7 @@ export type QrDecoder = (video: HTMLVideoElement) => Promise<string | null>;
 
 /**
  * Creates the decoder once per scan session (S16 `QrScanner`): call it about every 200 ms while the
- * camera plays and stop when it returns a value or the page unmounts. Pass the text to `assetCodeFromQr`.
+ * camera plays and stop when it returns a value or the page unmounts. Pass the text to `looksLikeAssetQr`.
  */
 export async function createQrDecoder(): Promise<QrDecoder> {
   const Detector = (globalThis as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
