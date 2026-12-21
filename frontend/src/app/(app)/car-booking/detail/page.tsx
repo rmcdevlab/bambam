@@ -4,7 +4,27 @@ import Link from "next/link";
 import { appPath } from "@/lib/app-path";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
-import { ArrowLeft, Camera, MapPin } from "lucide-react";
+import { ArrowLeft, Camera, MapPin, Navigation, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+
+const DETAIL_PARKING_ZONES = [
+  { id: "bldg2", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนอาคาร 2", short: "ที่จอดอาคาร 2", x: 32, y: 50 },
+  { id: "canteen", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนหน้าโรงอาหาร", short: "ที่จอดหน้าโรงอาหาร", x: 34, y: 32 },
+  { id: "bldg1", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนหน้าอาคาร 1", short: "ที่จอดหน้าอาคาร 1", x: 46, y: 46 },
+  { id: "nurse", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนห้องพยาบาล", short: "ที่จอดโซนห้องพยาบาล", x: 38, y: 50 },
+  { id: "extra", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนเพิ่มเติม", short: "ที่จอดโซนเพิ่มเติม", x: 50, y: 28 },
+  { id: "slot5", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 5", short: "ที่จอดโซนช่อง 5", x: 58, y: 32 },
+  { id: "slot4", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 4", short: "ที่จอดโซนช่อง 4", x: 60, y: 40 },
+  { id: "slot3", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 3", short: "ที่จอดโซนช่อง 3", x: 62, y: 48 },
+  { id: "slot2", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 2", short: "ที่จอดโซนช่อง 2", x: 62, y: 56 },
+  { id: "slot1", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 1", short: "ที่จอดโซนช่อง 1", x: 64, y: 62 },
+  { id: "bldg3", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนอาคาร 3", short: "ที่จอดโซนอาคาร 3", x: 52, y: 66 },
+  { id: "bldg4", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนอาคาร 4", short: "ที่จอดโซนอาคาร 4", x: 68, y: 48 },
+];
+
+const getDetailParkingZone = (id: string) => {
+  const idx = Math.abs(id.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0)) % DETAIL_PARKING_ZONES.length;
+  return DETAIL_PARKING_ZONES[idx];
+};
 
 const THAI_MONTHS_SHORT = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 const formatThaiDateText = (raw?: string) => {
@@ -21,7 +41,7 @@ const STATUS_LABELS: Record<string, string> = {
   approved: "ยืนยันแล้ว",
   inUse: "กำลังใช้งาน",
   returned: "คืนรถแล้ว",
-  notApproved: "ไม่อนุมัติ",
+  notApproved: "ไม่อนุมัติ/ไม่อนุมัติ",
   cancelled: "ยกเลิกแล้ว",
 };
 
@@ -137,6 +157,11 @@ function BookingDetail({ id }: { id: string }) {
   const [cancelConfirm, setCancelConfirm] = useState(false);
   const [pickupConfirm, setPickupConfirm] = useState(false);
   const [pickupSuccess, setPickupSuccess] = useState(false);
+  const [mapZoom, setMapZoom] = useState(1);
+  const [mapOffset, setMapOffset] = useState({ x: 0, y: 0 });
+  const [mapDragging, setMapDragging] = useState(false);
+  const [mapDragStart, setMapDragStart] = useState({ x: 0, y: 0 });
+  const [navigating, setNavigating] = useState(false);
 
   useEffect(() => {
     const load = () => {
@@ -188,7 +213,9 @@ function BookingDetail({ id }: { id: string }) {
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-lg font-bold">ข้อมูลการจองรถ</h1>
           <span className={`rounded-full px-3 py-0.5 text-xs font-semibold ${STATUS_BADGE_CLASSES[booking.state] || "bg-muted text-muted-foreground"}`}>
-            {STATUS_LABELS[booking.state] || booking.state}
+            {booking.state === "notApproved" && booking.notApprovedReason === "expired"
+              ? "ไม่อนุมัติ/หมดเวลา"
+              : STATUS_LABELS[booking.state] || booking.state}
           </span>
         </div>
         <dl className="grid gap-2.5 text-sm sm:grid-cols-2">
@@ -243,18 +270,119 @@ function BookingDetail({ id }: { id: string }) {
         </section>
       )}
 
-      {/* สถานะรอรับรถ: แผนที่จุดจอด */}
-      {booking.state === "waitingPickup" && (
-        <section className="rounded-2xl border bg-card p-5 shadow-xs">
-          <h2 className="text-base font-bold">สถานที่จอดรถ (จุดรับรถ)</h2>
-          <p className="mt-1 text-sm text-muted-foreground">ลานจอดรถส่วนกลาง อาคารสำนักงานใหญ่ (โซน A · ช่องจอด A-04 ใกล้ประตูทางออกทิศเหนือ)</p>
-          <img src={appPath("/brand/cpac-map.png")} alt="แผนที่มุมสูงจุดจอดรถ" className="my-3 max-h-56 w-full rounded-xl border object-cover" />
-          <div className="flex flex-wrap gap-2">
-            <a href="https://maps.google.com/?q=13.8058,100.5229" target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-lg border bg-card px-3.5 text-sm font-semibold">เปิดใน Google Maps</a>
-            <a href="https://maps.apple.com/?ll=13.8058,100.5229" target="_blank" rel="noreferrer" className="inline-flex h-10 items-center rounded-lg border bg-card px-3.5 text-sm font-semibold">เปิดใน Apple Maps</a>
-          </div>
-        </section>
-      )}
+      {/* สถานะรอรับรถ: แผนที่จุดจอดแบบฝังในหน้า */}
+      {booking.state === "waitingPickup" && (() => {
+        const zone = getDetailParkingZone(booking.id || id);
+        const startX = 45 * 1.8;
+        const startY = 32;
+        const endX = zone.x * 1.8;
+        const endY = zone.y;
+        const ctrlX = (startX + endX) / 2;
+        const ctrlY = (startY + endY) / 2 - 6;
+        const routePath = `M ${startX} ${startY} Q ${ctrlX} ${ctrlY} ${endX} ${endY}`;
+        return (
+          <section className="rounded-2xl border bg-card p-5 shadow-xs">
+            <h2 className="text-base font-bold">สถานที่จอดรถ (จุดรับรถ)</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{zone.label} · ทะเบียน {booking.plate}</p>
+
+            <div
+              className="relative my-3 h-72 w-full touch-none cursor-grab overflow-hidden rounded-xl border bg-white select-none active:cursor-grabbing sm:h-80"
+              onPointerDown={(e) => {
+                setMapDragging(true);
+                setMapDragStart({ x: e.clientX - mapOffset.x, y: e.clientY - mapOffset.y });
+              }}
+              onPointerMove={(e) => {
+                if (!mapDragging) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const contentW = Math.max(rect.width, window.innerWidth < 640 ? 680 : rect.width);
+                const extraX = (contentW * (mapZoom - 1)) / 2;
+                const maxX = extraX;
+                const minX = Math.min(0, rect.width - contentW - extraX);
+                const maxY = Math.max(0, (rect.height * (mapZoom - 1)) / 2);
+                const nextX = Math.min(maxX, Math.max(minX, e.clientX - mapDragStart.x));
+                const nextY = Math.min(maxY, Math.max(-maxY, e.clientY - mapDragStart.y));
+                setMapOffset({ x: nextX, y: nextY });
+              }}
+              onPointerUp={() => setMapDragging(false)}
+              onPointerLeave={() => setMapDragging(false)}
+              onWheel={(e) => {
+                e.preventDefault();
+                setMapZoom((z) => Math.min(3, Math.max(1, Number((z + (e.deltaY < 0 ? 0.2 : -0.2)).toFixed(2)))));
+              }}
+            >
+              <div
+                className="relative h-full w-[680px] max-w-none transition-transform duration-75 sm:w-full"
+                style={{
+                  transform: `translate(${mapOffset.x}px, ${mapOffset.y}px) scale(${mapZoom})`,
+                  transformOrigin: "center center",
+                }}
+              >
+                <img
+                  src={appPath("/brand/map-cpac-maini.webp")}
+                  alt="แผนที่มุมสูงจุดจอดรถ"
+                  draggable={false}
+                  className="h-full w-full object-cover"
+                />
+
+                <div className="pointer-events-none absolute h-5 w-5 -translate-x-1/2 -translate-y-1/2" style={{ left: "45%", top: "32%" }}>
+                  <span className="absolute -inset-1.5 animate-ping rounded-full bg-[#2741fa] opacity-60" />
+                  <span className="relative flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-[#2741fa] shadow-md" />
+                  <span className="absolute top-full left-1/2 mt-1 block -translate-x-1/2 whitespace-nowrap rounded-md bg-[#2741fa] px-1.5 py-0.5 text-[9px] font-semibold text-white shadow">
+                    ตำแหน่งของคุณ
+                  </span>
+                </div>
+
+                <div className="pointer-events-none absolute h-5 w-5 -translate-x-1/2 -translate-y-1/2" style={{ left: `${zone.x}%`, top: `${zone.y}%` }}>
+                  <span className="absolute -inset-1.5 animate-ping rounded-full bg-[#10b981] opacity-60" />
+                  <span className="relative flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-[#10b981] shadow-md" />
+                  <span className="absolute top-full left-1/2 mt-1 block -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-900/90 px-2 py-0.5 text-[10px] font-semibold text-white shadow">
+                    {zone.short}
+                  </span>
+                </div>
+
+                {navigating && (
+                  <svg viewBox="0 0 180 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
+                    <path d={routePath} fill="none" stroke="#ffffff" strokeWidth="6" vectorEffect="non-scaling-stroke" strokeLinecap="round" opacity="0.9" />
+                    <path d={routePath} fill="none" stroke="#2741fa" strokeWidth="3.5" vectorEffect="non-scaling-stroke" strokeDasharray="8 6" strokeLinecap="round">
+                      <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1s" repeatCount="indefinite" />
+                    </path>
+                    <g>
+                      <animateMotion dur="3.5s" repeatCount="indefinite" path={routePath} />
+                      <circle r="4.5" fill="#2741fa" stroke="#ffffff" strokeWidth="0.9" />
+                      <circle cx="0" cy="-1.8" r="0.8" fill="#ffffff" />
+                      <path d="M 0 -1 L 0 0.8 M 0 -0.5 L -1.3 0.5 M 0 -0.5 L 1.3 0.4 M 0 0.8 L -1.1 2.6 M 0 0.8 L 1.1 2.6" stroke="#ffffff" strokeWidth="0.65" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                    </g>
+                  </svg>
+                )}
+              </div>
+
+              <div className="absolute right-3 bottom-3 flex flex-col gap-1.5">
+                <button type="button" aria-label="ซูมเข้า" onClick={() => setMapZoom((z) => Math.min(3, Number((z + 0.3).toFixed(2))))} className="grid h-9 w-9 place-items-center rounded-lg border bg-white/95 text-slate-700 shadow-md hover:bg-white">
+                  <ZoomIn className="size-4" />
+                </button>
+                <button type="button" aria-label="ซูมออก" onClick={() => setMapZoom((z) => Math.max(1, Number((z - 0.3).toFixed(2))))} className="grid h-9 w-9 place-items-center rounded-lg border bg-white/95 text-slate-700 shadow-md hover:bg-white">
+                  <ZoomOut className="size-4" />
+                </button>
+                <button type="button" aria-label="รีเซ็ตมุมมอง" onClick={() => { setMapZoom(1); setMapOffset({ x: 0, y: 0 }); }} className="grid h-9 w-9 place-items-center rounded-lg border bg-white/95 text-slate-700 shadow-md hover:bg-white">
+                  <RotateCcw className="size-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setNavigating((v) => !v)}
+                className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors ${navigating ? "bg-emerald-600 text-white" : "border bg-white text-slate-700 hover:bg-slate-100"}`}
+              >
+                <Navigation className="size-4" />
+                <span>{navigating ? "กำลังนำทางเดินไปหารถ..." : "นำทาง"}</span>
+              </button>
+
+            </div>
+          </section>
+        );
+      })()}
 
       {/* สถานะกำลังใช้งาน: กรอกเลขไมล์คืนรถ */}
       {booking.state === "inUse" && (
@@ -281,7 +409,10 @@ function BookingDetail({ id }: { id: string }) {
                 sessionStorage.setItem("bambam.carBooking.bookings", JSON.stringify(next));
               } catch { }
               setReturnSuccess(true);
-              setTimeout(() => router.push("/car-booking"), 1200);
+              setTimeout(() => {
+                setReturnSuccess(false);
+                router.push("/car-booking");
+              }, 1200);
             }}
             className="grid gap-3"
           >

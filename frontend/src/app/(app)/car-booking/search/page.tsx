@@ -4,12 +4,8 @@ import Link from "next/link";
 import { appPath } from "@/lib/app-path";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Calendar, CarFront, Check, ChevronDown, ChevronLeft, ChevronRight, MapPin } from "lucide-react";
-import { useCurrentUser } from "@/components/shared/me-provider";
-import type { Me } from "@/lib/platform/types";
-import { ApiError } from "@/lib/http";
-import { useBookingContact } from "@/modules/car_booking/use-booking-contact";
-import { saveBookingPhone } from "@/modules/car_booking/api";
+import { Calendar, CarFront, Check, ChevronDown, ChevronLeft, ChevronRight, MapPin, Car } from "lucide-react";
+import { Navigation, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
 
 const PROVINCES_BY_REGION: Record<string, string[]> = {
   central: ["กรุงเทพมหานคร", "กำแพงเพชร", "ชัยนาท", "นครนายก", "นครปฐม", "นครสวรรค์", "นนทบุรี", "ปทุมธานี", "พระนครศรีอยุธยา", "พิจิตร", "พิษณุโลก", "เพชรบูรณ์", "ลพบุรี", "สมุทรปราการ", "สมุทรสงคราม", "สมุทรสาคร", "สระบุรี", "สิงห์บุรี", "สุโขทัย", "สุพรรณบุรี", "อ่างทอง", "อุทัยธานี"],
@@ -27,6 +23,13 @@ const REGION_LABELS: Record<string, string> = {
   east: "ภาคตะวันออก",
   west: "ภาคตะวันตก",
   south: "ภาคใต้",
+};
+
+const SEARCH_PARKING_ZONES: Record<string, { label: string; short: string; x: number; y: number }> = {
+  v1: { label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนหน้าอาคาร 1", short: "ที่จอดหน้าอาคาร 1", x: 46, y: 46 },
+  v2: { label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนอาคาร 2", short: "ที่จอดอาคาร 2", x: 32, y: 50 },
+  v3: { label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนห้องพยาบาล", short: "ที่จอดโซนห้องพยาบาล", x: 42, y: 60 },
+  v4: { label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนอาคาร 3", short: "ที่จอดโซนอาคาร 3", x: 58, y: 68 },
 };
 
 const VEHICLES = [
@@ -78,8 +81,7 @@ function AnimatedDropdown({
         type="button"
         disabled={disabled}
         onClick={() => !disabled && setOpen((v) => !v)}
-        className="flex h-11 w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 text-sm font-normal text-foreground transition-all duration-300 focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-5"
-      >
+        className="flex h-11 w-full items-center justify-between gap-2 rounded-lg border bg-white px-3 text-sm font-normal text-foreground transition-all duration-300 focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400 disabled:opacity-70"      >
         <span className="inline-flex min-w-0 items-center gap-2 truncate">
           <MapPin className="size-4 shrink-0 text-muted-foreground" />
           <span className={selected ? "truncate text-foreground" : "truncate text-muted-foreground"}>
@@ -292,10 +294,36 @@ function CarBookingSearchForm({ me }: { me: Me }) {
 
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState("");
-  const submittingRef = useRef(false);
-  const canSubmit = contact.status === "ready" && contact.data.canSavePhone;
+  const [mapVehicle, setMapVehicle] = useState<(typeof VEHICLES)[number] | null>(null);
+  const [mapZoom, setMapZoom] = useState(1);
+  const [mapOffset, setMapOffset] = useState({ x: 0, y: 0 });
+  const [mapDragging, setMapDragging] = useState(false);
+  const [mapDragStart, setMapDragStart] = useState({ x: 0, y: 0 });
+  const [navigating, setNavigating] = useState(false);
+
+  const openParkingMap = (v: (typeof VEHICLES)[number]) => {
+    const open = () => {
+      const zone = SEARCH_PARKING_ZONES[v.id] || SEARCH_PARKING_ZONES.v1;
+      const midX = (45 + zone.x) / 2;
+      const midY = (32 + zone.y) / 2;
+      setMapVehicle(v);
+      setMapZoom(1.5);
+      setMapOffset({
+        x: ((50 - midX) / 100) * 420,
+        y: ((50 - midY) / 100) * 260,
+      });
+      setNavigating(false);
+    };
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        () => open(),
+        () => open(),
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }
+      );
+    } else {
+      open();
+    }
+  };
 
   const rangeRef = useRef<HTMLElement>(null);
   const resultsRef = useRef<HTMLElement>(null);
@@ -345,52 +373,52 @@ function CarBookingSearchForm({ me }: { me: Me }) {
     }
   }
 
-  async function handleConfirmSubmit() {
-    if (!selectedVehicle || submittingRef.current || !canSubmit) return;
-    submittingRef.current = true;
-    setSubmitting(true);
-    setSubmitError("");
-    let phoneSaved = false;
-    try {
-      const approverEmail = approverUser.trim();
-      const records: unknown = JSON.parse(localStorage.getItem("bambam.carBooking.bookings") || sessionStorage.getItem("bambam.carBooking.bookings") || "[]");
-      if (!Array.isArray(records)) throw new Error("Invalid local booking records");
-      await saveBookingPhone(phone);
-      phoneSaved = true;
-      records.push({
-        id: `booking-session-${Date.now()}`,
-        createdAt: Date.now(),
-        bookingNumber: `CB-2569-${String(Date.now()).slice(-6)}`,
-        vehicle: selectedVehicle.name,
-        plate: selectedVehicle.plate.split(" ").slice(0, 2).join(" "),
-        vehicleProvince: selectedVehicle.plate.split(" ").slice(2).join(" "),
-        period: `รับ ${formatThaiDateSlash(startDate)} ${startTime} · คืน ${formatThaiDateSlash(endDate)} ${endTime}`,
-        state: "pendingApproval",
-        requesterName: me.name,
-        requesterEmail: me.email ?? "",
-        phone,
-        province,
-        destination,
-        costCenter,
-        extra: details || "—",
-        approver: approverEmail,
-      });
-      localStorage.setItem("bambam.carBooking.bookings", JSON.stringify(records));
-      try { sessionStorage.setItem("bambam.carBooking.bookings", JSON.stringify(records)); }
-      catch { /* localStorage already contains the booking; the session mirror is optional. */ }
-      setSubmittedSuccess(true);
-      setTimeout(() => {
-        setConfirmOpen(false);
-        router.push("/car-booking");
-      }, 1400);
-    } catch (error) {
-      setSubmitError(phoneSaved ? "บันทึกเบอร์โทรแล้ว แต่ยังบันทึกรายการจองไม่สำเร็จ กรุณาลองใหม่" :
-        error instanceof ApiError && error.code === "AOK_READ_ONLY" ? "โหมดอ่านอย่างเดียว ยังบันทึกเบอร์โทรและส่งคำขอไม่ได้" :
-        error instanceof ApiError && error.status === 403 ? "คุณไม่มีสิทธิ์บันทึกข้อมูลการจองรถ" :
-        error instanceof ApiError && error.code === "VALIDATION_FAILED" ? "กรุณาตรวจสอบเบอร์โทร ไม่เกิน 100 ตัวอักษร" :
-        "บันทึกเบอร์โทรไม่สำเร็จ กรุณาลองใหม่ ข้อมูลที่กรอกยังอยู่ครบ");
-      submittingRef.current = false;
-    } finally { setSubmitting(false); }
+  function handleConfirmSubmit() {
+    if (!selectedVehicle) return;
+    const approverEmail = approverUser.trim();
+    const records = JSON.parse(localStorage.getItem("bambam.carBooking.bookings") || "[]");
+    records.push({
+      id: `booking-session-${Date.now()}`,
+      createdAt: Date.now(),
+      bookingNumber: `CB-2569-${String(Date.now()).slice(-6)}`,
+      vehicle: selectedVehicle.name,
+      plate: selectedVehicle.plate.split(" ").slice(0, 2).join(" "),
+      vehicleProvince: selectedVehicle.plate.split(" ").slice(2).join(" "),
+      period: `รับ ${formatThaiDateSlash(startDate)} ${startTime} · คืน ${formatThaiDateSlash(endDate)} ${endTime}`,
+      state: "pendingApproval",
+      requesterName: "กมล",
+      requesterEmail: "kamon@scg.com",
+      phone,
+      province,
+      destination,
+      costCenter,
+      extra: details || "—",
+      approver: approverEmail,
+    });
+    localStorage.setItem("bambam.carBooking.bookings", JSON.stringify(records));
+    sessionStorage.setItem("bambam.carBooking.bookings", JSON.stringify(records));
+    setSubmittedSuccess(true);
+    setTimeout(() => {
+      setStartDate("");
+      setStartTime("08:00");
+      setEndDate("");
+      setEndTime("17:00");
+      setOpenPicker(null);
+      setShowResults(false);
+      setSelectedVehicleId(null);
+      setPhone("");
+      setCostCenter("");
+      setRegion("");
+      setProvince("");
+      setDestination("");
+      setDetails("");
+      setApproverUser("");
+      setAgreePolicy(false);
+      setAgreeMileage(false);
+      setSubmittedSuccess(false);
+      setConfirmOpen(false);
+      router.push("/car-booking");
+    }, 1400);
   }
 
   const regionOptions = Object.entries(REGION_LABELS).map(([value, label]) => ({ value, label }));
@@ -398,6 +426,97 @@ function CarBookingSearchForm({ me }: { me: Me }) {
 
   return (
     <div className="w-full py-3 pb-24 px-4 lg:py-4 lg:pb-12">
+      <style jsx>{`
+        .license-plate {
+          position: relative;
+          display: inline-flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          min-width: 92px;
+          padding: 4px 9px 3px;
+          background:
+            linear-gradient(
+              115deg,
+              rgba(255, 255, 255, 0.95) 0%,
+              rgba(255, 255, 255, 0.25) 18%,
+              transparent 38%,
+              rgba(180, 190, 200, 0.12) 65%,
+              rgba(255, 255, 255, 0.85) 100%
+            ),
+            linear-gradient(
+              180deg,
+              #ffffff 0%,
+              #fdfdfd 18%,
+              #f5f6f7 48%,
+              #edf0f3 78%,
+              #dce1e6 100%
+            );
+          border: 2px solid #343a40;
+          border-radius: 7px;
+          box-shadow:
+            0 2px 3px rgba(0, 0, 0, 0.22),
+            0 5px 10px rgba(0, 0, 0, 0.14),
+            0 8px 16px rgba(0, 0, 0, 0.07),
+            inset 0 1px 2px rgba(255, 255, 255, 1),
+            inset 0 -2px 3px rgba(100, 110, 120, 0.16);
+          transform: perspective(300px) rotateY(-2deg);
+          overflow: hidden;
+          isolation: isolate;
+        }
+        .license-plate::before {
+          content: "";
+          position: absolute;
+          inset: 0;
+          z-index: 0;
+          background:
+            linear-gradient(
+              125deg,
+              transparent 12%,
+              rgba(255, 255, 255, 0.75) 30%,
+              rgba(255, 255, 255, 0.18) 43%,
+              transparent 60%
+            ),
+            linear-gradient(
+              180deg,
+              rgba(255, 255, 255, 0.55) 0%,
+              transparent 30%,
+              transparent 82%,
+              rgba(120, 130, 140, 0.12) 100%
+            );
+          pointer-events: none;
+        }
+        .license-plate::after {
+          content: "";
+          position: absolute;
+          inset: 2px;
+          z-index: 0;
+          border-radius: 4px;
+          border-top: 1px solid rgba(255, 255, 255, 0.9);
+          border-left: 1px solid rgba(255, 255, 255, 0.65);
+          pointer-events: none;
+        }
+        .plate-number {
+          position: relative;
+          z-index: 1;
+          color: #111827;
+          font-size: 15px;
+          font-weight: 800;
+          line-height: 1.15;
+          letter-spacing: 0.4px;
+          text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9), 0 -1px 0 rgba(0, 0, 0, 0.08);
+        }
+        .plate-province {
+          position: relative;
+          z-index: 1;
+          color: #343a40;
+          font-size: 9.5px;
+          font-weight: 600;
+          line-height: 1.25;
+          letter-spacing: 0.2px;
+          text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+        }
+      `}</style>
       <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground">
         <Link href="/" className="cursor-pointer">หน้าแรก</Link>
         <ChevronRight className="size-3.5" />
@@ -458,12 +577,12 @@ function CarBookingSearchForm({ me }: { me: Me }) {
                 disabled={status !== "available"}
                 onClick={() => handleSelectDate(d)}
                 className={`relative flex min-h-[62px] flex-col items-center justify-center gap-0.5 rounded-xl border p-1 text-center lg:min-h-[76px] ${isSelected
-                  ? "border-2 border-primary bg-secondary text-primary"
+                  ? "border-2 border-[#2741fa] bg-gradient-to-b from-[#f5f8ff] via-[#e4ecff] to-[#cddaff] text-[#1a30d6]"
                   : status === "available"
-                    ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                    ? "border border-emerald-300 bg-gradient-to-b from-white via-emerald-50 to-emerald-100 px-3.5 text-xs font-semibold whitespace-nowrap text-emerald-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_12px_rgba(5,150,105,0.12)] transition-all hover:brightness-95 active:translate-y-[1px] active:shadow-[inset_0_1px_2px_rgba(0,0,0,0.12)]"
                     : status === "full"
-                      ? "cursor-not-allowed border-rose-200 bg-rose-50 text-rose-600"
-                      : "cursor-not-allowed bg-muted text-muted-foreground"
+                      ? "cursor-not-allowed border-rose-200 bg-gradient-to-b from-white via-rose-50 to-rose-100 text-rose-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_12px_rgba(225,29,72,0.12)]"
+                      : "cursor-not-allowed border border-border bg-gradient-to-b from-background via-muted/60 to-muted text-muted-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_4px_12px_rgba(0,0,0,0.05)]"
                   } ${isToday && !isSelected ? "ring-2 ring-primary" : ""}`}
               >
                 <span className="text-sm font-bold leading-tight">{day}</span>
@@ -524,7 +643,7 @@ function CarBookingSearchForm({ me }: { me: Me }) {
                   setShowResults(true);
                   setTimeout(() => resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
                 }}
-                className="h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-white"
+                className="h-11 rounded-lg px-5 text-sm font-semibold text-white border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] px-3.5 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)] transition-all hover:brightness-110 active:translate-y-[1px] active:shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)]"
               >
                 ดูรถว่าง
               </button>
@@ -542,32 +661,43 @@ function CarBookingSearchForm({ me }: { me: Me }) {
           <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 lg:grid lg:grid-cols-4 lg:overflow-visible">
             {visibleVehicles.map((v) => {
               const active = selectedVehicleId === v.id;
+              const plateParts = v.plate.split(" ");
+              const plateProvince = plateParts.length > 1 ? plateParts[plateParts.length - 1] : "";
+              const plateNumber = plateParts.length > 1 ? plateParts.slice(0, -1).join(" ") : v.plate;
               return (
                 <article
                   key={v.id}
-                  className={`flex w-[82%] shrink-0 snap-start flex-col gap-3 rounded-2xl border bg-card p-3.5 shadow-xs lg:w-auto ${active ? "border-primary ring-2 ring-primary/20" : ""}`}
+                  className={`flex w-[82%] shrink-0 snap-start flex-col gap-3 z-10 rounded-2xl border-b border-slate-300/85 bg-[linear-gradient(135deg,#d8e0ea_0%,#ffffff_28%,#e6ecf3_50%,#ffffff_74%,#cfd8e3_100%)] px-3.5 pt-3 pb-2 shadow-[inset_0_1px_1px_rgba(255,255,255,1),inset_0_-6px_14px_rgba(100,116,139,0.14),0_20px_25px_-5px_rgba(15,23,42,0.10)] p-3.5 shadow-xs lg:w-auto ${active ? "" : ""}`}
                 >
-                  <div className="grid h-28 place-items-center overflow-hidden rounded-xl bg-slate-100 p-2 sm:h-32">
-                    <img src={appPath(v.image)} alt={v.name} className="h-full w-full object-contain" />
+                  <div className="relative z-20 -mx-3.5 -mt-3.5 overflow-visible rounded-t-2xl border-b border-slate-300/85 bg-gradient-to-b from-slate-50 to-slate-100/80 px-3.5 pt-3 pb-2 shadow-[inset_0_1px_1px_rgba(255,255,255,1),inset_0_-6px_14px_rgba(100,116,139,0.14),0_20px_25px_-5px_rgba(15,23,42,0.10)]">
+                    <div className="relative flex h-24 items-center justify-between gap-2 sm:h-28">
+                      <div className="license-plate shrink-0 z-30 mt-16">
+                        <span className="plate-number">{plateNumber}</span>
+                        <span className="plate-province">{plateProvince}</span>
+                      </div>
+                      <img src={appPath(v.image)} alt={v.name} className="relative z-20 -ml-16 mt-8 h-34 w-auto object-contain drop-shadow-sm sm:h-28" />
+                    </div>
                   </div>
                   <div>
                     <div className="flex items-start justify-between gap-2">
                       <h3 className="text-[15px] font-bold">{v.name}</h3>
                       <span
-                        className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${v.status === "available"
+                        className={`inline-flex shrink-0 items-center rounded-full z-30 -mt-30 mr-3 px-2.5 py-0.5 text-xs font-semibold ${v.status === "available"
                           ? "bg-emerald-50 text-emerald-700"
                           : "bg-amber-50 text-amber-700"
                           }`}
                       >                        {v.status === "available" ? "ว่าง" : "รออนุมัติ"}
                       </span>
                     </div>
-                    <p className="mt-1 text-[13px] text-muted-foreground">
-                      <strong className="text-foreground">ทะเบียน {v.plate}</strong> · {v.meta}
-                    </p>
-                    <p className="mt-1 flex items-center gap-1 text-[12.5px] text-muted-foreground">
+                    <p className="mt-1 text-[13px] text-muted-foreground">{v.meta}</p>
+                    <button
+                      type="button"
+                      onClick={() => openParkingMap(v)}
+                      className="mt-1 inline-flex items-center gap-1 rounded-lg border border-slate-300/85 bg-gradient-to-t from-[#cfd7e3] via-[#e9eef5] to-white px-1.5 py-0.5 text-[12.5px] font-semibold text-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(15,23,42,0.08)] transition-all hover:border-slate-400 hover:brightness-[1.03] active:translate-y-[1px]"
+                    >
                       <MapPin className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span>{v.parkingSpot}</span>
-                    </p>
+                      <span>จอดฝั่งอาคารสำนักงานใหญ่</span>
+                    </button>
                   </div>
                   <button
                     type="button"
@@ -580,8 +710,8 @@ function CarBookingSearchForm({ me }: { me: Me }) {
                     className={`mt-auto h-11 w-full rounded-lg border text-sm font-semibold ${v.status === "pending"
                       ? "cursor-not-allowed bg-muted text-muted-foreground opacity-70"
                       : active
-                        ? "border-emerald-600 bg-emerald-50 text-emerald-700"
-                        : "border-primary bg-primary text-white"
+                        ? "border border-emerald-600 bg-gradient-to-b from-white via-emerald-50 to-emerald-100 px-3.5 text-xs font-semibold text-emerald-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_12px_rgba(5,150,105,0.12)] transition-all hover:brightness-95 active:translate-y-[1px] active:shadow-[inset_0_1px_2px_rgba(0,0,0,0.12)]"
+                        : "border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] px-3.5 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)] transition-all hover:brightness-110 active:translate-y-[1px] active:shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)]"
                       }`}
                   >
                     {v.status === "pending" ? "รออนุมัติ (จองไม่ได้)" : active ? "เลือกคันนี้ ✓" : "จองรถคันนี้"}
@@ -598,15 +728,34 @@ function CarBookingSearchForm({ me }: { me: Me }) {
           <h2 className="text-lg font-bold">ยืนยันการจองรถ</h2>
           <p className="text-sm text-muted-foreground">หากต้องการเปลี่ยนรถ เลื่อนขึ้นไปเลือกคันใหม่ด้านบนได้เลย</p>
 
-          <div className="my-4 space-y-1.5 rounded-xl border bg-white p-4 text-sm">
-            <div className="text-base font-bold text-foreground">{selectedVehicle.name}</div>
-            <div>
-              <span className="inline-flex items-center rounded-md border bg-card px-2.5 py-0.5 text-xs font-bold text-foreground">
-                ทะเบียน {selectedVehicle.plate}
-              </span>
+          <div className="my-4 overflow-hidden rounded-2xl border border-slate-300/85 bg-[linear-gradient(135deg,#d8e0ea_0%,#ffffff_28%,#e6ecf3_50%,#ffffff_74%,#cfd8e3_100%)] p-3.5 text-sm shadow-[inset_0_1px_1px_rgba(255,255,255,1),inset_0_-6px_14px_rgba(100,116,139,0.14),0_20px_25px_-5px_rgba(15,23,42,0.10)]">
+            {(() => {
+              const parts = selectedVehicle.plate.split(" ");
+              const prov = parts.length > 1 ? parts[parts.length - 1] : "";
+              const num = parts.length > 1 ? parts.slice(0, -1).join(" ") : selectedVehicle.plate;
+              return (
+                <div className="relative flex h-24 items-center justify-between gap-2 sm:h-28">
+                  <div className="license-plate shrink-0 z-30 mt-10">
+                    <span className="plate-number">{num}</span>
+                    <span className="plate-province">{prov}</span>
+                  </div>
+                  <img src={appPath(selectedVehicle.image)} alt={selectedVehicle.name} className="relative z-20 -ml-6 mt-6 h-32 w-auto object-contain drop-shadow-sm sm:h-28" />
+                </div>
+              );
+            })()}
+            <div className="mt-2 space-y-1">
+              <div className="text-base font-bold text-foreground">{selectedVehicle.name}</div>
+              <button
+                type="button"
+                onClick={() => openParkingMap(selectedVehicle)}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300/85 bg-gradient-to-t from-[#cfd7e3] via-[#e9eef5] to-white px-1.5 py-0.5 text-[12.5px] font-semibold text-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(15,23,42,0.08)] transition-all hover:border-slate-400 hover:brightness-[1.03] active:translate-y-[1px]"
+              >
+                <MapPin className="size-3.5 shrink-0 text-muted-foreground" />
+                <span>จอดฝั่งอาคารสำนักงานใหญ่</span>
+              </button>
+              <div className="pt-1 text-muted-foreground">เวลารับรถ: {formatThaiDateSlash(startDate)} {startTime}</div>
+              <div className="text-muted-foreground">เวลาคืนรถ: {formatThaiDateSlash(endDate)} {endTime}</div>
             </div>
-            <div className="pt-1 text-muted-foreground">เวลารับรถ: {formatThaiDateSlash(startDate)} {startTime}</div>
-            <div className="text-muted-foreground">เวลาคืนรถ: {formatThaiDateSlash(endDate)} {endTime}</div>
           </div>
 
           {contact.status === "loading" && <p role="status" className="mb-3 text-sm text-muted-foreground">กำลังโหลดเบอร์โทรและ Cost Center...</p>}
@@ -700,8 +849,8 @@ function CarBookingSearchForm({ me }: { me: Me }) {
               <Link href="/car-booking" className="inline-flex h-11 items-center rounded-lg border px-4 text-sm font-semibold">กลับหน้าจองรถ</Link>
               <button
                 type="submit"
-                disabled={!canSubmit || !agreePolicy || !agreeMileage || !region || !province || !approverUser.trim()}
-                className="h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                disabled={!agreePolicy || !agreeMileage || !region || !province || !approverUser.trim()}
+                className="h-11 rounded-lg px-5 text-sm font-semibold text-white border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] px-3.5 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)] transition-all hover:brightness-110 active:translate-y-[1px] active:shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 ยืนยันส่งคำขอ
               </button>
@@ -736,7 +885,7 @@ function CarBookingSearchForm({ me }: { me: Me }) {
                       <div className="text-xs font-semibold text-foreground">{startTime}</div>
                     </div>
                     <div className="flex flex-col items-center pt-1">
-                      <CarFront className="size-5 text-primary" />
+                      <Car className="size-5 text-primary" />
                       <div className="mt-0.5 text-sm font-bold text-primary">→</div>
                       <div className="text-[11px] font-semibold text-muted-foreground">{durationDays} วัน</div>
                     </div>
@@ -778,6 +927,130 @@ function CarBookingSearchForm({ me }: { me: Me }) {
           </div>
         </div>
       )}
+
+      {mapVehicle && (() => {
+        const zone = SEARCH_PARKING_ZONES[mapVehicle.id] || SEARCH_PARKING_ZONES.v1;
+        const startX = 45 * 1.8;
+        const startY = 32;
+        const endX = zone.x * 1.8;
+        const endY = zone.y;
+        const ctrlX = (startX + endX) / 2;
+        const ctrlY = (startY + endY) / 2 - 6;
+        const routePath = `M ${startX} ${startY} Q ${ctrlX} ${ctrlY} ${endX} ${endY}`;
+        return (
+          <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4">
+            <div className="relative w-full max-w-2xl overflow-hidden rounded-2xl border bg-white shadow-2xl">
+              <div className="flex items-center justify-between border-b px-4 py-3">
+                <div>
+                  <h3 className="text-base font-bold text-foreground">แผนที่จุดจอดรถ · {mapVehicle.name}</h3>
+                  <p className="text-xs text-muted-foreground">{zone.label} · ทะเบียน {mapVehicle.plate}</p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="ปิดแผนที่"
+                  onClick={() => setMapVehicle(null)}
+                  className="grid h-8 w-8 place-items-center rounded-full border bg-slate-50 text-slate-600 hover:bg-slate-100"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+
+              <div
+                className="relative h-80 w-full touch-none cursor-grab overflow-hidden bg-slate-100 select-none active:cursor-grabbing sm:h-96"
+                onPointerDown={(e) => {
+                  setMapDragging(true);
+                  setMapDragStart({ x: e.clientX - mapOffset.x, y: e.clientY - mapOffset.y });
+                }}
+                onPointerMove={(e) => {
+                  if (!mapDragging) return;
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const contentW = Math.max(rect.width, window.innerWidth < 640 ? 520 : rect.width);
+                  const minX = Math.min(0, rect.width - contentW * mapZoom);
+                  const minY = Math.min(0, rect.height - rect.height * mapZoom);
+                  const nextX = Math.min(0, Math.max(minX, e.clientX - mapDragStart.x));
+                  const nextY = Math.min(0, Math.max(minY, e.clientY - mapDragStart.y));
+                  setMapOffset({ x: nextX, y: nextY });
+                }}
+                onPointerUp={() => setMapDragging(false)}
+                onPointerLeave={() => setMapDragging(false)}
+                onWheel={(e) => {
+                  e.preventDefault();
+                  setMapZoom((z) => Math.min(3, Math.max(1, Number((z + (e.deltaY < 0 ? 0.2 : -0.2)).toFixed(2)))));
+                }}
+              >
+                <div
+                  className="relative h-full w-[520px] max-w-none transition-transform duration-75 sm:w-full"
+                  style={{
+                    transform: `translate(${mapOffset.x}px, ${mapOffset.y}px) scale(${mapZoom})`,
+                    transformOrigin: "top left",
+                  }}
+                >
+                  <img
+                    src={appPath("/brand/map-cpac-maini.webp")}
+                    alt="แผนที่มุมสูงจุดจอดรถ"
+                    draggable={false}
+                    className="h-full w-full object-cover"
+                  />
+
+                  <div className="pointer-events-none absolute h-5 w-5 -translate-x-1/2 -translate-y-1/2" style={{ left: "45%", top: "32%" }}>
+                    <span className="absolute -inset-1.5 animate-ping rounded-full bg-[#2741fa] opacity-60" />
+                    <span className="relative flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-[#2741fa] shadow-md" />
+                    <span className="absolute top-full left-1/2 mt-1 block -translate-x-1/2 whitespace-nowrap rounded-md bg-[#2741fa] px-1.5 py-0.5 text-[9px] font-semibold text-white shadow">
+                      ตำแหน่งของคุณ
+                    </span>
+                  </div>
+
+                  <div className="pointer-events-none absolute h-5 w-5 -translate-x-1/2 -translate-y-1/2" style={{ left: `${zone.x}%`, top: `${zone.y}%` }}>
+                    <span className="absolute -inset-1.5 animate-ping rounded-full bg-[#10b981] opacity-60" />
+                    <span className="relative flex h-5 w-5 items-center justify-center rounded-full border-2 border-white bg-[#10b981] shadow-md" />
+                    <span className="absolute top-full left-1/2 mt-1 block -translate-x-1/2 whitespace-nowrap rounded-md bg-slate-900/90 px-2 py-0.5 text-[10px] font-semibold text-white shadow">
+                      {zone.short}
+                    </span>
+                  </div>
+
+                  {navigating && (
+                    <svg viewBox="0 0 180 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 h-full w-full">
+                      <path d={routePath} fill="none" stroke="#ffffff" strokeWidth="6" vectorEffect="non-scaling-stroke" strokeLinecap="round" opacity="0.9" />
+                      <path d={routePath} fill="none" stroke="#2741fa" strokeWidth="3.5" vectorEffect="non-scaling-stroke" strokeDasharray="8 6" strokeLinecap="round">
+                        <animate attributeName="stroke-dashoffset" from="28" to="0" dur="1s" repeatCount="indefinite" />
+                      </path>
+                      <g>
+                        <animateMotion dur="3.5s" repeatCount="indefinite" path={routePath} />
+                        <circle r="4.5" fill="#2741fa" stroke="#ffffff" strokeWidth="0.9" />
+                        <circle cx="0" cy="-1.8" r="0.8" fill="#ffffff" />
+                        <path d="M 0 -1 L 0 0.8 M 0 -0.5 L -1.3 0.5 M 0 -0.5 L 1.3 0.4 M 0 0.8 L -1.1 2.6 M 0 0.8 L 1.1 2.6" stroke="#ffffff" strokeWidth="0.65" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                      </g>
+                    </svg>
+                  )}
+                </div>
+
+                <div className="absolute right-3 bottom-3 flex flex-col gap-1.5">
+                  <button type="button" aria-label="ซูมเข้า" onClick={() => setMapZoom((z) => Math.min(3, Number((z + 0.3).toFixed(2))))} className="grid h-9 w-9 place-items-center rounded-lg border bg-white/95 text-slate-700 shadow-md hover:bg-white">
+                    <ZoomIn className="size-4" />
+                  </button>
+                  <button type="button" aria-label="ซูมออก" onClick={() => setMapZoom((z) => Math.max(1, Number((z - 0.3).toFixed(2))))} className="grid h-9 w-9 place-items-center rounded-lg border bg-white/95 text-slate-700 shadow-md hover:bg-white">
+                    <ZoomOut className="size-4" />
+                  </button>
+                  <button type="button" aria-label="รีเซ็ตมุมมอง" onClick={() => { setMapZoom(1); setMapOffset({ x: 0, y: 0 }); }} className="grid h-9 w-9 place-items-center rounded-lg border bg-white/95 text-slate-700 shadow-md hover:bg-white">
+                    <RotateCcw className="size-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-slate-50 px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => setNavigating((v) => !v)}
+                  className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors ${navigating ? "bg-emerald-600 text-white" : "border bg-white text-slate-700 hover:bg-slate-100"}`}
+                >
+                  <Navigation className="size-4" />
+                  <span>{navigating ? "กำลังนำทางเดินไปหารถ..." : "นำทาง"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
