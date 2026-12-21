@@ -58,7 +58,7 @@ export function AppNavbar({ me }: { me: Me }) {
   const settings = canAnySettings(me);
 
   return (
-    <header className="border-b bg-card print:hidden lg:sticky lg:top-0 lg:z-30">
+    <header className="border-b bg-card print:hidden lg:sticky lg:top-0 lg:z-[49]">
       <div className="flex h-15 items-center gap-2 pr-2 pl-3 lg:h-20 lg:gap-0 lg:pr-4 lg:pl-5">
         <Link
           href="/"

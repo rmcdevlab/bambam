@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { appPath } from "@/lib/app-path";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, ArrowUpDown, CarFront, ChevronRight, Clock, Inbox, Plus, Search, SlidersHorizontal, MapPin, Calendar, UserRound } from "lucide-react";
+import { ArrowRight, ArrowUpDown, CarFront, ChevronRight, Clock, Inbox, Phone, Plus, Search, SlidersHorizontal, MapPin, Calendar, UserRound } from "lucide-react";
+import { X, ZoomIn, ZoomOut, Navigation, RotateCcw } from "lucide-react";
+import { useMe } from "@/components/shared/me-provider";
+import { AdminCarBookingView } from "./_components/admin-car-booking-view";
+import { ParkingMap3D } from "./_components/parking-map-3d";
+import { sweepExpiredBookings } from "./_components/booking-availability";
 
 
 type BookingRecord = {
@@ -16,6 +21,7 @@ type BookingRecord = {
   state: string;
   requesterName?: string;
   requesterEmail?: string;
+  requesterRole?: string;
   phone?: string;
   province?: string;
   destination?: string;
@@ -32,8 +38,51 @@ const STATUS_META: Record<string, { label: string; group: string; badgeClass: st
   approved: { label: "ยืนยันแล้ว", group: "confirmed", badgeClass: "border border-emerald-200/90 bg-gradient-to-t from-emerald-100/90 via-emerald-50 to-white text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(4,120,87,0.06)]" },
   inUse: { label: "กำลังใช้งาน", group: "inUse", badgeClass: "border border-blue-200/90 bg-gradient-to-t from-blue-100/90 via-blue-50 to-white text-blue-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(37,99,235,0.06)]" },
   returned: { label: "คืนรถแล้ว", group: "confirmed", badgeClass: "border border-emerald-200/90 bg-gradient-to-t from-emerald-100/90 via-emerald-50 to-white text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(4,120,87,0.06)]" },
-  notApproved: { label: "ไม่อนุมัติ", group: "notApproved", badgeClass: "border border-rose-200/90 bg-gradient-to-t from-rose-100/90 via-rose-50 to-white text-rose-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(190,18,60,0.06)]" },
+  notApproved: { label: "ไม่อนุมัติ/ผู้อนุมัติไม่อนุมัติ", group: "notApproved", badgeClass: "border border-rose-200/90 bg-gradient-to-t from-rose-100/90 via-rose-50 to-white text-rose-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(190,18,60,0.06)]" },
   cancelled: { label: "ยกเลิกแล้ว", group: "cancelled", badgeClass: "border border-slate-200/90 bg-gradient-to-t from-slate-200/80 via-slate-100/70 to-white text-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(15,23,42,0.06)]" },
+};
+
+const REF_LAT = 13.818927548323824;
+const REF_LNG = 100.51527012740577;
+const REF_X = 45;
+const REF_Y = 32;
+
+const gpsToMapPercent = (lat: number, lng: number) => ({
+  x: Math.min(92, Math.max(8, REF_X + (lng - REF_LNG) * 24242)),
+  y: Math.min(92, Math.max(8, REF_Y - (lat - REF_LAT) * 65134)),
+});
+
+const PARKING_ZONES = [
+  { id: "bldg2", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนอาคาร 2", short: "ที่จอดอาคาร 2", color: "#10b981", x: 32, y: 50, lat: 13.818746484967514, lng: 100.514719299754 },
+  { id: "canteen", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนหน้าโรงอาหาร", short: "ที่จอดหน้าโรงอาหาร", color: "#10b981", x: 34, y: 32, lat: 13.818997315817473, lng: 100.51486641521224 },
+  { id: "bldg1", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนหน้าอาคาร 1", short: "ที่จอดหน้าอาคาร 1", color: "#10b981", x: 46, y: 46, lat: 13.818734857037771, lng: 100.51522907195326 },
+  { id: "nurse", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนห้องพยาบาล", short: "ที่จอดโซนห้องพยาบาล", color: "#10b981", x: 38, y: 50, lat: 13.818789674401598, lng: 100.51545316643588 },
+  { id: "extra", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนเพิ่มเติม", short: "ที่จอดโซนเพิ่มเติม", color: "#10b981", x: 50, y: 28, lat: 13.818927548323824, lng: 100.51527012740577 },
+  { id: "slot5", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 5", short: "ที่จอดโซนช่อง 5", color: "#10b981", x: 58, y: 32, lat: 13.819162292410058, lng: 100.51576830182955 },
+  { id: "slot4", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 4", short: "ที่จอดโซนช่อง 4", color: "#10b981", x: 60, y: 40, lat: 13.819031971637425, lng: 100.51573439288561 },
+  { id: "slot3", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 3", short: "ที่จอดโซนช่อง 3", color: "#10b981", x: 62, y: 48, lat: 13.818894325692523, lng: 100.5157131844495 },
+  { id: "slot2", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 2", short: "ที่จอดโซนช่อง 2", color: "#10b981", x: 62, y: 56, lat: 13.818762265716497, lng: 100.51568239284196 },
+  { id: "slot1", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 1", short: "ที่จอดโซนช่อง 1", color: "#10b981", x: 64, y: 62, lat: 13.818627713965987, lng: 100.51567726090738 },
+  { id: "bldg3", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนอาคาร 3", short: "ที่จอดโซนอาคาร 3", color: "#10b981", x: 52, y: 66, lat: 13.818500637246842, lng: 100.51575081863648 },
+  { id: "bldg4", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนอาคาร 4", short: "ที่จอดโซนอาคาร 4", color: "#10b981", x: 68, y: 48, lat: 13.818704956652041, lng: 100.51602623245942 },
+];
+
+const getParkingZone = (r: BookingRecord) => {
+  const v = (r.vehicle || "").toLowerCase();
+  if (v.includes("hilux") || v.includes("revo")) {
+    return {
+      id: "rv-cctc",
+      label: "จอดฝั่ง Riverside · หน้า-หลัง อ.CCTC",
+      short: "หน้า-หลัง อ.CCTC",
+      color: "#10b981",
+      x: 52,
+      y: 66,
+      lat: 13.8185,
+      lng: 100.5157,
+    };
+  }
+  const idx = Math.abs(r.id.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0)) % PARKING_ZONES.length;
+  return PARKING_ZONES[idx];
 };
 
 const getVehicleImage = (vehicle: string) => {
@@ -43,6 +92,11 @@ const getVehicleImage = (vehicle: string) => {
   if (v.includes("hilux") || v.includes("revo")) return "/brand/Toyota%20Hilux%20Revo%202.4%20Entry.webp";
   return "/brand/Toyota%20Corolla%20Altis%201.6%20G.webp";
 };
+
+const getStatusLabel = (r: BookingRecord, fallback: string) =>
+  r.state === "notApproved" && (r as BookingRecord & { notApprovedReason?: string }).notApprovedReason === "expired"
+    ? "ไม่อนุมัติ/หมดเวลา"
+    : fallback;
 
 const THAI_MONTHS_SHORT = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 
@@ -190,6 +244,13 @@ const HISTORY_RECORDS: BookingRecord[] = [
 ];
 
 export default function CarBookingPage() {
+  const meState = useMe();
+  const meEmail = meState.status === "ready" ? (meState.me.email || "").toLowerCase() : "";
+  const isAdmin =
+    meState.status === "ready" &&
+    (meState.me.role.toLowerCase().includes("admin") ||
+      (meState.me.roleName || "").includes("ผู้ดูแล") ||
+      (meState.me.roleName || "").includes("แอดมิน"));
   const [records, setRecords] = useState<BookingRecord[]>([]);
   const [query, setQuery] = useState("");
   const [sortMode, setSortMode] = useState<"newest" | "oldest">("newest");
@@ -204,23 +265,119 @@ export default function CarBookingPage() {
   const [updatedTime, setUpdatedTime] = useState("11:12");
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [heroImgSrc, setHeroImgSrc] = useState("/brand/ezgif.com-video-to-webp-converter (1).webp");
+  const [mapBooking, setMapBooking] = useState<BookingRecord | null>(null);
+  const [mapZoom, setMapZoom] = useState(1);
+  const [mapOffset, setMapOffset] = useState({ x: 0, y: 0 });
+  const [mapDragging, setMapDragging] = useState(false);
+  const [mapDragStart, setMapDragStart] = useState({ x: 0, y: 0 });
+  const [navigating, setNavigating] = useState(false);
+  const [gpsProgress, setGpsProgress] = useState(0);
+  const [userMapPos, setUserMapPos] = useState<{ x: number; y: number }>({ x: REF_X, y: REF_Y });
 
   useEffect(() => {
-    const preload = new Image();
-    preload.src = appPath("/brand/Code_Generated_Image.webp");
-    const timer = setTimeout(() => {
+    if (!mapBooking || typeof navigator === "undefined" || !navigator.geolocation) {
+      setGpsProgress(0);
+      setUserMapPos({ x: REF_X, y: REF_Y });
+      return;
+    }
+    let startLat: number | null = null;
+    let startLng: number | null = null;
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const { latitude, longitude } = pos.coords;
+        const distFromSite = Math.hypot((latitude - REF_LAT) * 111000, (longitude - REF_LNG) * 111000);
+        if (distFromSite <= 300) {
+          setUserMapPos(gpsToMapPercent(latitude, longitude));
+        }
+        if (!navigating) return;
+        if (startLat === null || startLng === null) {
+          startLat = latitude;
+          startLng = longitude;
+          return;
+        }
+        const dLat = (latitude - startLat) * 111000;
+        const dLng = (longitude - startLng) * 111000 * Math.cos((latitude * Math.PI) / 180);
+        const distMeters = Math.hypot(dLat, dLng);
+        setGpsProgress(Math.min(1, distMeters / 50));
+      },
+      () => { },
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [mapBooking, navigating]);
+
+  const openParkingMap = (r: BookingRecord) => {
+    const open = () => {
+      const zone = getParkingZone(r);
+      const midX = (45 + zone.x) / 2;
+      const midY = (32 + zone.y) / 2;
+      setMapBooking(r);
+      setMapZoom(1.5);
+      setMapOffset({
+        x: ((50 - midX) / 100) * 420,
+        y: ((50 - midY) / 100) * 260,
+      });
+      setNavigating(false);
+    };
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        () => open(),
+        () => open(),
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }
+      );
+    } else {
+      open();
+    }
+  };
+
+  const handlePickupFromMap = (r: BookingRecord) => {
+    const pickupAt = new Date().toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" });
+    setRecords((prev) =>
+      prev.map((item) =>
+        item.id === r.id
+          ? { ...item, state: "inUse" as BookingRecord["state"], pickupAt, pickupRecipient: item.requesterName || "กมล" }
+          : item
+      ),
+    );
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY) || "[]";
+      const all: BookingRecord[] = JSON.parse(raw);
+      const nextAll = all.map((item) =>
+        item.id === r.id
+          ? { ...item, state: "inUse" as BookingRecord["state"], pickupAt, pickupRecipient: item.requesterName || "กมล" }
+          : item
+      );
+      const json = JSON.stringify(nextAll);
+      localStorage.setItem(STORAGE_KEY, json);
+      sessionStorage.setItem(STORAGE_KEY, json);
+    } catch { }
+    setMapBooking(null);
+  };
+
+  useEffect(() => {
+    setHeroImgSrc(`/brand/ezgif.com-video-to-webp-converter (1).webp?v=${Date.now()}`);
+    const preload2 = new Image();
+    preload2.src = "/brand/Code_Generated_Image.webp";
+    const endTimer = setTimeout(() => {
       setHeroImgSrc("/brand/Code_Generated_Image.webp");
     }, 5250);
-    return () => clearTimeout(timer);
+    return () => clearTimeout(endTimer);
   }, []);
 
   useEffect(() => {
     const load = () => {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY) || "[]";
-        const parsed: BookingRecord[] = JSON.parse(raw);
-        const hasSample = parsed.some((x) => x.id === SAMPLE_WAITING_PICKUP.id);
-        setRecords(hasSample ? parsed : [...parsed, SAMPLE_WAITING_PICKUP]);
+        const parsed = sweepExpiredBookings(Date.now()) as unknown as BookingRecord[];
+        const ownOnly = parsed.filter((x) => {
+          const role = (x.requesterRole || "").toLowerCase();
+          if (role === "admin" || role === "super_admin") return false;
+          if (meEmail && x.requesterEmail && x.requesterEmail.toLowerCase() !== meEmail) {
+            return false;
+          }
+          return true;
+        });
+        const hasSample = ownOnly.some((x) => x.id === SAMPLE_WAITING_PICKUP.id);
+        setRecords(hasSample ? ownOnly : [...ownOnly, SAMPLE_WAITING_PICKUP]);
       } catch {
         setRecords([SAMPLE_WAITING_PICKUP]);
       }
@@ -234,35 +391,34 @@ export default function CarBookingPage() {
       window.removeEventListener("pageshow", load);
       window.removeEventListener("storage", load);
     };
-  }, []);
+  }, [meEmail]);
 
   useEffect(() => {
     const tick = () => {
       const now = Date.now();
       setNowMs(now);
+      const swept = sweepExpiredBookings(now) as unknown as BookingRecord[];
       setRecords((prev) => {
-        let changed = false;
-        const next = prev.map((r) => {
+        const hadExpiring = prev.some((r) => {
           const createdAt = (r as BookingRecord & { createdAt?: number }).createdAt;
-          if (r.state === "pendingApproval" && createdAt && createdAt + 2 * 60 * 60 * 1000 <= now) {
-            changed = true;
-            return { ...r, state: "notApproved" as BookingRecord["state"] };
-          }
-          return r;
+          return r.state === "pendingApproval" && createdAt && createdAt + 2 * 60 * 60 * 1000 <= now;
         });
-        if (changed) {
-          try {
-            const json = JSON.stringify(next);
-            localStorage.setItem(STORAGE_KEY, json);
-            sessionStorage.setItem(STORAGE_KEY, json);
-          } catch { }
-        }
-        return changed ? next : prev;
+        if (!hadExpiring) return prev;
+        const ownOnly = swept.filter((x) => {
+          const role = (x.requesterRole || "").toLowerCase();
+          if (role === "admin" || role === "super_admin") return false;
+          if (meEmail && x.requesterEmail && x.requesterEmail.toLowerCase() !== meEmail) {
+            return false;
+          }
+          return true;
+        });
+        const hasSample = ownOnly.some((x) => x.id === SAMPLE_WAITING_PICKUP.id);
+        return hasSample ? ownOnly : [...ownOnly, SAMPLE_WAITING_PICKUP];
       });
     };
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [meEmail]);
 
   const visibleRecords = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -288,14 +444,13 @@ export default function CarBookingPage() {
     return historySortMode === "oldest" ? [...filtered].reverse() : filtered;
   }, [historyQuery, historySortMode, historyFilterGroup]);
 
+  if (isAdmin) {
+    return <AdminCarBookingView />;
+  }
+
   return (
     /*    <div className="mx-auto w-full px-4 py-3 pb-24 lg:w-full lg:max-w-full lg:px-8 lg:py-4 lg:pb-10" >*/
-    <div className="mx-auto w-full px-4 pb-24 pt-3 lg:px-0 lg:-mt-5 lg:pb-10 lg:pt-4">
-      <div className="mb-3 flex items-center gap-1.5 text-[13px] text-muted-foreground">
-        <Link href="/" className="cursor-pointer">หน้าแรก</Link>
-        <ChevronRight className="size-3.5" />
-        <span className="text-md font-foreground">จองรถ</span>
-      </div>
+    <div className="mx-auto w-full px-4 pb-24 pt-3 lg:px-0 lg:pb-10 lg:pt-4">
 
       <style jsx>{`
         .license-plate {
@@ -387,14 +542,28 @@ export default function CarBookingPage() {
           letter-spacing: 0.2px;
           text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
         }
+        @keyframes heroRiseUp {
+          0% {
+            opacity: 0;
+            transform: translateY(22px);
+          }
+          100% {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+        .hero-rise {
+          opacity: 0;
+          animation: heroRiseUp 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
       `}</style>
       {/* Hero Banner */}
       <section className="mb-6 rounded-[22px] bg-[#2741FA] px-5 py-6 text-white shadow-sm lg:px-9 lg:py-8">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-4 lg:gap-6">
-            <div className="flex shrink-0 flex-col items-start lg:items-center">
+            <div className="hero-rise flex shrink-0 flex-col items-start lg:items-center" style={{ animationDelay: "0ms" }}>
               <div className="relative mb-2.5 rounded-2xl bg-white px-3.5 py-2 text-left text-[13px] font-medium leading-snug text-[#1833cd] shadow-md lg:text-center">
-                มีอะไรให้ BAM ช่วยไหม? <span className="font-semibold"><br></br>แจ้งได้เลย</span>
+                มาจองรถกับ BAM ไหม? <span className="font-semibold"><br></br>ไปไหนดี</span>
 
                 <span className="absolute -bottom-1.5 left-8 h-3 w-3 rotate-45 bg-white lg:left-1/2 lg:-translate-x-1/2" />
               </div>
@@ -408,11 +577,11 @@ export default function CarBookingPage() {
             </div>
 
             <div className="min-w-0">
-              <span className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-white/35 bg-white/10 px-2.5 py-1 text-[9px] font-medium lg:px-3.5 lg:py-1.5 lg:text-[13.5px]">
+              <span className="hero-rise mb-2 inline-flex items-center gap-1.5 rounded-full border border-white/35 bg-white/10 px-2.5 py-1 text-[9px] font-medium lg:px-3.5 lg:py-1.5 lg:text-[13.5px]" style={{ animationDelay: "80ms" }}>
                 <span className="h-2 w-2 rounded-full bg-emerald-300 shadow-[0_0_0_3px_rgba(110,231,183,0.25)]" />
                 <span>BAM พร้อมดูแลการจองรถของคุณ</span>
               </span>
-              <h1 className="text-[26px] font-bold leading-tight lg:text-[38px]">
+              <h1 className="hero-rise text-[26px] font-bold leading-tight lg:whitespace-nowrap lg:text-[38px]" style={{ animationDelay: "150ms" }}>
                 จองรถ... <br className="lg:hidden" />
                 <span className="relative inline-block">
                   <span>ให้เราช่วยดูแล</span>
@@ -432,23 +601,26 @@ export default function CarBookingPage() {
                 </span>
 
               </h1>
-              <p className="mt-1.5 text-[13px] text-white/90 lg:mt-2 lg:text-[18px]">
+
+              <p className="hero-rise mt-1.5 text-[13px] text-white/90 lg:mt-2 lg:whitespace-nowrap lg:text-[18px]" style={{ animationDelay: "220ms" }}>
                 จองรถ <br className="lg:hidden" />
                 แล้วติดตามความคืบหน้าได้ที่นี่
               </p>
             </div>
           </div>
 
-          <div className="rounded-[20px] border border-white/25 bg-white/10 p-3.5 text-center lg:flex lg:min-h-40 lg:w-80 lg:shrink-0 lg:mr-10 lg:flex-col lg:items-center lg:justify-center lg:p-4">
+          <div className="hero-rise rounded-[20px] border border-white/25 bg-white/10 p-3.5 text-center lg:flex lg:min-h-40 lg:w-80 lg:shrink-0 lg:mr-10 lg:flex-col lg:items-center lg:justify-center lg:p-4" style={{ animationDelay: "280ms" }}>
             <Link
               href="/car-booking/search"
-              className="rh-report relative overflow-hidden flex h-15.5 w-full items-center justify-between gap-4 rounded-2xl bg-white px-5 text-[18px] font-semibold text-[#2741FA] shadow-md transition hover:bg-indigo-50 lg:mx-0 lg:mt-0 lg:w-full">
+              className="hero-rise rh-report relative z-20 flex h-15.5 w-full cursor-pointer items-center justify-between gap-4 overflow-hidden rounded-2xl bg-white px-5 text-[18px] font-semibold text-[#2741FA] shadow-md transition hover:bg-indigo-50 lg:mx-0 lg:mt-0 lg:w-full"
+              style={{ animationDelay: "340ms" }}
+            >
 
               <Plus className="size-4.5" />
               <span>จองรถ</span>
               <ArrowRight className="size-4.5" />
             </Link>
-            <p className="mt-4 text-[12.5px] text-white/85">เลือกวันว่างและส่งคำขอได้ทันที</p>
+            <p className="hero-rise mt-4 text-[12.5px] text-white/85" style={{ animationDelay: "400ms" }}>เลือกวันว่างและส่งคำขอได้ทันที</p>
           </div>
         </div>
       </section>
@@ -572,13 +744,24 @@ export default function CarBookingPage() {
                         </div>
                         <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${meta.badgeClass}`}>
                           <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                          {meta.label}
+                          {getStatusLabel(r, meta.label)}
                         </span>
                       </div>
                       <div className="relative mt-2 flex h-28 items-center justify-between gap-2">
                         <div className="license-plate shrink-0 z-30 mt-16">
-                          <span className="plate-number">{r.plate}</span>
-                          <span className="plate-province">{r.vehicleProvince}</span>
+                          {(() => {
+                            const hasProv = Boolean(r.vehicleProvince?.trim());
+                            const normalized = r.plate.trim().replace(/\s*(กรุงเทพมหานคร|กรุงเทพฯ|กรุงเทพ)\s*$/, " $1").trim();
+                            const parts = normalized.split(/\s+/).filter(Boolean);
+                            const num = hasProv ? r.plate : parts.length > 1 ? parts.slice(0, -1).join(" ") : normalized;
+                            const prov = hasProv ? r.vehicleProvince : parts.length > 1 ? parts[parts.length - 1] : "กรุงเทพฯ";
+                            return (
+                              <>
+                                <span className="plate-number">{num}</span>
+                                <span className="plate-province">{prov}</span>
+                              </>
+                            );
+                          })()}
                         </div>
                         <img
                           src={appPath(getVehicleImage(r.vehicle))}
@@ -594,9 +777,7 @@ export default function CarBookingPage() {
                           <h3 className="whitespace-nowrap text-[14px] font-bold leading-snug">{r.vehicle}</h3>
                           <button
                             type="button"
-                            onClick={() => {
-                              // ใส่ฟังก์ชันเมื่อกดปุ่ม
-                            }}
+                            onClick={() => openParkingMap(r)}
                             className="group relative mt-1.5 inline-flex items-center gap-1 overflow-hidden rounded-lg border border-slate-300/85 bg-gradient-to-t from-[#cfd7e3] via-[#e9eef5] to-white px-1.5 py-.5 text-[10px] font-semibold text-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(15,23,42,0.08)] transition-all hover:border-slate-400 hover:brightness-[1.03] active:translate-y-[1px]"
                           >
                             {/* เริ่มซ้าย (-translate-x) -> ชี้แล้วไปขวา (translate-x) -> ออกแล้วกลับซ้าย */}
@@ -607,7 +788,7 @@ export default function CarBookingPage() {
 
                             <span className="relative z-10 inline-flex items-center gap-1">
                               <MapPin className="size-3 shrink-0 text-slate-500" />
-                              <span className="truncate">จอดฝั่งอาคารสำนักงานใหญ่ โซน A</span>
+                              <span className="truncate">{getParkingZone(r).id.startsWith("rv-") ? "จอดฝั่ง Riverside" : "จอดฝั่งอาคารสำนักงานใหญ่"}</span>
                             </span>
                           </button>
                         </div>
@@ -635,10 +816,18 @@ export default function CarBookingPage() {
                         </div>
                       </div>
 
-                      <div className="mt3 flex items-center gap-1.5 mt-2 -mb-1 text-[11px] min-w-40">
-                        <UserRound className="size-4 shrink-0 text-[#5b6676]" />
-                        <div className="whitespace-nowrap font-semibold text-muted-forground">
-                          {(r as BookingRecord & { requesterName?: string }).requesterName || "กมล"} · {(r as BookingRecord & { phone?: string }).phone || "081-234-5678"}
+                      <div className="mt-2 -mb-1 space-y-1 text-[11px] min-w-40">
+                        <div className="flex items-center gap-1.5">
+                          <UserRound className="size-3.5 shrink-0 text-[#5b6676]" />
+                          <div className="whitespace-nowrap font-semibold text-foreground">
+                            {(r as BookingRecord & { requesterName?: string }).requesterName || "กมล"}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Phone className="size-3.5 shrink-0 text-[#5b6676]" />
+                          <div className="whitespace-nowrap font-semibold text-foreground">
+                            {(r as BookingRecord & { phone?: string }).phone || "081-234-5678"}
+                          </div>
                         </div>
                       </div>
 
@@ -717,7 +906,7 @@ export default function CarBookingPage() {
                         </td>
                         <td className="py-3.5 px-2.5">
                           <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}>
-                            {meta.label}
+                            {getStatusLabel(r, meta.label)}
                           </span>
                         </td>
                         <td className="py-3.5 px-2.5">
@@ -842,13 +1031,24 @@ export default function CarBookingPage() {
                   <div className="flex items-center justify-end gap-2">
                     <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${meta.badgeClass}`}>
                       <span className="h-1.5 w-1.5 rounded-full bg-current" />
-                      {meta.label}
+                      {getStatusLabel(r, meta.label)}
                     </span>
                   </div>
                   <div className="relative mt-2 flex h-28 items-center justify-between gap-2">
                     <div className="license-plate shrink-0 z-10 mt-16">
-                      <span className="plate-number">{r.plate}</span>
-                      <span className="plate-province">{r.vehicleProvince}</span>
+                      {(() => {
+                        const hasProv = Boolean(r.vehicleProvince?.trim());
+                        const normalized = r.plate.trim().replace(/\s*(กรุงเทพมหานคร|กรุงเทพฯ|กรุงเทพ)\s*$/, " $1").trim();
+                        const parts = normalized.split(/\s+/).filter(Boolean);
+                        const num = hasProv ? r.plate : parts.length > 1 ? parts.slice(0, -1).join(" ") : normalized;
+                        const prov = hasProv ? r.vehicleProvince : parts.length > 1 ? parts[parts.length - 1] : "กรุงเทพฯ";
+                        return (
+                          <>
+                            <span className="plate-number">{num}</span>
+                            <span className="plate-province">{prov}</span>
+                          </>
+                        );
+                      })()}
                     </div>
                     <img
                       src={appPath(getVehicleImage(r.vehicle))}
@@ -864,9 +1064,7 @@ export default function CarBookingPage() {
                       <h3 className="text-[14px] font-bold leading-snug whitespace-nowrap">{r.vehicle}</h3>
                       <button
                         type="button"
-                        onClick={() => {
-                          // ใส่ฟังก์ชันเมื่อกดปุ่ม
-                        }}
+                        onClick={() => openParkingMap(r)}
                         className="group relative mt-1.5 inline-flex items-center gap-1 overflow-hidden rounded-lg border border-slate-300/85 bg-gradient-to-t from-[#cfd7e3] via-[#e9eef5] to-white px-1.5 py-.5 text-[10px] font-semibold text-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(15,23,42,0.08)] transition-all hover:border-slate-400 hover:brightness-[1.03] active:translate-y-[1px]"
                       >
                         {/* เริ่มซ้าย (-translate-x) -> ชี้แล้วไปขวา (translate-x) -> ออกแล้วกลับซ้าย */}
@@ -877,7 +1075,7 @@ export default function CarBookingPage() {
 
                         <span className="relative z-10 inline-flex items-center gap-1">
                           <MapPin className="size-3 shrink-0 text-slate-500" />
-                          <span className="truncate">จอดฝั่งอาคารสำนักงานใหญ่ โซน A</span>
+                          <span className="truncate">{getParkingZone(r).id.startsWith("rv-") ? "จอดฝั่ง Riverside" : "จอดฝั่งอาคารสำนักงานใหญ่"}</span>
                         </span>
                       </button>
                     </div>
@@ -893,10 +1091,18 @@ export default function CarBookingPage() {
                       <p>คืนรถ: {formatDatePart(rDate)} {rTime}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 mt-1 -mb-1 text-[11px] min-w-40">
-                    <UserRound className="size-4 shrink-0 text-[#5b6676]" />
-                    <div className="whitespace-nowrap font-semibold text-foreground">
-                      {(r as BookingRecord & { requesterName?: string }).requesterName || "กมล"} · {(r as BookingRecord & { phone?: string }).phone || "081-234-5678"}
+                  <div className="mt-1 -mb-1 space-y-1 text-[11px] min-w-40">
+                    <div className="flex items-center gap-1.5">
+                      <UserRound className="size-3.5 shrink-0 text-[#5b6676]" />
+                      <div className="whitespace-nowrap font-semibold text-foreground">
+                        {(r as BookingRecord & { requesterName?: string }).requesterName || "กมล"}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Phone className="size-3.5 shrink-0 text-[#5b6676]" />
+                      <div className="whitespace-nowrap font-semibold text-foreground">
+                        {(r as BookingRecord & { phone?: string }).phone || "081-234-5678"}
+                      </div>
                     </div>
                   </div>
                   <div className="mt-3 flex items-center justify-between gap-2 border-t pt-2.5">
@@ -971,7 +1177,7 @@ export default function CarBookingPage() {
                     </td>
                     <td className="py-3.5 px-2.5">
                       <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}>
-                        {meta.label}
+                        {getStatusLabel(r, meta.label)}
                       </span>
                     </td>
                     <td className="py-3.5 px-2.5"></td>
@@ -990,6 +1196,51 @@ export default function CarBookingPage() {
           </table>
         </div>
       </section>
+
+      {mapBooking && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4">
+          <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b px-4 py-3">
+              <div>
+                <h3 className="text-base font-bold text-foreground">แผนที่จุดจอดรถ · {mapBooking.vehicle}</h3>
+                <p className="text-xs text-muted-foreground">{getParkingZone(mapBooking).label} · ทะเบียน {mapBooking.plate}</p>
+              </div>
+              <button
+                type="button"
+                aria-label="ปิดแผนที่"
+                onClick={() => setMapBooking(null)}
+                className="grid h-8 w-8 place-items-center rounded-full border bg-slate-50 text-slate-600 hover:bg-slate-100"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="relative min-h-0 flex-1 overflow-hidden">
+              <ParkingMap3D initialSpotId={getParkingZone(mapBooking).id} navigating={navigating} />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-slate-50 px-4 py-3">
+              <button
+                type="button"
+                onClick={() => setNavigating((v) => !v)}
+                className={`inline-flex h-10 items-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors ${navigating ? "bg-emerald-600 text-white" : "border bg-white text-slate-700 hover:bg-slate-100"}`}
+              >
+                <Navigation className="size-4" />
+                <span>{navigating ? "กำลังนำทางเดินไปหารถ..." : "นำทาง"}</span>
+              </button>
+              {mapBooking.state === "waitingPickup" && (
+                <button
+                  type="button"
+                  onClick={() => handlePickupFromMap(mapBooking)}
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-primary px-5 text-sm font-semibold text-white hover:bg-primary/90"
+                >
+                  รับรถ
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div >
   );
 }
