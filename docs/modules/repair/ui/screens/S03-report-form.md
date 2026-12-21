@@ -1,5 +1,9 @@
 # S03 — ฟอร์มแจ้งซ่อม
 
+> **CR-084 (2026-12-10, owner):** พื้นที่ภายนอกอาคาร has a last zone `อื่น ๆ` (floor chip / option) whose only spot `อื่น ๆ` is typed (#2 `isOther`). Picking the zone picks the spot; the room list and `บอกจุดเพิ่มเติม` are replaced by `ระบุจุดที่เกิด *` (same `locationDetail`, ≤ 100, placeholder `เช่น หน้าป้อมยาม ทางเข้าโกดัง 3 ริมรั้วด้านถนน`, hint `บอกจุดให้ช่างหาเจอ เช่น ใกล้อาคารไหน หรือมีอะไรเป็นจุดสังเกต`, error `กรุณาระบุจุดที่เกิด`); ถัดไป waits for it. An `isOther` spot on a floor with other rooms turns `บอกจุดเพิ่มเติม` into required `ระบุจุดที่เกิด`.
+
+> **CR-079 (2026-12-09, owner):** team mode, step 3: a `SegmentedControl` `ปิดงานเลย | เปิดเคสไว้ก่อน` (aria-label `ปิดงานตอนนี้หรือภายหลัง`, default `ปิดงานเลย`) heads the team box, with a one-line hint. `ปิดงานเลย` = unchanged (`สิ่งที่ทีมทำ *` + `รูปหลังทำ *`, BR-F04-2). `เปิดเคสไว้ก่อน` hides both fields; the before photos (≥ 1) stay required; the review / summary row `งานที่ทีมทำ` reads `เปิดเคสไว้ก่อน · บันทึกตอนปิดงาน`; final button `ยืนยันเปิดเคส` → confirm `ยืนยันเปิดเคสงานทีม?` / `เปิดเคส` → #5 `teamHandled: { mode: "open" }`. Team hero sub-line: `บันทึกงานที่ทีมแก้ไขเอง ปิดงานทันที หรือเปิดเคสไว้ก่อนแล้วปิดงานภายหลัง ไม่ส่งถึงช่าง`.
+
 Status: APPROVED (2026-10-14) · desktop layout + location pickers changed by CR-002 (approved 2026-10-14) · steps, master data and room changed by CR-014 (approved 2026-10-19) · page layout changed by CR-019 (approved 2026-10-24) · duplicate card position, step-2 block and locked team mode changed by CR-021 (approved 2026-10-25) · room cards on every floor + steps at their own height by CR-022 (approved 2026-10-26) · place first + categories by building type by CR-025 (approved 2026-10-27) · CR-034 applied 2026-11-01 (block below)
 
 > **CR-044 (2026-11-16):** (1) the `เลือกจากแปลน` / `เลือกจากรายชื่อ` switch is a two-button toggle at the right end of the `ห้องหรือจุดที่เกิด` label row (phones show `แปลน` / `รายชื่อ`); `ไม่พบห้องในแปลน? เลือกจากรายชื่อได้` stays under the plan as text. (2) Step ปัญหาที่พบ: symptoms grouped by their own priority, most urgent first (`ฉุกเฉิน` → `สูง` → `ปกติ` → `ต่ำ`), plain sections split by a thin line (amendment 1: no cards, no coloured edge, no bars), header = `PriorityBadge` pill + the level hint (`อันตราย หรือกระทบงานหลายคนทันที` · `กระทบการทำงานของคุณหรือทีม` · `ใช้งานได้ แต่ไม่สะดวก` · `ไม่เร่งด่วน`); empty levels hidden; `อาการอื่นๆ` alone after the cards; ticket priority rule unchanged. (3) `ยืนยันส่งแจ้งซ่อม` → confirm popup (`AlertDialog`, phones bottom sheet) after the button, before anything is sent: `ยกเลิก` / same verb; validation errors show first, no popup, after the duplicate check: `ยืนยันส่งแจ้งซ่อม?` / `{หมวดงาน} · {ห้อง} — ตรวจสอบสถานที่และอาการให้ถูกต้องก่อนส่ง` / `ส่งแจ้งซ่อม`; team: `ยืนยันบันทึกงานทีม?` / `{หมวดงาน} · {ห้อง} — บันทึกเป็นงานที่ทีมทำเสร็จแล้ว` / `บันทึกงานทีม`. (CR-044)
@@ -15,6 +19,7 @@ Status: APPROVED (2026-10-14) · desktop layout + location pickers changed by CR
 > **CR-025 (approved 2026-10-27) — place first, categories by building type (overrides every block below where they differ).** Read `../../changes/CR-025.md` first.
 > - **Step order:** `สถานที่ → ปัญหาที่พบ → รูปภาพและส่ง` (step strip, footer `ขั้นตอน n จาก 3`, summary column and the phone review card list สถานที่ · ปัญหาที่พบ · ความเร่งด่วน in that order; each `แก้ไข` → its step).
 > - **Step 1 สถานที่:** heading row + `ที่เคยแจ้ง ▾` · อาคาร + ชั้น · `ห้องหรือจุดที่เกิด *` room cards in their normal order (**no** `ห้องที่ตรงกับปัญหา` / `ห้องอื่นบนชั้นนี้` groups) · `บอกจุดเพิ่มเติม (ไม่บังคับ)`. No duplicate card here any more. `ถัดไป` needs a room.
+> - **Owner 2026-12-14:** in the form the `isOther` category card reads `อาการอื่น ๆ` (DB name unchanged), `ระบุหมวดงาน` is removed, and the symptom check box reads `อาการอื่นๆ/สิ่งที่ต้องการให้แก้ไข`. Overrides the `ระบุหมวดงาน` / `อาการอื่นๆ` copy below.
 > - **Step 2 ปัญหาที่พบ:** a place line above the grid `สถานที่: {อาคาร} · ชั้น {n} · {ห้อง}` with a text button `เปลี่ยน` (→ step 1) · category cards = only categories whose `buildingTypeIds` contain the building's type, plus `อื่น ๆ` (same order as #1) · symptoms, `อาการอื่นๆ`, priority explanation as before · **duplicate card (S04 inline)** under the symptoms once a category is picked, with the CR-021 block and an inline `บอกจุดเพิ่มเติม` field (S04 CR-025).
 > - **Building change:** choosing a building whose type does not use the picked category clears category, symptoms and `อาการอื่นๆ` text; step 2 then shows the inline note (info tone, not error) `หมวดงานที่เลือกไว้ไม่มีในอาคารประเภทนี้ เลือกใหม่อีกครั้ง` until a category is picked. Same note after a draft restore that hits this case.
 > - **Submit error** 422 `CATEGORY_NOT_FOR_BUILDING`: banner `หมวดงานนี้ไม่มีในอาคารที่เลือก กรุณาเลือกใหม่` + go to step 2 with the category cleared and master data refetched.
@@ -34,9 +39,9 @@ Status: APPROVED (2026-10-14) · desktop layout + location pickers changed by CR
 > - **Validation:** `ห้องหรือจุดที่เกิด` → required → `เลือกห้องหรือจุดที่เกิด`; `บอกจุดเพิ่มเติม` → max 100; room inactive on submit → `MASTER_DATA_CHANGED` alert + reload master. Draft and ที่เคยแจ้ง store / fill the room id.
 > - Loading skeleton matches the 3-step frame.
 
-> **CR-020 (approved 2026-10-24):** the duplicate card follows the spot rule — send the extra spot to #22 and refetch when it changes; any `blocksReport` = duplicate card (`มีคนแจ้งเรื่องนี้ไว้แล้ว`, sending refused), none = similar card (`มีงานคล้ายกันในห้องนี้`, sending allowed). Copy: `../../changes/CR-020.md` "Copy". Own ticket awaiting ประเมินตรวจงาน → `ไปประเมินตรวจงาน` (not `ไปที่งานของคุณ`).
+> **CR-020 (approved 2026-10-24):** the duplicate card follows the spot rule — send the extra spot to #22 and refetch when it changes; any `blocksReport` = duplicate card (`มีคนแจ้งเรื่องนี้ไว้แล้ว`, sending refused), none = similar card (`มีงานคล้ายกันในห้องนี้`, sending allowed). Copy: `../../changes/CR-020.md` "Copy". Own ticket awaiting ประเมินความพึงพอใจ → `ไปประเมินความพึงพอใจ` (not `ไปที่งานของคุณ`).
 
-> **CR-009 (approved 2026-10-18):** leads choose `เรียกช่าง | ทีมแก้เองแล้ว` at the top as soon as the form opens (others never see it; team steps per BR-F04). Duplicate card in สถานที่ once category + floor + spot are known; on submit a match opens a blocking dialog with only `ติดตามเคสเดิม` / `ยกเลิกการแจ้ง`; the reporter's own ticket waiting for ประเมินตรวจงาน → `ไปที่งานของคุณ` (no new ticket). Built in Stage 4. ที่เคยแจ้ง, QR banner and draft restore stay.
+> **CR-009 (approved 2026-10-18):** leads choose `เรียกช่าง | ทีมแก้เองแล้ว` at the top as soon as the form opens (others never see it; team steps per BR-F04). Duplicate card in สถานที่ once category + floor + spot are known; on submit a match opens a blocking dialog with only `ติดตามเคสเดิม` / `ยกเลิกการแจ้ง`; the reporter's own ticket waiting for ประเมินความพึงพอใจ → `ไปที่งานของคุณ` (no new ticket). Built in Stage 4. ที่เคยแจ้ง, QR banner and draft restore stay.
 
 
 > **CR-008 (approved 2026-10-16) — replaces the layout, steps and priority parts of this spec.** Visual source of truth: `../../changes/CR-008/style-and-form.html` (+ `form-wizard.css` / `form-wizard.js`), design demo 06.
@@ -146,7 +151,7 @@ Desktop (≥1024px) (CR-002): sidebar + top bar (title "แจ้งซ่อม
 | Summary panel | `Card` sticky + `Progress` + checklist (CR-002) | desktop only; bottom bar below `xl` |
 | Team handled | `Card` + `Switch` + `Textarea` + `PhotoPicker` | only `housekeeper_lead`, `security_lead` (BR-F04-1) |
 | QR banner | `Alert` default with `QrCode` icon + `Button` link | |
-| Leave confirm | `AlertDialog` discard (`_common.md` §7) | |
+| Leave confirm | browser confirm (`_common.md` §7, CR-057) | |
 | Submit | `Button` variant `brand` (normal) / default (team handled), sticky bottom (mobile) | spinner + disabled while sending |
 | Duplicates | S04 (Sheet / Dialog) | |
 
@@ -191,7 +196,7 @@ Desktop (≥1024px) (CR-002): sidebar + top bar (title "แจ้งซ่อม
 - **Category change** clears symptoms that do not belong to the new category.
 - **Building change** clears ชั้น.
 - **QR prefill (F13-B):** with `?asset` found → prefill หมวดงาน, อาคาร, ชั้น, จุดที่เกิด; all editable (BR-F13B-2); open at step 1 with symptoms to pick. "ไม่ใช่อุปกรณ์นี้" removes the asset link and banner but keeps the field values. The asset code survives the login redirect (F13-B) because it is part of the URL.
-- **Leaving with any data entered** (back on step 1, ✕, browser back, nav) → discard dialog. Nothing entered → leave silently.
+- **Leaving with any data entered** (back on step 1, ✕, browser back, nav) → browser leave confirm (CR-057); agreeing drops the draft. Nothing entered → leave silently.
 - **Submit:** validates all steps (mobile: jumps to the first step with an error). Then sends; the server runs the duplicate check (F03) first:
   - duplicates → open S04 with the list; nothing created yet
   - none → create → S05
@@ -218,7 +223,7 @@ Desktop (≥1024px) (CR-002): sidebar + top bar (title "แจ้งซ่อม
 - [ ] Per-step validation on mobile, full validation on submit, exact messages
 - [ ] Team-handled card renders only for `housekeeper_lead` / `security_lead`
 - [ ] QR found / not found / "ไม่ใช่อุปกรณ์นี้" behave as above
-- [ ] Discard dialog appears only when data was entered
+- [ ] Leave confirm (browser, CR-057) appears only when data was entered
 - [ ] Submit keeps all data on failure; photo upload errors stay per tile
 - [ ] Keyboard and screen-reader basics (radio cards and chips reachable by keyboard, labels, error text linked with `aria-describedby`)
 - [ ] Works with mocks (`NEXT_PUBLIC_USE_MOCKS=true`), including a mock that returns duplicates and one asset code that is not found

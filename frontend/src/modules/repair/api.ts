@@ -18,11 +18,14 @@ import {
   mockRoomPlan,
   mockGetAssetTypes,
   mockHandoverTicket,
+  mockTeamCloseTicket,
   mockListMyTickets,
   mockLookupAsset,
   mockTechnicians,
+  mockTransferTargets,
   mockListTickets,
   mockOverview,
+  mockSlaDashboard,
   mockRecentPlaces,
   mockRememberPhoto,
   mockScenario,
@@ -32,12 +35,15 @@ import {
   mockUpdateAsset,
 } from "./mocks";
 import type {
+  DashboardQuery, SlaDashboard,
+  TransferDeclineRequest, TransferRequest, TransferTarget,
   AssessRequest,
   Asset,
   AssetLookup,
   AssetType,
   Building,
   Category,
+  ChangeRepairerRequest,
   CloseRequest,
   ConfirmRequest,
   Contractor,
@@ -53,6 +59,7 @@ import type {
   RoomPlan,
   FollowRequest,
   HandoverRequest,
+  TeamCloseRequest,
   MyTicketPage,
   MyTicketsQuery,
   Overview,
@@ -61,6 +68,7 @@ import type {
   Ref,
   ResolveRequest,
   SendBackRequest,
+  ProgressRequest,
   StaffRef,
   TicketCounts,
   TicketCountsQuery,
@@ -229,7 +237,7 @@ export function resolveTicket(id: string, req: ResolveRequest): Promise<TicketDe
   return http.post<TicketDetail>(`${ticketPath(id)}/resolve`, req);
 }
 
-/** S08: reporter ประเมินตรวจงาน 1–5 (required) → closed. */
+/** S08: reporter ประเมินความพึงพอใจ 1–5 (required) → closed. */
 export function confirmTicket(id: string, req: ConfirmRequest): Promise<TicketDetail> {
   return http.post<TicketDetail>(`${ticketPath(id)}/confirm`, req);
 }
@@ -237,6 +245,55 @@ export function confirmTicket(id: string, req: ConfirmRequest): Promise<TicketDe
 /** S08: reporter sends the work back with a reason → reworking. */
 export function sendBackTicket(id: string, req: SendBackRequest): Promise<TicketDetail> {
   return http.post<TicketDetail>(`${ticketPath(id)}/send-back`, req);
+}
+
+/** #38 (CR-064): technician changes who does the work (incl. from จัดหาผ่าน CPO to the real repairer); the date stays. */
+export function changeRepairer(id: string, req: ChangeRepairerRequest): Promise<TicketDetail> {
+  return http.post<TicketDetail>(`${ticketPath(id)}/repairer`, req);
+}
+
+/** #37 (CR-059): technician / Admin posts a progress update (message + 0–5 photos) while the job is in repair or reworking. */
+export function updateProgress(id: string, req: ProgressRequest): Promise<TicketDetail> {
+  return http.post<TicketDetail>(`${ticketPath(id)}/progress`, req);
+}
+
+// ---- #39–#43 โยกงาน (CR-065, F32) — API only, like the other ticket actions ----
+
+/** CR-066: window event after a transfer action, so the navbar bell refreshes its count at once. */
+export const TRANSFERS_CHANGED = "bambam:transfers-changed";
+function transfersChanged<T>(p: Promise<T>): Promise<T> {
+  return p.then((v) => { if (typeof window !== "undefined") window.dispatchEvent(new Event(TRANSFERS_CHANGED)); return v; });
+}
+
+/** #39: Admins this ticket can be moved to (not me, not its owner Admin), with the categories they look after. */
+export async function getTransferTargets(ticketId: string): Promise<TransferTarget[]> {
+  if (env.useMocks) return mock(() => mockTransferTargets, { read: true, needsData: false });
+  return http.get<TransferTarget[]>(`${BASE}/admins?ticketId=${encodeURIComponent(ticketId)}`);
+}
+
+/** #40: move the job to another Admin; it waits until they accept. */
+export function transferTicket(id: string, req: TransferRequest): Promise<TicketDetail> {
+  return transfersChanged(http.post<TicketDetail>(`${ticketPath(id)}/transfer`, req));
+}
+
+/** #41: the receiver accepts → becomes the owner Admin. */
+export function acceptTransfer(id: string): Promise<TicketDetail> {
+  return transfersChanged(http.post<TicketDetail>(`${ticketPath(id)}/transfer/accept`, {}));
+}
+
+/** #42: the receiver declines with a reason. */
+export function declineTransfer(id: string, req: TransferDeclineRequest): Promise<TicketDetail> {
+  return transfersChanged(http.post<TicketDetail>(`${ticketPath(id)}/transfer/decline`, req));
+}
+
+/** #43: the sender cancels while it waits. */
+export function cancelTransfer(id: string): Promise<TicketDetail> {
+  return transfersChanged(http.post<TicketDetail>(`${ticketPath(id)}/transfer/cancel`, {}));
+}
+
+/** #43a (CR-084): โยกงานมาที่ตัวเอง — the caller becomes the Admin ผู้ดูแล at once; `reason` optional. */
+export function takeTransfer(id: string, req: { reason?: string } = {}): Promise<TicketDetail> {
+  return transfersChanged(http.post<TicketDetail>(`${ticketPath(id)}/transfer/take`, req));
 }
 
 // ---- #21 admin close (Stage 3, F08-B) ----
@@ -284,6 +341,18 @@ export async function handoverTicket(id: string, req: HandoverRequest): Promise<
     return mock(() => mockHandoverTicket(id, req.reason, mockViewer()), { delayMs: 500 });
   }
   return http.post<TicketDetail>(`${ticketPath(id)}/handover`, req);
+}
+
+/**
+ * #44 S07 ปิดงานทีม (CR-079, `allowedActions` has `team_close`): an open team job → `closed` / `team_handled`.
+ * 403 `FORBIDDEN` · 409 `NOT_TEAM_WORKING` / `TICKET_CLOSED` (refetch) · 422 validation (`note`, `photoIds`).
+ */
+export async function teamCloseTicket(id: string, req: TeamCloseRequest): Promise<TicketDetail> {
+  if (env.useMocks) {
+    if (mockScenario() === "error") return mockFail(mockErrors.network());
+    return mock(() => mockTeamCloseTicket(id, req, mockViewer()), { delayMs: 500 });
+  }
+  return http.post<TicketDetail>(`${ticketPath(id)}/team-close`, req);
 }
 
 // ---- #25 asset lookup (Stage 5 QR, F13-B) ----
@@ -348,6 +417,13 @@ export async function getContractorJobs(id: string, page = 1, pageSize = 20): Pr
 export async function getOverview(): Promise<Overview> {
   if (env.useMocks) return mock(() => mockOverview(mockViewer()), { read: true });
   return http.get<Overview>(`${BASE}/admin/overview`);
+}
+
+/** #44 CR-074 แดชบอร์ด (whoever sees S11). */
+export async function getSlaDashboard(q: DashboardQuery = {}): Promise<SlaDashboard> {
+  if (env.useMocks) return mock(() => mockSlaDashboard(q), { read: true });
+  const params = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]).toString();
+  return http.get<SlaDashboard>(`${BASE}/dashboard${params ? `?${params}` : ""}`);
 }
 
 /** #29 equipment types for the palette and the add dialog. */
@@ -475,7 +551,7 @@ function emptyLike(v: unknown): unknown {
     return { items: [], meta: { ...page.meta, total: 0 } };
   }
   if (v && typeof v === "object" && "awaitingMyConfirmation" in v && "inProgress" in v) {
-    return { inProgress: 0, resolved: 0, closed: 0, awaitingAssessment: 0, inRepair: 0, awaitingMyConfirmation: 0 } satisfies TicketCounts;
+    return { inProgress: 0, resolved: 0, closed: 0, awaitingAssessment: 0, awaitingDate: 0, inRepair: 0, awaitingMyConfirmation: 0 } satisfies TicketCounts;
   }
   return undefined;
 }

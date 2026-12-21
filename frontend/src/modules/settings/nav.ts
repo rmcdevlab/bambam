@@ -1,13 +1,15 @@
-import { Building2, HardHat, History, ShieldCheck, Tags, Users, Wrench, type LucideIcon } from "lucide-react";
+import { appPath } from "@/lib/app-path";
+import { Building2, HardHat, History, Mail, ShieldCheck, Tags, Users, Wrench, type LucideIcon } from "lucide-react";
 import { canAny, PERM, type PermissionKey } from "@/lib/platform/permissions";
 import type { Me } from "@/lib/platform/types";
+import type { Service } from "@/components/shared/service-icon";
 import { LABELS_PATH } from "./labels";
 
 // Settings navigation (settings ui/screens/_common.md §2, CR-006: the navbar "ตั้งค่าระบบ" dropdown). Claude owns this
 // file: the UI renders `settingsMenu(me)` and asks `settingsAccess(me, pathname)` — it never checks roles itself.
 
 /** The administration pages. */
-export type SettingsPage = "buildings" | "categories" | "contractor-types" | "users" | "roles" | "audit";
+export type SettingsPage = "buildings" | "categories" | "contractor-types" | "repair-options" | "email" | "users" | "roles" | "audit";
 
 type PageDef = {
   page: SettingsPage;
@@ -26,6 +28,10 @@ const MASTER_DATA: PageDef[] = [
   { page: "buildings", label: "อาคารและอุปกรณ์", subtitle: "เลือกห้องจากผัง แล้วจัดการอุปกรณ์ที่ติดตั้งในห้องนั้น", icon: Building2, permissions: [PERM.settingsLocations] },
   { page: "categories", label: "หมวดงานและอาการ", subtitle: "จัดระเบียบหมวดงาน อาการ และความเร่งด่วนของงานแจ้งซ่อม", icon: Tags, permissions: [PERM.settingsCategories] },
   { page: "contractor-types", label: "ประเภทผู้รับเหมา", subtitle: "ประเภทที่ช่างเลือกตอนประเมินงาน ช่างเพิ่มประเภทใหม่เองได้ด้วย", icon: HardHat, permissions: [PERM.settingsContractorTypes] },
+  // repair CR-066: the send-back switch
+  { page: "repair-options", label: "ตั้งค่างานซ่อม", subtitle: "กำหนดสิ่งที่ผู้แจ้งทำได้หลังช่างแจ้งว่าซ่อมเสร็จ", icon: Wrench, permissions: [PERM.settingsRepairOptions] },
+  // repair CR-072: every e-mail setting on one page — who gets each type, and the CC per category
+  { page: "email", label: "อีเมลแจ้งเตือน", subtitle: "อีเมลแต่ละประเภทส่งถึงใคร เงื่อนไขแจ้งเตือน SLA และสำเนา (CC) ถึงใครตามหมวดงาน", icon: Mail, permissions: [PERM.settingsRepairOptions] },
 ];
 const IDENTITY: PageDef[] = [
   { page: "users", label: "ผู้ใช้", subtitle: "จัดการบทบาทของทุกคนที่เข้าใช้ BAMBAM ผ่าน SSO", icon: Users, permissions: [PERM.settingsUsersView, PERM.settingsUsers] },
@@ -45,8 +51,11 @@ export function settingsEntry(me: Me): string {
   return first && first.page !== "buildings" && !canAny(me, PERM.settingsLocations) ? settingsHref(first.page) : SETTINGS_HOME;
 }
 
-/** One sub-menu of the "ตั้งค่าระบบ" dropdown. `soon`: shown with "เร็ว ๆ นี้", not a link. */
-export type SettingsMenuItem = { label: string; href: string; soon?: boolean };
+/**
+ * One sub-menu of the "ตั้งค่าระบบ" dropdown. `soon`: shown with "เร็ว ๆ นี้", not a link. `section`: the service it
+ * belongs to — การให้บริการ shows a heading per service (แจ้งซ่อม · จองรถ · จองห้องประชุม, owner 2026-12-08).
+ */
+export type SettingsMenuItem = { label: string; href: string; soon?: boolean; section?: Service };
 
 /** One group of the dropdown (left column), its sub-menus on the right (CR-006 `_common.md` §2). */
 export type SettingsMenuGroup = { key: string; name: string; description: string; icon: LucideIcon; items: SettingsMenuItem[] };
@@ -61,8 +70,10 @@ export function settingsMenu(me: Me): SettingsMenuGroup[] {
   const has = (...keys: PermissionKey[]) => canAny(me, ...keys);
   const items = (list: (SettingsMenuItem | false)[]) => list.filter((i): i is SettingsMenuItem => !!i);
   const services = items([
-    has(PERM.settingsCategories) && { label: "หมวดงานและอาการ", href: settingsHref("categories") },
-    has(PERM.settingsContractorTypes) && { label: "ประเภทผู้รับเหมา", href: settingsHref("contractor-types") },
+    has(PERM.settingsCategories) && { label: "หมวดงานและอาการ", section: "repair", href: settingsHref("categories") },
+    has(PERM.settingsContractorTypes) && { label: "ประเภทผู้รับเหมา", section: "repair", href: settingsHref("contractor-types") },
+    has(PERM.settingsRepairOptions) && { label: "ตั้งค่างานซ่อม", section: "repair", href: settingsHref("repair-options") },
+    has(PERM.settingsRepairOptions) && { label: "อีเมลแจ้งเตือน", section: "repair", href: settingsHref("email") }, // CR-072
   ]);
   const groups: SettingsMenuGroup[] = [
     {
@@ -83,7 +94,11 @@ export function settingsMenu(me: Me): SettingsMenuGroup[] {
       description: "กำหนดบริการในองค์กร",
       icon: Wrench,
       items: services.length
-        ? [...services, { label: "การจองรถ", href: "/car-booking", soon: true }, { label: "การจองห้องประชุม", href: "/room-booking", soon: true }]
+        ? [
+            ...services,
+            { label: "การจองรถ", section: "car", href: "/car-booking/admin/vehicles" },
+            { label: "การจองห้องประชุม", section: "room", href: "/room-booking", soon: true },
+          ]
         : [],
     },
     {
@@ -142,7 +157,7 @@ export function settingsAccess(me: Me, pathname: string): SettingsAccess {
 /** Decorative mascot beside the page heading (CR-003): guardian for Superadmin, planner for everyone else. `alt=""`. */
 export function settingsMascot(me: Me): { src: string; alt: "" } {
   return {
-    src: me.role === "super_admin" ? "/brand/bam-mascot-superadmin-guardian-white.webp" : "/brand/bam-mascot-admin-planner-white.webp",
+    src: appPath(me.role === "super_admin" ? "/brand/bam-leopard-superadmin-guardian.webp" : "/brand/bam-leopard-admin-planner.webp"),
     alt: "",
   };
 }

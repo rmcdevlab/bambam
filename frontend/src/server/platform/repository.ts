@@ -4,24 +4,38 @@ import { pool } from "./db";
 import { config } from "./config";
 import { ApiError, unauthenticated } from "./errors";
 import { hashToken, randomToken } from "./crypto";
+import { AOK_SESSION_PREFIX } from "@/lib/aok-mode";
 
 export interface User {
   id: string; employee_code: string; first_name_th: string | null; last_name_th: string | null;
   first_name_en: string | null; last_name_en: string | null; position_th: string | null;
   department: string | null; division: string | null; email: string | null; is_demo: boolean;
+  picture_url: string | null;
   role: string; role_name: string; permissions: string[];
 }
 const userQuery = `SELECT u.*, r.key AS role, r.name AS role_name,
   ARRAY(SELECT permission FROM platform.role_permissions WHERE role_id=r.id ORDER BY permission) AS permissions
   FROM platform.users u LEFT JOIN platform.user_roles ur ON ur.employee_code=u.employee_code
   JOIN platform.roles r ON r.id=ur.role_id OR (ur.role_id IS NULL AND r.key='employee')`;
+export async function findUserByEmployeeCode(code: string): Promise<User> {
+  const { rows } = await pool().query<User>(`${userQuery} WHERE u.employee_code=$1 AND NOT u.is_demo`, [code]);
+  if (!rows[0]) throw unauthenticated();
+  return rows[0];
+}
+// CR-088: a role and its stored permissions, for the AOK view-role downgrade.
+export async function findRoleByKey(key: string): Promise<{ key: string; name: string; permissions: string[] } | null> {
+  const { rows } = await pool().query<{ key: string; name: string; permissions: string[] }>(`SELECT r.key, r.name,
+    ARRAY(SELECT permission FROM platform.role_permissions WHERE role_id=r.id ORDER BY permission) AS permissions
+    FROM platform.roles r WHERE r.key=$1`, [key]);
+  return rows[0] ?? null;
+}
 export async function findUser(id: string, db: Pick<PoolClient, "query"> = pool()): Promise<User> {
   const { rows } = await db.query<User>(`${userQuery} WHERE u.id=$1`, [id]);
   if (!rows[0]) throw new ApiError("not_found", "USER_NOT_FOUND", "user not found");
   return rows[0];
 }
 export async function findSession(token: string | undefined) {
-  if (!token) throw unauthenticated();
+  if (!token || token.startsWith(AOK_SESSION_PREFIX)) throw unauthenticated();
   const { rows } = await pool().query<{ user_id: string; origin_user_id: string | null }>(
     "SELECT user_id, origin_user_id FROM platform.sessions WHERE token_hash=$1 AND expires_at>now()", [hashToken(token)]);
   if (!rows[0]) throw unauthenticated();
@@ -53,7 +67,6 @@ export async function demoUser(role: string, db: PoolClient): Promise<User> {
     employee: ["DEMO-EMPLOYEE", "วรรณา", "สุขประเสริฐ", "ฝ่ายบัญชี", "พนักงานบัญชีอาวุโส"],
     housekeeper_lead: ["DEMO-HOUSEKEEPER-LEAD", "มาลี", "ทองดี", "ฝ่ายอาคารสถานที่", ""],
     security_lead: ["DEMO-SECURITY-LEAD", "สมศักดิ์", "แก้วกล้า", "ฝ่ายอาคารสถานที่", ""],
-    technician: ["DEMO-TECHNICIAN", "ธนากร", "พึ่งบุญ", "ฝ่ายอาคารสถานที่", ""],
     admin: ["DEMO-ADMIN", "ปวีณา", "ศรีสุข", "ศูนย์จัดการงานอาคาร", ""],
     super_admin: ["DEMO-SUPER-ADMIN", "ณัฐพล", "อินทรวงศ์", "ฝ่ายเทคโนโลยีสารสนเทศ", "เจ้าหน้าที่ระบบ"],
   };
@@ -78,11 +91,11 @@ export async function findDemoUsers() {
 }
 export async function saveSSOUser(values: (string | null)[], db: PoolClient): Promise<string> {
   const { rows } = await db.query<{ id: string }>(`INSERT INTO platform.users(employee_code,sso_subject,
-    first_name_th,last_name_th,first_name_en,last_name_en,email,department,division,position_th,last_login_at)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now()) ON CONFLICT(employee_code) DO UPDATE SET
+    first_name_th,last_name_th,first_name_en,last_name_en,email,department,division,position_th,picture_url,last_login_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now()) ON CONFLICT(employee_code) DO UPDATE SET
     sso_subject=EXCLUDED.sso_subject,first_name_th=EXCLUDED.first_name_th,last_name_th=EXCLUDED.last_name_th,
     first_name_en=EXCLUDED.first_name_en,last_name_en=EXCLUDED.last_name_en,email=EXCLUDED.email,
-    department=EXCLUDED.department,division=EXCLUDED.division,position_th=EXCLUDED.position_th,last_login_at=now(),updated_at=now()
+    department=EXCLUDED.department,division=EXCLUDED.division,position_th=EXCLUDED.position_th,picture_url=EXCLUDED.picture_url,last_login_at=now(),updated_at=now()
     RETURNING id`, values);
   return rows[0].id;
 }

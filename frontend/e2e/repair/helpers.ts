@@ -1,4 +1,7 @@
+import { writeFileSync } from "node:fs";
 import path from "node:path";
+import stack from "../test-stack.cjs";
+import { person, upsertPerson } from "../settings/people";
 import { expect, request as playwrightRequest, type APIRequestContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 
 // Shared by the repair specs (F03–F07, F21, F24): demo-role API contexts and tickets reported and worked on
@@ -69,15 +72,16 @@ export async function report(api: APIRequestContext, spot: string, team: { note:
 export async function fillPlace(page: Page, spot: string, path = "/repair/new") {
   await page.goto(path);
   const s = page.locator('[data-step="location"]');
-  await expect(s.getByRole("heading", { name: "ปัญหาเกิดขึ้นที่ไหน" })).toBeVisible();
+  await expect(s.getByRole("heading", { name: "ปัญหาเกิดขึ้นที่ไหน" })).toBeVisible({ timeout: 30_000 }); // first visit compiles S03 on `next dev`
   const restart = page.getByRole("button", { name: "เริ่มใหม่" });
   if (await restart.isVisible()) await restart.click();
   await pickBuilding(page, PLACE.building);
   await pickFloor(page, PLACE.floor);
   await pickRoom(page, PLACE.room);
   await s.getByLabel("บอกจุดเพิ่มเติม").fill(spot);
-  await page.getByRole("button", { name: "ถัดไป" }).click();
+  await submitReady(page, "ถัดไป"); // a click while the step still counts as missing is ignored (CR-034)
   const p = page.locator('[data-step="problem"]');
+  await expect(p).toBeVisible();
   const checked = page.waitForResponse((r) => r.url().includes(`${API}/tickets/duplicates`)
     && new URL(r.url()).searchParams.get("locationDetail")?.trim() === spot.trim(), { timeout: 15_000 });
   await pickCategory(page, PLACE.category);
@@ -121,6 +125,18 @@ async function act(api: APIRequestContext, id: string, action: string, data: obj
 }
 
 /** The signed-in user's id (`GET /api/v1/me`). */
+/**
+ * repair CR-066: a second Admin (the sample Admin EMP0122 ชไมพร — no extra Admin, so S25 still counts 2) for specs
+ * where one Admin works the job and another Admin must still hear about it (technicians are Admins now).
+ */
+export async function secondAdmin(baseURL: string | undefined): Promise<APIRequestContext> {
+  const p = person("EMP0122");
+  upsertPerson(p, "admin", false);
+  const file = auth("second-admin");
+  writeFileSync(file, JSON.stringify({ cookies: [{ name: "bam_session", value: stack.sessionToken(`code:${p.code}`), domain: "localhost", path: "/", expires: Math.floor(Date.now() / 1000) + 3600, httpOnly: true, secure: true, sameSite: "Lax" as const }], origins: [] }));
+  return as("second-admin", baseURL);
+}
+
 export async function myId(api: APIRequestContext): Promise<string> {
   return (await (await api.get("/api/v1/me")).json()).data.id;
 }
@@ -134,9 +150,9 @@ export async function assess(technician: APIRequestContext, id: string, opts: { 
   return act(technician, id, "assess", { expectedDoneOn: opts.on ?? bangkokToday(), ...by, reason: opts.reason });
 }
 
-/** #10 as the technician with one after photo; `rating` = the contractor stars of a contractor job. */
-export async function resolve(technician: APIRequestContext, id: string, rating?: number) {
-  return act(technician, id, "resolve", { note: "ล้างแผงคอยล์เย็น เปลี่ยนท่อน้ำทิ้ง", photoIds: [await uploadPhoto(technician)], ...(rating ? { contractorRating: rating } : {}) });
+/** #10 as the technician with one after photo; `rating` = the contractor stars of a contractor job; CR-062 cost = ไม่มีค่าใช้จ่าย unless given. */
+export async function resolve(technician: APIRequestContext, id: string, rating?: number, cost: { costType: string; costBudget?: number; costPoNo?: string } = { costType: "none" }) {
+  return act(technician, id, "resolve", { note: "ล้างแผงคอยล์เย็น เปลี่ยนท่อน้ำทิ้ง", photoIds: [await uploadPhoto(technician)], ...(rating ? { contractorRating: rating } : {}), ...cost });
 }
 
 /** #11 as the reporter: the stars close the ticket. */
@@ -155,7 +171,7 @@ export async function newContractor(technician: APIRequestContext, name: string)
 
 /** A ticket reported by the employee and resolved by the technician (in house, or by this contractor with 4 stars). */
 export async function resolvedTicket(baseURL: string | undefined, spot: string, contractorId?: string) {
-  const technician = await as("technician", baseURL);
+  const technician = await as("admin", baseURL);
   const ticket = await report(await as("employee", baseURL), spot);
   await assess(technician, ticket.id, { contractorId });
   await resolve(technician, ticket.id, contractorId ? 4 : undefined);

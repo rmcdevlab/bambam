@@ -1,7 +1,7 @@
 "use client";
 
+import { BackButton } from "@/components/shared/back-button";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { MascotPanel } from "@/components/shared/mascot";
 import { Picker, type PickerOption } from "@/components/shared/picker";
+import { SegmentedControl } from "@/components/shared/segmented-control";
 import { useIsDesktop } from "@/components/shared/use-media-query";
 import { PriorityBadge } from "@/components/shared/priority-indicator";
 import { useCurrentUser } from "@/components/shared/me-provider";
@@ -24,7 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { clearDraftPhotos, purgeExpiredDraftPhotos, readDraftPhotos, saveDraftPhotos } from "@/lib/draft-photos";
 import { clearDraft, draftKey, readDraft, writeDraft } from "@/lib/drafts";
-import { initials } from "@/lib/platform/roles";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { cn } from "@/lib/utils";
 import { createTicket, followTicket, getDuplicates, getBuildings, getCategories, getRecentPlaces, lookupAsset, MAX_PHOTOS } from "../api";
 import { createTicketFieldErrors, duplicateMatches, ownTicketAwaitingRating, errorCode, errorMessage } from "../errors";
@@ -36,7 +37,7 @@ import { CategoryTile, categoryIcon } from "./category-icon";
 import { forgetUploads, keptPhoto, photoBlocker, PhotoListLightbox, PhotoPicker, PhotoTile, uploadKeptPhotos, usePhotoList, type PhotoItem } from "./photo-picker";
 import { RoomPlanPicker } from "./room-plan-picker";
 import { floorLabel, listDate, timeOf } from "./ticket-presentation";
-import { useDiscardGuard } from "@/components/shared/use-discard-guard";
+import { useUnsavedGuard } from "@/components/shared/use-unsaved-guard";
 import { useConfirm } from "@/components/shared/confirm-action";
 
 // S03 แจ้งซ่อมใหม่ — CR-014 wizard (docs/modules/repair/ui/screens/S03-report-form.md CR-014 block, visual
@@ -56,8 +57,6 @@ const UPLOADED_PHOTO_TTL_MS = 20 * 60 * 60 * 1000;
 
 type Values = {
   categoryId: string;
-  /** Typed category name, only under the "อื่น ๆ" category (CR-014, optional). */
-  categoryOther: string;
   symptomIds: string[];
   /** "อาการอื่นๆ" ticked → `symptomOther` required. */
   symptomOtherOn: boolean;
@@ -69,14 +68,19 @@ type Values = {
   /** บอกจุดเพิ่มเติม (optional extra spot). */
   locationDetail: string;
   teamNote: string;
+  /** CR-079 (team form): `close` = ปิดงานเลย (note + after photos now) · `open` = เปิดเคสไว้ก่อน (close later on S07). */
+  teamMode: "close" | "open";
 };
 const initial: Values = {
-  categoryId: "", categoryOther: "", symptomIds: [], symptomOtherOn: false, symptomOther: "", details: "",
-  buildingId: "", floorId: "", roomId: "", locationDetail: "", teamNote: "",
+  categoryId: "", symptomIds: [], symptomOtherOn: false, symptomOther: "", details: "",
+  buildingId: "", floorId: "", roomId: "", locationDetail: "", teamNote: "", teamMode: "close",
 };
+const TEAM_MODES = [{ value: "close", label: "ปิดงานเลย" }, { value: "open", label: "เปิดเคสไว้ก่อน" }];
 const SPOT_REQUIRED = "กรุณาระบุจุดที่ต่างจากงานเดิม ก่อนดำเนินการต่อ";
 const CATEGORY_CLEARED = "หมวดงานที่เลือกไว้ไม่มีในอาคารประเภทนี้ เลือกใหม่อีกครั้ง";
-const NO_CATEGORY: Partial<Values> = { categoryId: "", categoryOther: "", symptomIds: [], symptomOtherOn: false, symptomOther: "" };
+const NO_CATEGORY: Partial<Values> = { categoryId: "", symptomIds: [], symptomOtherOn: false, symptomOther: "" };
+/** Owner 2026-12-14: in the form the `isOther` category reads `อาการอื่น ๆ`; its typed name field is gone. */
+const categoryName = (c: Category) => (c.isOther ? "อาการอื่น ๆ" : c.name);
 
 type StepKey = "problem" | "location" | "send";
 const STEPS: { key: StepKey; label: string }[] = [
@@ -85,7 +89,7 @@ const STEPS: { key: StepKey; label: string }[] = [
   { key: "send", label: "รูปภาพและส่ง" },
 ];
 const FIELD_STEP: Record<string, StepKey> = {
-  categoryId: "problem", categoryOther: "problem", symptomIds: "problem", symptomOther: "problem",
+  categoryId: "problem", symptomIds: "problem", symptomOther: "problem",
   buildingId: "location", floorId: "location", roomId: "location", locationDetail: "location",
   /** BR-F03-2 block: the inline extra spot in the step-2 duplicate card (CR-025). */
   duplicateSpot: "problem",
@@ -101,7 +105,11 @@ const FIELD_STEP: Record<string, StepKey> = {
 type Draft = { v: 1; savedAt: number; step: string; values: Partial<Values>; photos: Photo[]; teamPhotos?: Photo[]; photoCount?: number };
 const draftStep = (s: string): StepKey => (s === "location" ? "location" : s === "photo" || s === "review" || s === "send" ? "send" : "problem");
 
-function validate(values: Values, photos: PhotoItem[], teamPhotos: PhotoItem[] = [], team = false, blocked = false): Record<string, string> {
+/** CR-084: a floor whose only spot is typed by the reporter (พื้นที่ภายนอกอาคาร → อื่น ๆ) — picked with the floor. */
+const freeSpotRoom = (floor?: Floor) => (floor?.rooms.length === 1 && floor.rooms[0].isOther ? floor.rooms[0].id : "");
+
+/** `freeSpot` (CR-084): the picked spot is typed by the reporter, so บอกจุดเพิ่มเติม is required. */
+function validate(values: Values, photos: PhotoItem[], teamPhotos: PhotoItem[] = [], team = false, blocked = false, freeSpot = false): Record<string, string> {
   const e: Record<string, string> = {};
   if (!values.categoryId) e.categoryId = "กรุณาเลือกหมวดงาน";
   else if (!values.symptomIds.length && !values.symptomOtherOn) e.symptomIds = "เลือกอาการอย่างน้อย 1 ข้อ";
@@ -110,12 +118,13 @@ function validate(values: Values, photos: PhotoItem[], teamPhotos: PhotoItem[] =
   else if (!values.floorId) e.floorId = "กรุณาเลือกชั้น";
   else if (!values.roomId) e.roomId = "เลือกห้องหรือจุดที่เกิด";
   if (values.locationDetail.length > MAX_LOCATION) e.locationDetail = "ไม่เกิน 100 ตัวอักษร";
+  else if (freeSpot && values.roomId && !values.locationDetail.trim()) e.locationDetail = "กรุณาระบุจุดที่เกิด";
   else if (blocked) e.duplicateSpot = SPOT_REQUIRED; // BR-F03-2 (CR-021, CR-025): another spot, or follow the case
   if (values.details.length > MAX_DETAILS) e.details = "ไม่เกิน 500 ตัวอักษร";
   const photoWait = photoBlocker(photos);
   if (photoWait) e.photoIds = photoWait;
   else if (!photos.length) e.photoIds = "ถ่ายหรือแนบรูปปัญหาอย่างน้อย 1 รูป";
-  if (team) {
+  if (team && values.teamMode !== "open") {
     if (!values.teamNote.trim()) e["teamHandled.note"] = "กรุณาบอกสิ่งที่ทีมทำ";
     else if (values.teamNote.length > MAX_DETAILS) e["teamHandled.note"] = "ไม่เกิน 500 ตัวอักษร";
     const teamWait = photoBlocker(teamPhotos);
@@ -131,12 +140,10 @@ const isDirty = (v: Values, photos: PhotoItem[]) =>
 /** Keeps only what still exists in the master data (a draft can be days old; the master can change on submit). */
 function sanitizeValues(input: Partial<Values>, categories: Category[], buildings: Building[]): Values {
   const v = { ...initial, ...input };
+  if (v.teamMode !== "open") v.teamMode = "close";
   const category = categories.find((c) => c.id === v.categoryId);
-  if (!category) Object.assign(v, { categoryId: "", categoryOther: "", symptomIds: [], symptomOtherOn: false, symptomOther: "" });
-  else {
-    v.symptomIds = v.symptomIds.filter((id) => category.symptoms.some((s) => s.id === id));
-    if (!category.isOther) v.categoryOther = "";
-  }
+  if (!category) Object.assign(v, NO_CATEGORY);
+  else v.symptomIds = v.symptomIds.filter((id) => category.symptoms.some((s) => s.id === id));
   const building = buildings.find((b) => b.id === v.buildingId);
   const floor = building?.floors.find((f) => f.id === v.floorId);
   if (!building) Object.assign(v, { buildingId: "", floorId: "", roomId: "" });
@@ -231,7 +238,8 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
   const frame = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const dirty = isDirty(values, photos) || teamPhotos.length > 0;
-  const guard = useDiscardGuard(dirty);
+  // CR-057: leaving with input asks with the browser dialog; agreeing drops the stored draft.
+  const guard = useUnsavedGuard(dirty, () => dropDraft());
   const roomKey = JSON.stringify([values.categoryId, values.floorId, values.roomId]);
   const duplicateKey = JSON.stringify([roomKey, values.locationDetail]);
   // The card stays while the spot is being typed (no flicker); only the check for the current spot can block.
@@ -339,10 +347,12 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
   const building = buildings.find((b) => b.id === values.buildingId);
   const floor = building?.floors.find((f) => f.id === values.floorId);
   const room = floor?.rooms.find((r) => r.id === values.roomId);
-  const checks = validate(values, photos, teamPhotos, team, blocked);
+  const checks = validate(values, photos, teamPhotos, team, blocked, !!room?.isOther);
   const shown = { ...Object.fromEntries(Object.entries(checks).filter(([k]) => attempted.includes(FIELD_STEP[k]))), ...serverErrors };
   const stepDone = (key: StepKey) => !Object.keys(checks).some((k) => FIELD_STEP[k] === key);
   // CR-034 (BR-F02-1a): ถัดไป / the final button cannot be pressed while this step has a missing field; the hint says what.
+  const teamOpen = team && values.teamMode === "open";
+  const submitLabel = teamOpen ? "ยืนยันเปิดเคส" : team ? "ยืนยันบันทึกงานทีม" : "ยืนยันส่งแจ้งซ่อม";
   const missing = Object.entries(checks).find(([k]) => FIELD_STEP[k] === step)?.[1]
     ?? (step === "problem" && checkingDuplicates ? "กำลังตรวจงานที่ตรงกัน…" : "");
   const index = STEPS.findIndex((s) => s.key === step);
@@ -362,7 +372,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
       const next = { ...old };
       for (const k of Object.keys(patch)) delete next[k];
       if ("teamNote" in patch) delete next["teamHandled.note"];
-      if ("categoryId" in patch) { delete next.symptomIds; delete next.symptomOther; delete next.categoryOther; }
+      if ("categoryId" in patch) { delete next.symptomIds; delete next.symptomOther; }
       if ("symptomIds" in patch || "symptomOtherOn" in patch) delete next.symptomIds;
       if ("buildingId" in patch) { delete next.floorId; delete next.roomId; }
       if ("locationDetail" in patch) delete next.duplicateSpot;
@@ -374,7 +384,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
   function pickCategory(id: string) {
     if (id === values.categoryId) return;
     setCategoryCleared(false);
-    update({ categoryId: id, symptomIds: [], symptomOtherOn: false, symptomOther: "", categoryOther: "" });
+    update({ categoryId: id, symptomIds: [], symptomOtherOn: false, symptomOther: "" });
   }
   function focusStep(next: StepKey, field?: string) {
     window.requestAnimationFrame(() => {
@@ -405,15 +415,17 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
     if (blocking.length) { setDuplicateDialog(blocking); submitting.current = false; setBusy(false); return; }
     // CR-044: one last check before anything is sent.
     setBusy(false);
-    const place = [category?.isOther && values.categoryOther.trim() ? values.categoryOther.trim() : category?.name, room?.name].filter(Boolean).join(" · ");
-    const ok = await confirm(team
+    const place = [category && categoryName(category), room?.name].filter(Boolean).join(" · ");
+    const ok = await confirm(teamOpen
+      ? { title: "ยืนยันเปิดเคสงานทีม?", description: `${place} — เปิดเคสไว้ก่อน แล้วเพิ่มรูปหลังทำและปิดงานได้ที่หน้ารายละเอียดงาน`, action: "เปิดเคส" }
+      : team
       ? { title: "ยืนยันบันทึกงานทีม?", description: `${place} — บันทึกเป็นงานที่ทีมทำเสร็จแล้ว`, action: "บันทึกงานทีม" }
       : { title: "ยืนยันส่งแจ้งซ่อม?", description: `${place} — ตรวจสอบสถานที่และอาการให้ถูกต้องก่อนส่ง`, action: "ส่งแจ้งซ่อม" });
     if (!ok) { submitting.current = false; return; }
     setBusy(true);
     let photoIds: string[], teamPhotoIds: string[];
     try {
-      [photoIds, teamPhotoIds] = await uploadKeptPhotos([{ items: photos, onChange: setPhotos }, { items: team ? teamPhotos : [], onChange: setTeamPhotos }],
+      [photoIds, teamPhotoIds] = await uploadKeptPhotos([{ items: photos, onChange: setPhotos }, { items: team && !teamOpen ? teamPhotos : [], onChange: setTeamPhotos }],
         (n, m) => setSending(`กำลังส่งรูป ${n}/${m}…`));
     } catch (err: unknown) {
       const refused = errorCode(err) === "PHOTO_TYPE_NOT_ALLOWED" || errorCode(err) === "PHOTO_TOO_LARGE";
@@ -426,7 +438,6 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
     try {
       const ticket = await createTicket({
         categoryId: values.categoryId,
-        ...(category?.isOther && values.categoryOther.trim() ? { categoryOther: values.categoryOther.trim() } : {}),
         symptomIds: values.symptomIds,
         ...(values.symptomOtherOn && values.symptomOther.trim() ? { symptomOther: values.symptomOther.trim() } : {}),
         buildingId: values.buildingId,
@@ -435,7 +446,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
         ...(values.locationDetail.trim() ? { locationDetail: values.locationDetail.trim() } : {}),
         ...(values.details.trim() ? { details: values.details.trim() } : {}),
         photoIds,
-        teamHandled: team ? { note: values.teamNote.trim(), photoIds: teamPhotoIds } : null,
+        teamHandled: teamOpen ? { mode: "open" } : team ? { mode: "close", note: values.teamNote.trim(), photoIds: teamPhotoIds } : null,
         ...(qr?.status === "found" ? { assetCode: qr.asset.code } : {}),
       });
       dropDraft();
@@ -520,7 +531,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
       submitting.current = false; setFollowing(null);
     }
   }
-  const duplicateProps = { category: category?.name ?? "", busyId: following, disabled: busy, onFollow: follow,
+  const duplicateProps = { category: category ? categoryName(category) : "", busyId: following, disabled: busy, onFollow: follow,
     onVisit: (ticket: DuplicateTicket) => guard.leave(`/repair/tickets/${encodeURIComponent(ticket.id)}`) };
   const duplicateCard = duplicates.length > 0 ? <DuplicateCard {...duplicateProps} tickets={duplicates} /> : null;
   // Step 2 (S04 CR-025): the card carries the extra spot, bound to the same value as step 1.
@@ -537,6 +548,14 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
   const qrAsset = qr?.status === "found" ? qr.asset : null;
   const visibleCategories = building ? categories.filter((c) => categoryUsedIn(c, building)) : categories;
   const teamFields = canTeam ? <section hidden={!team} aria-label="งานที่ทีมทำ" className="space-y-4 rounded-lg border bg-muted/30 p-4">
+    {/* CR-079: close now (today's record) or open the case and close it later on S07. */}
+    <div className="space-y-2">
+      <SegmentedControl label="ปิดงานตอนนี้หรือภายหลัง" value={values.teamMode} options={TEAM_MODES} onValueChange={(v) => update({ teamMode: v === "open" ? "open" : "close" })} />
+      <p className="text-[13px] leading-5 text-muted-foreground">{teamOpen
+        ? "เปิดเคสไว้ก่อน ทีมแก้เสร็จแล้วค่อยบันทึกสิ่งที่ทำ แนบรูปหลังทำ และปิดงานที่หน้ารายละเอียดงาน · งานไม่ส่งถึงช่าง"
+        : "ทีมแก้เสร็จแล้ว บันทึกสิ่งที่ทำและรูปหลังทำ งานจะปิดทันที"}</p>
+    </div>
+    <div hidden={teamOpen} className="space-y-4">
     <div data-field="teamHandled.note">
       <Label htmlFor="team-note" required>สิ่งที่ทีมทำ</Label>
       <Textarea id="team-note" value={values.teamNote} onChange={e => update({ teamNote: e.target.value })} maxLength={500} rows={4}
@@ -548,31 +567,23 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
       <PhotoPicker id="team-photoIds" describedBy="team-photos-error" value={teamPhotos} onChange={next => { setTeamPhotos(next); setServerErrors(old => { const result = { ...old }; delete result["teamHandled.photoIds"]; return result; }); }} disabled={busy || following !== null} invalid={!!shown["teamHandled.photoIds"]} />
       <FieldError id="team-photos-error" message={shown["teamHandled.photoIds"]} />
     </div>
+    </div>
   </section> : null;
 
   // CR-019 heading (prototype v4): breadcrumb, guide mascot, title, ล้างแบบฟอร์ม (CR-035: on the primary mascot panel). Leaving stays guarded
   // (useDiscardGuard catches link clicks); the footer's ยกเลิก on step 1 replaces the old phone top bar.
   const header = <header className="px-4 pt-3 lg:px-0 lg:pt-0">
-    <nav aria-label="เส้นทางหน้า" className="hidden lg:block">
-      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-muted-foreground">
-        <li><Link href="/" className="rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">หน้าแรก</Link></li>
-        <li aria-hidden><ChevronRight className="size-3.5" /></li>
-        <li><Link href="/repair/my" className="rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">แจ้งซ่อม</Link></li>
-        <li aria-hidden><ChevronRight className="size-3.5" /></li>
-        <li aria-current="page" className="text-foreground">{team ? "บันทึกงานที่ทีมแก้แล้ว" : "แจ้งซ่อมใหม่"}</li>
-      </ol>
-    </nav>
+    <BackButton href="/repair/my" className="-ml-2.5 hidden lg:inline-grid" />
     <MascotPanel pose="guide" size={[84, 120]} priority className="mb-4 lg:mt-3 lg:mb-5"
       aside={dirty && master && <Button type="button" variant="link" className="h-9 px-0" disabled={busy || following !== null} onClick={() => setResetOpen(true)}>ล้างแบบฟอร์ม</Button>}>
-      <h1 className="text-2xl leading-9 font-semibold tracking-tight lg:text-[28px] lg:leading-10">{team ? "บันทึกงานที่ทีมแก้แล้ว" : "แจ้งซ่อมใหม่"}</h1>
-      <p className="mt-0.5 text-sm leading-6 text-primary-foreground/88">{team ? "บันทึกปัญหาที่ทีมแก้ไขแล้ว พร้อมหลักฐานก่อนและหลังดำเนินการ งานจะปิดทันที ไม่ส่งถึงช่าง" : "กรอกทีละขั้น แล้วตรวจข้อมูลก่อนส่งให้ช่าง"} <span className="whitespace-nowrap">· ช่องที่มี <span className="rounded-[4px] bg-card px-1 font-semibold text-destructive">*</span> จำเป็นต้องกรอก</span></p>
+      <h1 className="text-2xl leading-9 font-semibold tracking-tight lg:text-[28px] lg:leading-10">{team ? "บันทึกงานโดยทีม BAM" : "แจ้งซ่อมใหม่"}</h1>
+      <p className="mt-0.5 text-sm leading-6 text-primary-foreground/88">{team ? "บันทึกงานที่ทีมแก้ไขเอง ปิดงานทันที หรือเปิดเคสไว้ก่อนแล้วปิดงานภายหลัง ไม่ส่งถึงช่าง" : "กรอกทีละขั้น แล้วตรวจข้อมูลก่อนส่งให้ช่าง"} <span className="whitespace-nowrap">· ช่องที่มี <span className="rounded-[4px] bg-card px-1 font-semibold text-destructive">*</span> จำเป็นต้องกรอก</span></p>
     </MascotPanel>
   </header>;
-  const discard = <AlertDialog open={guard.open} onOpenChange={guard.setOpen}><AlertDialogContent className="top-auto bottom-0 w-full max-w-none translate-y-0 rounded-b-none rounded-t-xl lg:top-1/2 lg:bottom-auto lg:max-w-lg lg:-translate-y-1/2 lg:rounded-xl"><AlertDialogHeader><AlertDialogTitle>ทิ้งข้อมูลที่กรอกไว้?</AlertDialogTitle><AlertDialogDescription>ข้อมูลและรูปที่แนบในหน้านี้จะหายไป</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>กรอกต่อ</AlertDialogCancel><Button variant="destructive" onClick={() => { dropDraft(); guard.discard(); }}>ทิ้งข้อมูล</Button></AlertDialogFooter></AlertDialogContent></AlertDialog>;
 
-  if (masterError && !master) return <>{header}<ErrorState onRetry={() => { setMasterError(false); setRevision((r) => r + 1); }} />{discard}</>;
+  if (masterError && !master) return <>{header}<ErrorState onRetry={() => { setMasterError(false); setRevision((r) => r + 1); }} /></>;
   if (!master) return <>{header}<FormSkeleton /></>;
-  if (!categories.length) return <>{header}<ForbiddenState title="ยังไม่มีหมวดงานในระบบ ติดต่อ Admin" />{discard}</>;
+  if (!categories.length) return <>{header}<ForbiddenState title="ยังไม่มีหมวดงานในระบบ ติดต่อ Admin" /></>;
 
   const panel = (key: StepKey, content: ReactNode) => {
     const on = step === key;
@@ -635,7 +646,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
               {categoryCleared && !values.categoryId && <p role="status" className="flex items-start gap-2 rounded-lg border border-primary/15 bg-secondary px-3.5 py-2.5 text-sm text-secondary-foreground">
                 <Info className="mt-0.5 size-4 shrink-0" aria-hidden />{CATEGORY_CLEARED}</p>}
               <ProblemStep values={values} categories={visibleCategories} category={category} errors={shown}
-                priority={priority && { level: priority.priority, reason: priorityReason({ source: priority.source, symptom: priority.symptom, categoryName: category?.name }) }}
+                priority={priority && { level: priority.priority, reason: priorityReason({ source: priority.source, symptom: priority.symptom, categoryName: category && categoryName(category) }) }}
                 onPickCategory={pickCategory} onChange={update} />
               {problemCard}
             </div>
@@ -657,7 +668,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
           <Button type="submit" className={cn("h-11 sm:min-w-45", missing && !busy && "cursor-not-allowed opacity-50 active:translate-y-0")}
             disabled={busy || following !== null || masterReloading} aria-disabled={!!missing || undefined} aria-describedby={missing ? "step-missing" : undefined}>
             {busy ? <Loader2 className="animate-spin" aria-hidden /> : null}
-            {sending || (last ? team ? "ยืนยันบันทึกงานทีม" : "ยืนยันส่งแจ้งซ่อม" : "ถัดไป")}
+            {sending || (last ? submitLabel : "ถัดไป")}
             {!busy && (last ? <Send aria-hidden /> : <ChevronRight aria-hidden />)}
           </Button>
           </div>
@@ -674,10 +685,9 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
       <div className="h-4 lg:hidden" aria-hidden />
     </form>
     <AlertDialog open={resetOpen} onOpenChange={setResetOpen}><AlertDialogContent className="rounded-xl"><AlertDialogHeader><AlertDialogTitle>ล้างข้อมูลในแบบฟอร์ม?</AlertDialogTitle><AlertDialogDescription>ข้อมูลที่กรอกและรูปที่เลือกจะถูกล้าง</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>เก็บไว้ก่อน</AlertDialogCancel><Button onClick={resetForm}>ล้างแบบฟอร์ม</Button></AlertDialogFooter></AlertDialogContent></AlertDialog>
-    {discard}
     {confirmDialog}
     <DuplicateDialog {...duplicateProps} open={duplicateDialog !== null} tickets={duplicateDialog ?? []} onOpenChange={open => { if (!open) setDuplicateDialog(null); }}
-      onCancel={() => guard.leaveBack()} submitLabel={team ? "ยืนยันบันทึกงานทีม" : "ยืนยันส่งแจ้งซ่อม"}
+      onCancel={() => guard.leaveBack()} submitLabel={submitLabel}
       onRetry={() => { setDuplicateDialog(null); window.requestAnimationFrame(() => formRef.current?.requestSubmit()); }} />
   </>;
 }
@@ -749,7 +759,7 @@ function ProblemStep({ values, categories, category, errors, priority, onPickCat
       {!desktop ? <Picker id="categoryId" aria-labelledby="category-label" aria-describedby="categoryId-error" title="หมวดงาน" placeholder="เลือกหมวดงาน"
         searchable searchPlaceholder="ค้นหาหมวดงาน" emptyText="ไม่พบหมวดงานที่ค้นหา" invalid={!!errors.categoryId}
         value={values.categoryId} onValueChange={onPickCategory}
-        options={categories.map((c): PickerOption => ({ value: c.id, label: c.name, icon: categoryIcon(c) }))} />
+        options={categories.map((c): PickerOption => ({ value: c.id, label: categoryName(c), icon: categoryIcon(c) }))} />
       : <div role="radiogroup" aria-labelledby="category-label" aria-describedby="categoryId-error" aria-invalid={!!errors.categoryId} className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {categories.map((c) => {
           const on = values.categoryId === c.id;
@@ -757,18 +767,12 @@ function ProblemStep({ values, categories, category, errors, priority, onPickCat
           return <label key={c.id} className={cn(choiceCard(on, !!errors.categoryId), "min-h-14 py-2")}>
             <input type="radio" name="category" value={c.id} checked={on} onChange={() => onPickCategory(c.id)} className="sr-only" />
             <span className={cn("grid size-8.5 shrink-0 place-items-center rounded-md", on ? "bg-card text-primary" : "bg-svc-repair/10 text-svc-repair")}><Icon className="size-4.5" aria-hidden /></span>
-            <span className="min-w-0 flex-1">{c.name}</span>
+            <span className="min-w-0 flex-1">{categoryName(c)}</span>
           </label>;
         })}
       </div>}
       <FieldError id="categoryId-error" message={errors.categoryId} />
     </div>
-
-    {category?.isOther && <div data-field="categoryOther">
-      <Label htmlFor="categoryOther" optional>ระบุหมวดงาน</Label>
-      <Input id="categoryOther" value={values.categoryOther} maxLength={MAX_OTHER} onChange={(e) => onChange({ categoryOther: e.target.value })} placeholder="เช่น ลิฟต์ ระบบเสียง" aria-invalid={!!errors.categoryOther} aria-describedby="categoryOther-error" className="h-11 rounded-sm bg-card px-3.5 text-base" />
-      <FieldError id="categoryOther-error" message={errors.categoryOther} />
-    </div>}
 
     <div data-field="symptomIds">
       <Label id="symptom-label" required help="เลือกได้มากกว่า 1 ข้อ">อาการที่พบ</Label>
@@ -794,7 +798,7 @@ function ProblemStep({ values, categories, category, errors, priority, onPickCat
           <div className="pt-2.5"><label className={cn(symptomOption, "w-fit max-w-full")}>
             <input type="checkbox" className="size-4 shrink-0 accent-primary" checked={values.symptomOtherOn}
               onChange={(e) => { onChange({ symptomOtherOn: e.target.checked, ...(e.target.checked ? {} : { symptomOther: "" }) }); if (e.target.checked) window.requestAnimationFrame(() => document.getElementById("symptomOther")?.focus()); }} />
-            อาการอื่นๆ
+            อาการอื่นๆ/สิ่งที่ต้องการให้แก้ไข
           </label></div>
         </div> : <p className="grid min-h-23 place-items-center rounded-sm border border-dashed bg-muted/40 px-4 py-3 text-center text-sm text-muted-foreground">เลือกหมวดงานก่อน แล้วเลือกอาการที่พบได้ที่นี่</p>}
         <FieldError id="symptomIds-error" message={errors.symptomIds} />
@@ -838,7 +842,9 @@ function LocationStep({ values, buildings, building, floor, errors, onChange, sp
   onChange: (patch: Partial<Values>) => void; spotRequired: boolean;
 }) {
   const desktop = useIsDesktop();
-  const parking = (b: Building) => b.floors.every((f) => f.rooms.every((r) => r.areaType === "parking"));
+  // CR-084: the typed spot (อื่น ๆ) does not stop พื้นที่ภายนอกอาคาร from being a car-park place.
+  const parking = (b: Building) => b.floors.some((f) => f.rooms.some((r) => r.areaType === "parking")) && b.floors.every((f) => f.rooms.every((r) => r.areaType === "parking" || r.isOther));
+  const freeSpot = !!freeSpotRoom(floor), otherPicked = !!floor?.rooms.find((r) => r.id === values.roomId)?.isOther;
   return <div className="space-y-4">
     <div className="grid gap-4 lg:grid-cols-2 lg:gap-5">
       <div data-field="buildingId">
@@ -855,14 +861,14 @@ function LocationStep({ values, buildings, building, floor, errors, onChange, sp
         {!desktop ? <Picker id="floorId" aria-labelledby="floor-label" aria-describedby="floorId-error" title="ชั้น" context={building?.name}
           placeholder={building ? "เลือกชั้น" : "เลือกอาคารก่อน"} disabled={!building}
           searchable searchPlaceholder="ค้นหาชั้น" emptyText="ไม่พบชั้นที่ค้นหา" invalid={!!errors.floorId}
-          value={values.floorId} onValueChange={(id) => { if (id !== values.floorId) onChange({ floorId: id, roomId: "" }); }}
+          value={values.floorId} onValueChange={(id) => { if (id !== values.floorId) onChange({ floorId: id, roomId: freeSpotRoom(building?.floors.find((f) => f.id === id)) }); }}
           options={(building?.floors ?? []).map((f): PickerOption => ({ value: f.id, label: floorLabel(f.name) }))} />
         : building ? <div role="radiogroup" aria-labelledby="floor-label" aria-describedby="floorId-error" className="flex flex-wrap gap-2">
           {building.floors.map((f) => {
             const on = values.floorId === f.id;
             return <label key={f.id} aria-label={floorLabel(f.name)} className={cn("grid min-h-11 min-w-12 cursor-pointer place-items-center rounded-sm border bg-card px-3 text-sm focus-within:ring-2 focus-within:ring-ring",
               on ? "border-primary bg-secondary font-semibold text-secondary-foreground ring-1 ring-primary" : errors.floorId ? "border-destructive" : "hover:border-primary/40")}>
-              <input type="radio" name="floor" value={f.id} checked={on} onChange={() => onChange({ floorId: f.id, roomId: "" })} className="sr-only" />
+              <input type="radio" name="floor" value={f.id} checked={on} onChange={() => onChange({ floorId: f.id, roomId: freeSpotRoom(f) })} className="sr-only" />
               {f.name}
             </label>;
           })}
@@ -871,7 +877,15 @@ function LocationStep({ values, buildings, building, floor, errors, onChange, sp
       </div>
     </div>
 
-    <div data-field="roomId">
+    {freeSpot ? <div data-field="locationDetail" className="space-y-2">
+      {/* CR-084: no list to pick from — the reporter types where it is (the spot itself is picked with the floor). */}
+      <Label htmlFor="locationDetail" required>ระบุจุดที่เกิด</Label>
+      <Input id="locationDetail" value={values.locationDetail} maxLength={MAX_LOCATION} onChange={(e) => onChange({ locationDetail: e.target.value })}
+        placeholder="เช่น หน้าป้อมยาม ทางเข้าโกดัง 3 ริมรั้วด้านถนน" aria-invalid={!!(errors.locationDetail || errors.roomId)} aria-describedby="locationDetail-hint locationDetail-error"
+        className="h-11 rounded-sm bg-card px-3.5 text-base" />
+      <p id="locationDetail-hint" className="text-[13px] leading-5 text-muted-foreground">บอกจุดให้ช่างหาเจอ เช่น ใกล้อาคารไหน หรือมีอะไรเป็นจุดสังเกต</p>
+      <FieldError id="locationDetail-error" message={errors.locationDetail ?? errors.roomId} />
+    </div> : <><div data-field="roomId">
       {!floor && <Label id="room-label" required>ห้องหรือจุดที่เกิด</Label>}
       <div>
         {floor ? <RoomPlanPicker floorId={floor.id} value={values.roomId} onPick={(roomId) => onChange({ roomId })}
@@ -887,10 +901,10 @@ function LocationStep({ values, buildings, building, floor, errors, onChange, sp
     </div>
 
     <div data-field="locationDetail">
-      <Label htmlFor="locationDetail" required={spotRequired} help={spotRequired ? "จำเป็นเมื่อพบงานที่ตรงกัน" : undefined} optional={!spotRequired}>บอกจุดเพิ่มเติม</Label>
+      <Label htmlFor="locationDetail" required={spotRequired || otherPicked} help={spotRequired && !otherPicked ? "จำเป็นเมื่อพบงานที่ตรงกัน" : undefined} optional={!spotRequired && !otherPicked}>{otherPicked ? "ระบุจุดที่เกิด" : "บอกจุดเพิ่มเติม"}</Label>
       <Input id="locationDetail" value={values.locationDetail} maxLength={MAX_LOCATION} onChange={(e) => onChange({ locationDetail: e.target.value })} placeholder="เช่น ฝั่งหน้าต่าง เครื่องที่ 2" aria-invalid={!!errors.locationDetail} aria-describedby="locationDetail-error" className="h-11 rounded-sm bg-card px-3.5 text-base" />
       <FieldError id="locationDetail-error" message={errors.locationDetail} />
-    </div>
+    </div></>}
   </div>;
 }
 
@@ -971,7 +985,7 @@ function ReviewList({ category, values, priority, building, floor, room, asset, 
     ...(category?.symptoms.filter((s) => values.symptomIds.includes(s.id)).map((s) => s.name) ?? []),
     ...(values.symptomOtherOn && values.symptomOther.trim() ? [values.symptomOther.trim()] : []),
   ];
-  const categoryLabel = category ? [category.name, category.isOther ? values.categoryOther.trim() : ""].filter(Boolean).join(" · ") : "";
+  const categoryLabel = category ? categoryName(category) : "";
   const dash = <span className="text-muted-foreground">ยังไม่ได้เลือก</span>;
   const row = (label: string, body: ReactNode, step?: StepKey) => <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-start gap-2.5 border-t px-3.5 py-2.5 text-sm first:border-0">
     <dt className="pt-px text-muted-foreground">{label}</dt>
@@ -982,14 +996,14 @@ function ReviewList({ category, values, priority, building, floor, room, asset, 
     {row("สถานที่", building && floor ? <>{building.name} · {floorLabel(floor.name)}<span className="block">{room ? <b className="font-semibold">{room.name}</b> : dash}{values.locationDetail.trim() && <span className="text-muted-foreground"> · {values.locationDetail.trim()}</span>}</span>{asset && <AssetLine asset={asset} />}</> : dash, "location")}
     {row("ปัญหา", category ? <><b className="font-semibold">{categoryLabel}</b>{symptoms.length > 0 && <span className="block">{symptoms.join(" · ")}</span>}</> : dash, "problem")}
     {row("ความเร่งด่วน", priority ? <span className="flex flex-wrap items-center gap-1.5"><PriorityBadge priority={priority.priority} /><span className="text-muted-foreground">{priority.source === "symptom" ? "จากอาการ" : "ระดับเริ่มต้นของหมวด"}</span></span> : dash)}
-    {team && row("งานที่ทีมทำ", values.teamNote.trim() || <span className="text-muted-foreground">ยังไม่ได้กรอก</span>, "send")}
+    {team && row("งานที่ทีมทำ", values.teamMode === "open" ? <span className="text-muted-foreground">เปิดเคสไว้ก่อน · บันทึกตอนปิดงาน</span> : values.teamNote.trim() || <span className="text-muted-foreground">ยังไม่ได้กรอก</span>, "send")}
   </dl>;
 }
 
 /** สรุปการแจ้งซ่อม (CR-019, desktop): live on every step; แก้ไข jumps back to that step. */
 function Summary({ category, values, priority, building, floor, room, asset, me, onEdit, team, mode, duplicateCard }: {
   category?: Category; values: Values; priority: PriorityResult | null; building?: Building; floor?: Floor; room?: Room; asset: AssetLookup | null;
-  me: { name: string; department: string | null }; onEdit: (step: StepKey) => void;
+  me: { name: string; department: string | null; pictureUrl?: string | null }; onEdit: (step: StepKey) => void;
   /** `mode`: leads see which form they opened (CR-021, the mode is fixed per entry point). */
   team: boolean; mode: boolean; duplicateCard: ReactNode;
 }) {
@@ -997,7 +1011,7 @@ function Summary({ category, values, priority, building, floor, room, asset, me,
     ...(category?.symptoms.filter((s) => values.symptomIds.includes(s.id)).map((s) => s.name) ?? []),
     ...(values.symptomOtherOn && values.symptomOther.trim() ? [values.symptomOther.trim()] : []),
   ];
-  const categoryLabel = category ? [category.name, category.isOther ? values.categoryOther.trim() : ""].filter(Boolean).join(" · ") : "";
+  const categoryLabel = category ? categoryName(category) : "";
   const dash = <span className="text-muted-foreground">ยังไม่ได้เลือก</span>;
   const row = (label: string, tile: ReactNode, body: ReactNode, step?: StepKey) => <div className="flex items-start gap-3 border-t px-5 py-4 first:border-0">
     {tile}
@@ -1013,17 +1027,17 @@ function Summary({ category, values, priority, building, floor, room, asset, me,
       <h2 id="summary-title" className="flex items-center justify-between border-b px-5 py-4 text-base leading-6 font-semibold">สรุปการแจ้งซ่อม<FileText className="size-4.5 text-muted-foreground" aria-hidden /></h2>
       {mode && <p className="mx-4 mt-4 flex items-center gap-2 rounded-lg bg-secondary px-3 py-2.5 text-sm font-medium text-secondary-foreground">
         {team ? <ClipboardCheck className="size-4 shrink-0 text-primary" aria-hidden /> : <Wrench className="size-4 shrink-0 text-primary" aria-hidden />}
-        {team ? "บันทึกงานที่ทีมแก้แล้ว" : "แจ้งซ่อมใหม่ · เรียกช่าง"}
+        {team ? "บันทึกงานโดยทีม BAM" : "แจ้งซ่อมใหม่ · เรียกช่าง"}
       </p>}
       <dl>
-        {team && row("งานที่ทีมทำ", <span aria-hidden className={soft}><CircleCheck className="size-4" /></span>, values.teamNote.trim() || "ยังไม่ได้กรอก", "send")}
+        {team && row("งานที่ทีมทำ", <span aria-hidden className={soft}><CircleCheck className="size-4" /></span>, values.teamMode === "open" ? "เปิดเคสไว้ก่อน · บันทึกตอนปิดงาน" : values.teamNote.trim() || "ยังไม่ได้กรอก", "send")}
         {row("สถานที่", <span aria-hidden className={soft}><MapPin className="size-4.5" /></span>,
           building && floor ? <><b className="font-semibold">{building.name} · {floorLabel(floor.name)}</b><span className="block text-muted-foreground">{room ? room.name : "ยังไม่ได้เลือกห้อง"}{values.locationDetail.trim() && ` · ${values.locationDetail.trim()}`}</span>{asset && <AssetLine asset={asset} />}</> : dash, "location")}
         {row("ปัญหาที่พบ", <CategoryTile icon={category?.icon} />,
           category ? <><b className="font-semibold">{categoryLabel}</b>{symptoms.length > 0 && <span className="block text-muted-foreground">{symptoms.join(" · ")}</span>}</> : dash, "problem")}
         {priority && row("ความเร่งด่วน", <span aria-hidden className={soft}><AlertCircle className="size-4.5" /></span>,
           <span className="flex flex-wrap items-center gap-1.5"><PriorityBadge priority={priority.priority} /><span className="text-muted-foreground">{priority.source === "symptom" ? "จากอาการ" : "ระดับเริ่มต้นของหมวด"}</span></span>)}
-        {row("ผู้แจ้ง", <span aria-hidden className={cn(soft, "rounded-full text-xs font-semibold")}>{initials(me.name)}</span>,
+        {row("ผู้แจ้ง", <UserAvatar name={me.name} pictureUrl={me.pictureUrl} className={cn(soft, "rounded-full text-xs font-semibold")} />,
           <><b className="font-semibold">{me.name}</b>{me.department && <span className="block text-muted-foreground">{me.department}</span>}</>)}
       </dl>
     </section>

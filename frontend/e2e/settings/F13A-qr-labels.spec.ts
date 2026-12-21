@@ -224,8 +224,9 @@ test.describe("admin", () => {
   });
 });
 
-test.describe("technician", () => {
-  test.use({ storageState: auth("technician") });
+// CR-066: the technician role is gone (technicians are Admins, who hold settings.assets.manage); a lead has no settings key.
+test.describe("housekeeper_lead", () => {
+  test.use({ storageState: auth("housekeeper_lead") });
 
   test("no settings.assets.manage → Forbidden page and 403 from #56 / #57", async ({ page }) => {
     await page.goto("/settings/buildings/labels");

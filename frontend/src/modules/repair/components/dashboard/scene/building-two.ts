@@ -162,9 +162,21 @@ export const model: BuildingModel = {
     core: (level) => level === 1
       ? [{ label: "ห้องน้ำ", x: 6.2, z: 0.3, w: 5.6, d: 5.4, kind: "tile" }, stairsAt(12)]
       : [{ label: "ห้องน้ำ", x: 9.2, z: 0.3, w: 2.6, d: 5.4, kind: "tile" }, stairsAt(12)],
-    entrance: null,
+    // CR-073 (owner's marked S29 screenshot + photo of floor 1): the entrance door is at the front near grid
+    // 6–7, the Co-working space is open (no desks) except an Information counter and a counter for bags in
+    // front of the Co-working rooms and two long tables (4 and 6 chairs) at the front-right.
+    entrance: { x: 15, w: 3 },
     reception: null,
-    plants: [[16.5, 6.8], [19.5, 6.8]],
+    plants: [[16.5, 6.8], [18.9, 6.8]],
+    clear: (level) => (level === 1 ? [[[0, 6], [24, 6], [24, 15], [0, 15]]] : []),
+    counters: (level) => (level === 1 ? [
+      { x: 14.3, z: 7.4, w: 3.5, d: 0.8, label: "Information" },
+      { x: 19.8, z: 7.4, w: 3.6, d: 0.8, label: "เคาน์เตอร์วางของ" },
+    ] : []),
+    tables: (level) => (level === 1 ? [
+      { x: 19, z: 9.95, w: 2.4, d: 0.9, seats: 4 },
+      { x: 18.7, z: 12.65, w: 3.6, d: 0.9, seats: 6 },
+    ] : []),
   },
   build: (tex, size, opts) => buildBuildingTwo(tex, { ...B2, ...size }, opts?.surroundings ?? true),
 };

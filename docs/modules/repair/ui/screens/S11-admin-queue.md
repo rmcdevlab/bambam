@@ -1,5 +1,25 @@
 # S11 — คิวงาน (Admin)
 
+> **CR-085 (2026-12-10, owner):** no step tabs — the list opens on **every** job (closed too, `งานใหม่สุดก่อน`) with a multi-select chip row **สถานะ** (`ทั้งหมด` + the 6 steps, counts, route `status=`); `รอคุณรับ` becomes a strip `มี n งานที่โยกมาให้คุณ` → view `view=transfer`. **จัดการงาน** = one joined icon group with fixed slots `[move | ปิดงาน | ดูงาน]` (move = โยกงาน · รอคุณรับ menu · รอ {B} รับ hourglass, sender cancels · ส่งต่อให้ช่าง on team jobs), so nothing shifts while a move waits. Tab text below is superseded where it differs; details `changes/CR-085.md`. (CR-085)
+
+> **CR-084 (2026-12-10, owner):** the row `โยกงาน` (icon in the table, button on cards) opens the S07 menu `โยกมาที่ฉัน` / `โยกให้ Admin คนอื่น`; `โยกมาที่ฉัน` is greyed when the row's Admin ผู้ดูแล is only the caller.
+
+> **CR-083 (2026-12-09, owner):** column **Admin ผู้ดูแล** (after ความเร่งด่วน, before จัดการงาน) on every tab except `รอคุณรับ` and `ทีมกำลังแก้`: the names (the viewer first as `{name} (คุณ)`) over a muted source line `ตามหมวดงาน` / `รับงานโยก`; nobody set → muted `Admin ทุกคน` · `หมวดนี้ยังไม่มี Admin ผู้ดูแล`. Cards (below `lg`): meta line `Admin ผู้ดูแล {names}`. Data: #6 row `ownerAdmin`.
+
+> **CR-081 (2026-12-09, owner):** tab `รอประเมินงาน` (route `tab=date`) between `รับเรื่อง` and `กำลังดำเนินการ` — step `awaiting_date` (started without an expected date), count `awaitingDate`, empty `ไม่มีงานที่รอประเมินงาน · งานที่ช่างเริ่มโดยยังไม่ระบุวันที่คาดว่าจะเสร็จจะขึ้นที่นี่`; `กำลังดำเนินการ` now holds dated jobs only. Tab `รอประเมินความพึงพอใจ` (short `รอประเมิน`).
+
+> **CR-079 (2026-12-09, owner):** tab `ทีมกำลังแก้` (before `ปิดแล้ว`, count `teamWorking`, step `team_working`, empty `ไม่มีงานทีมที่เปิดเคสไว้ · หัวหน้าทีมเปิดเคสไว้ก่อนแล้วปิดงานภายหลังได้`); rows offer `ส่งต่อให้ช่าง` + `ปิดงาน`, never `โยกงาน`.
+
+> **CR-075 (2026-12-08, owner):** `ตัวกรอง` sheet starts with **งานที่ดูแล** (`ทุกงาน` · `เฉพาะงานที่ฉันดูแล`), shown to Admins only (`repair.ticket.transfer`); route `&owner=me`, chip `งานที่ดูแล: เฉพาะงานที่ฉันดูแล`; #6 / #7 `adminOwner=me` — the tickets this Admin looks after (owner Admin of a moved job, else an Admin of its category). Tabs and counts follow it.
+
+> **CR-065 (approved 2026-12-01) — โยกงาน (F32):**
+> - New **first** tab `รอคุณรับ {n}` (route `tab=transfer`): open tickets whose pending transfer targets the caller (#6 `transfer=to_me`, count #7 `transferToMe`); the count chip uses the primary colour when n > 0. The default tab stays `รับเรื่อง` (`assess`). Order: oldest transfer first. Filters / search / sort work as on open tabs.
+> - Row facts under the status: `โยกจาก {A} · {d MMM HH:mm}` + `เหตุผล: {reason}` (1 line, ellipsis). `จัดการงาน`: `รับงาน` (confirm, same copy as S07) · `ไม่รับ` (reason dialog, same as S07) + `ดูงาน ›`. After either: toast as on S07, list + counts refetch.
+> - Owner 2026-12-02: on this tab `ไม่รับ` · `รับงาน` · `ดูงาน ›` sit on one line — no priority column here, so the action column is wider (31%) and does not wrap.
+> - Empty: `ไม่มีงานที่โยกมาให้คุณ` / `เมื่อ Admin คนอื่นโยกงานมาให้ งานจะขึ้นที่นี่`.
+> - Owner 2026-12-02: in the desktop table `โยกงาน` and `ปิดงาน` are icon buttons (`ArrowLeftRight` / `CircleX` destructive) with a tooltip and the aria-label `{action} {ticketNo}`, so the action column stays inside its width (buttons wrap within the cell below 1280 px); phone cards keep the labelled buttons.
+> - Open tabs: `จัดการงาน` adds `โยกงาน` (same dialog as S07) when `transfer` is allowed; a row with a pending transfer shows no `โยกงาน` and one more line under the status: `⇄ รอ {B} รับงาน` (primary; owner 2026-12-02: the chip in the action column overlapped the priority column). (CR-065)
+
 > **CR-054 (2026-11-18):** `เรียงลำดับ` button beside `ตัวกรอง` — open tabs: งานเก่าสุดก่อน (default) · งานใหม่สุดก่อน; ปิดแล้ว: ปิดล่าสุดก่อน (default) · แจ้งล่าสุดก่อน · แจ้งเก่าสุดก่อน; `&sort=` in the route, reset on tab change; result-bar order note dropped; subtitle `ทุกงานแจ้งซ่อม ค้นหา กรอง และเรียงลำดับได้`.
 
 > **CR-050 (2026-11-17):** empty list → the same table (headers kept) with one `ไม่มีข้อมูล` row + why / way out; an empty card frame on phones (shared `DataTable` `empty`).
@@ -15,13 +35,13 @@ Status: APPROVED (2026-10-14) · CR-024 applied 2026-10-26 (block below)
 > **Stage 3 re-spec (built 2026-10-19, CR-005 + CR-015 — confirm at Stage 3 acceptance; overrides everything below):**
 > - Title **งานทั้งหมด**, route `/repair/admin/queue?tab=assess|repair|rating|closed&category=&building=&priority=&reason=&q=&page=` (default tab `assess`, page 1; every filter change resets the page). Subtitle (phone) `ทุกงานแจ้งซ่อม เรียงตามเวลาแจ้ง (เก่าก่อน)`.
 > - Toolbar card: search `ค้นหาเลขงาน หรือสถานที่` (ticket no / room / location, 300 ms) · FilterPill หมวดงาน (ทุกหมวด) · อาคาร (ทุกอาคาร) · ความเร่งด่วน (ทุกระดับ, information only) · closed tab adds เหตุผลที่ปิด (ทุกเหตุผล / ตรวจรับแล้ว / ปิดอัตโนมัติ / ทีมดำเนินการเอง / Admin ปิดงาน) · `ล้างตัวกรอง` when anything is set. Phones: pills scroll sideways.
-> - Tabs (same steps and words as S09, CR-009): `รับเรื่อง {n}` (awaiting_assessment) · `กำลังดำเนินการ {n}` (in_repair + reworking) · `รอประเมินตรวจงาน {n}` (awaiting_rating) · `ปิดแล้ว`. Counts follow search + filters. Phones: the tab bar scrolls sideways.
+> - Tabs (same steps and words as S09, CR-009): `รับเรื่อง {n}` (awaiting_assessment) · `กำลังดำเนินการ {n}` (in_repair + reworking) · `รอประเมินความพึงพอใจ {n}` (awaiting_rating) · `ปิดแล้ว`. Counts follow search + filters. Phones: the tab bar scrolls sideways.
 > - Order: open tabs oldest report first (`createdAt:asc`, BR-F22-1); ปิดแล้ว newest closed first.
-> - Desktop (≥ 1024px) table — always เลขงาน · เรื่อง / สถานที่ (title links to S07) · หมวดงาน, then per tab: รับเรื่อง → ความเร่งด่วน · ผู้แจ้ง · แจ้งเมื่อ; กำลังดำเนินการ → ความเร่งด่วน · ผู้ซ่อม · แจ้งเมื่อ · คาดว่าจะเสร็จ (`เลยกำหนด` red when late) · ส่งกลับ (`n ครั้ง`, blank at 0); รอประเมินตรวจงาน → ผู้ซ่อม · ซ่อมเสร็จเมื่อ · ปิดอัตโนมัติ; ปิดแล้ว → เหตุผลที่ปิด · คะแนน (`★ n` / –) · ปิดเมื่อ. Admin: ghost destructive `ปิดงาน` at the row end on open tabs → close dialog (`_common.md` §7) → toast `ปิดงานแล้ว` → list + counts refetch.
+> - Desktop (≥ 1024px) table — always เลขงาน · เรื่อง / สถานที่ (title links to S07) · หมวดงาน, then per tab: รับเรื่อง → ความเร่งด่วน · ผู้แจ้ง · แจ้งเมื่อ; กำลังดำเนินการ → ความเร่งด่วน · ผู้ซ่อม · แจ้งเมื่อ · คาดว่าจะเสร็จ (`เลยกำหนด` red when late) · ส่งกลับ (`n ครั้ง`, blank at 0); รอประเมินความพึงพอใจ → ผู้ซ่อม · ซ่อมเสร็จเมื่อ · ปิดอัตโนมัติ; ปิดแล้ว → เหตุผลที่ปิด · คะแนน (`★ n` / –) · ปิดเมื่อ. Admin: ghost destructive `ปิดงาน` at the row end on open tabs → close dialog (`_common.md` §7) → toast `ปิดงานแล้ว` → list + counts refetch.
 > - Phones: card rows (thumb, title + priority, category · place, ticket no · per-tab facts, `ปิดงาน` for admin).
 > - Footer: `แสดง {a}–{b} จาก {n} งาน` + `ก่อนหน้า` / `หน้า x / y` / `ถัดไป` (20 per page).
 > - Executive: strip `โหมดดูอย่างเดียว — ผู้บริหารดูงานได้ แต่ปิดงานหรือแก้ไขไม่ได้`, no close buttons (S07 shows none either).
-> - States: skeleton rows; empty per tab (`ไม่มีงานที่รอช่างเริ่มดำเนินการ` · `ไม่มีงานที่ช่างกำลังดำเนินการ` · `ไม่มีงานที่รอผู้แจ้งประเมินตรวจงาน` · `ยังไม่มีงานที่ปิดแล้ว`); filtered empty `ไม่พบงานตามตัวกรองนี้` + `ล้างตัวกรอง`; error `โหลดงานทั้งหมดไม่สำเร็จ` + retry; forbidden `หน้านี้สำหรับ Admin และผู้บริหาร`. Refetch on window focus.
+> - States: skeleton rows; empty per tab (`ไม่มีงานที่รอช่างเริ่มดำเนินการ` · `ไม่มีงานที่ช่างกำลังดำเนินการ` · `ไม่มีงานที่รอผู้แจ้งประเมินความพึงพอใจ` · `ยังไม่มีงานที่ปิดแล้ว`); filtered empty `ไม่พบงานตามตัวกรองนี้` + `ล้างตัวกรอง`; error `โหลดงานทั้งหมดไม่สำเร็จ` + retry; forbidden `หน้านี้สำหรับ Admin และผู้บริหาร`. Refetch on window focus.
 > - S07: admin gets an outline destructive `ปิดงาน` in the next-action card on every open ticket; back link returns to S11 with its filters (`กลับไปงานทั้งหมด`).
 > - Not in Stage 3: hand over (Stage 4), notifications for the close (Stage 6 — the dialog text already promises them).
 

@@ -16,18 +16,30 @@ const messages: Partial<Record<RepairErrorCode, string>> = {
   CATEGORY_NOT_FOR_BUILDING: "หมวดงานนี้ไม่มีในอาคารที่เลือก กรุณาเลือกใหม่", // CR-025 (#5)
   TEAM_HANDLED_NOT_ALLOWED: "คุณไม่มีสิทธิ์ทำรายการนี้",
   DUPLICATE_FOUND: "มีคนแจ้งเรื่องนี้ไว้แล้ว ติดตามเคสเดิมแทนได้",
-  OWN_TICKET_AWAITING_RATING: "คุณแจ้งเรื่องนี้ไว้แล้ว ช่างซ่อมเสร็จแล้ว ไปประเมินตรวจงานที่งานเดิม",
+  OWN_TICKET_AWAITING_RATING: "คุณแจ้งเรื่องนี้ไว้แล้ว ช่างซ่อมเสร็จแล้ว ไปประเมินความพึงพอใจที่งานเดิม",
   NOT_TECHNICIAN: "เฉพาะช่างเท่านั้นที่ทำรายการนี้ได้",
-  NOT_REPORTER: "เฉพาะผู้แจ้งเท่านั้นที่ประเมินตรวจงานได้",
+  NOT_ADMIN_OWNER: "เฉพาะ Admin ผู้ดูแลงานนี้เท่านั้นที่ดำเนินการได้", // CR-083
+  NOT_REPORTER: "เฉพาะผู้แจ้งเท่านั้นที่ประเมินความพึงพอใจได้",
   TICKET_CLOSED: "งานนี้ปิดไปแล้ว",
+  SEND_BACK_DISABLED: "ตอนนี้ระบบปิดการส่งกลับให้แก้ ประเมินความพึงพอใจได้อย่างเดียว", // CR-066
+  // CR-065 (#40–#43)
+  TRANSFER_PENDING: "งานนี้มีการโยกที่รอรับอยู่แล้ว",
+  TRANSFER_NOT_PENDING: "การโยกงานนี้ไม่ได้รอรับแล้ว",
+  TRANSFER_TARGET_INVALID: "ผู้รับไม่มีสิทธิ์โยกงานแล้ว เลือกคนอื่น",
+  NOT_TRANSFER_TARGET: "เฉพาะ Admin ที่ได้รับการโยกงานเท่านั้นที่ทำรายการนี้ได้",
+  NOT_TRANSFER_SENDER: "เฉพาะผู้โยกงานเท่านั้นที่ยกเลิกได้",
+  ALREADY_ADMIN_OWNER: "คุณเป็น Admin ผู้ดูแลงานนี้อยู่แล้ว", // CR-084
   INVALID_STATE: "งานนี้มีการเปลี่ยนแปลง โหลดข้อมูลล่าสุดให้แล้ว",
   ASSESSMENT_REQUIRED: "กดเริ่มดำเนินการ (กำหนดวันที่คาดว่าจะเสร็จ และผู้ดำเนินการซ่อม) ก่อนบันทึกผล", // CR-034 copy
   ASSIGNEE_INVALID: "ช่างคนนี้รับงานซ่อมไม่ได้แล้ว เลือกคนอื่น", // CR-034 (#9)
+  REPAIRER_REQUIRED: "งานนี้ยังจัดหาผ่าน CPO อยู่ ระบุผู้ซ่อมก่อนบันทึกผล", // CR-064 (#10)
+  DATE_REQUIRED: "ระบุวันที่คาดว่าจะเสร็จก่อน แล้วจึงทำรายการนี้ได้", // CR-072
   CONTRACTOR_NOT_FOUND: "ไม่พบช่างภายนอกนี้ หรือถูกปิดใช้งานแล้ว",
   CONTRACTOR_TYPE_NOT_FOUND: "ประเภทช่างบางรายการไม่มีในระบบแล้ว เลือกใหม่อีกครั้ง",
   CONTRACTOR_NAME_TAKEN: "มีช่างภายนอกชื่อนี้แล้ว",
   ALREADY_FOLLOWING: "คุณติดตามเคสนี้อยู่แล้ว",
   NOT_TEAM_HANDLED: "งานนี้มีการเปลี่ยนแปลง โหลดข้อมูลล่าสุดให้แล้ว",
+  NOT_TEAM_WORKING: "งานนี้มีการเปลี่ยนแปลง โหลดข้อมูลล่าสุดให้แล้ว",
   ASSET_NOT_FOUND: "ไม่พบอุปกรณ์นี้",
   ASSET_CODE_TAKEN: "รหัสนี้มีอุปกรณ์อื่นใช้แล้ว",
   ASSET_CODE_LOCKED: "พิมพ์ป้าย QR ของอุปกรณ์นี้แล้ว จึงเปลี่ยนรหัสไม่ได้", // CR-036 (#32, BR-F13A-5)
@@ -87,7 +99,7 @@ const createTicketFieldMessages: Record<string, Partial<Record<FieldCode, string
   buildingId: { REQUIRED: "กรุณาเลือกอาคาร", INVALID: "กรุณาเลือกอาคาร" },
   floorId: { REQUIRED: "กรุณาเลือกชั้น", INVALID: "กรุณาเลือกชั้น" },
   roomId: { REQUIRED: "เลือกห้องหรือจุดที่เกิด", INVALID: "เลือกห้องหรือจุดที่เกิด" },
-  locationDetail: { TOO_LONG: "ไม่เกิน 100 ตัวอักษร" },
+  locationDetail: { TOO_LONG: "ไม่เกิน 100 ตัวอักษร", REQUIRED: "กรุณาระบุจุดที่เกิด" }, // CR-084 REQUIRED: free-text spot
   photoIds: {
     MIN_ITEMS: "แนบรูปอย่างน้อย 1 รูป",
     MAX_ITEMS: "แนบได้สูงสุด 5 รูป",
@@ -127,11 +139,21 @@ export function fieldErrors(err: unknown, map: FieldMessages): Record<string, st
 
 /** S17 รับเรื่อง / เลื่อนวันเสร็จ. */
 export const assessFieldMessages: FieldMessages = {
-  expectedDoneOn: { REQUIRED: "เลือกวันที่คาดว่าจะเสร็จ", INVALID: "เลือกวันที่คาดว่าจะเสร็จ", PAST: "เลือกวันนี้หรือหลังจากนี้" },
+  // CR-072: DATE_REQUIRED — the job was started without a date, so this time a date is required.
+  expectedDoneOn: { REQUIRED: "เลือกวันที่คาดว่าจะเสร็จ", INVALID: "เลือกวันที่คาดว่าจะเสร็จ", PAST: "เลือกวันนี้หรือหลังจากนี้", DATE_REQUIRED: "ครั้งนี้ต้องระบุวันที่คาดว่าจะเสร็จ" },
+  undatedReason: { REQUIRED: "กรุณาใส่เหตุผลที่ยังระบุวันที่ไม่ได้", TOO_LONG: "ไม่เกิน 200 ตัวอักษร" }, // CR-072
   workBy: { REQUIRED: "เลือกประเภทผู้ดำเนินการซ่อม", INVALID: "เลือกประเภทผู้ดำเนินการซ่อม" }, // CR-034
   contractorId: { REQUIRED: "เลือกช่างภายนอก", INVALID: "เลือกช่างภายนอก" },
   assigneeId: { REQUIRED: "เลือกช่างผู้รับผิดชอบ", INVALID: "เลือกช่างผู้รับผิดชอบ" }, // CR-034
   reason: { REQUIRED: "กรุณาใส่เหตุผลที่เลื่อน", TOO_LONG: "ไม่เกิน 100 ตัวอักษร" },
+};
+
+/** #38 เปลี่ยนผู้ซ่อม (CR-064). */
+export const repairerFieldMessages: FieldMessages = {
+  workBy: { REQUIRED: "เลือกประเภทผู้ดำเนินการซ่อม", INVALID: "เลือกประเภทผู้ดำเนินการซ่อม", UNCHANGED: "เลือกผู้ซ่อมคนใหม่ ยังเป็นผู้ซ่อมเดิมอยู่" },
+  contractorId: { REQUIRED: "เลือกช่างภายนอก", INVALID: "เลือกช่างภายนอก" },
+  assigneeId: { REQUIRED: "เลือกช่างผู้รับผิดชอบ", INVALID: "เลือกช่างผู้รับผิดชอบ" },
+  reason: { TOO_LONG: "ไม่เกิน 200 ตัวอักษร" },
 };
 
 /** S10 resolve. */
@@ -140,6 +162,10 @@ export const resolveFieldMessages: FieldMessages = {
   photoIds: { MIN_ITEMS: "แนบรูปหลังซ่อมอย่างน้อย 1 รูป", MAX_ITEMS: "แนบได้สูงสุด 5 รูป", INVALID: "มีรูปที่อัปโหลดไม่สำเร็จ ลองใหม่หรือลบรูปนั้น" },
   contractorRating: { REQUIRED: "ให้คะแนนช่างภายนอก", INVALID: "ให้คะแนนช่างภายนอก" },
   contractorRatingComment: { TOO_LONG: "ไม่เกิน 500 ตัวอักษร" },
+  // CR-062
+  costType: { REQUIRED: "เลือกประเภทค่าใช้จ่าย", INVALID: "เลือกประเภทค่าใช้จ่าย" },
+  costBudget: { REQUIRED: "กรอก Budget", INVALID: "กรอกจำนวนเงินมากกว่า 0 ทศนิยมไม่เกิน 2 ตำแหน่ง" },
+  costPoNo: { REQUIRED: "กรอกเลขที่ IO", TOO_LONG: "ไม่เกิน 30 ตัวอักษร" },
 };
 
 /** S08 confirm + send back. */
@@ -157,6 +183,18 @@ export const followFieldMessages: FieldMessages = {
 };
 
 /** Hand-over dialog (#24, `_common.md` §7). */
+/** #37 อัปเดตความคืบหน้า (CR-059). */
+export const progressFieldMessages: FieldMessages = {
+  note: { REQUIRED: "กรุณาเขียนความคืบหน้า", TOO_LONG: "ไม่เกิน 500 ตัวอักษร" },
+  photoIds: { MAX_ITEMS: "แนบได้สูงสุด 5 รูป", INVALID: "มีรูปที่อัปโหลดไม่สำเร็จ ลองใหม่หรือลบรูปนั้น" },
+};
+
+/** #44 ปิดงานทีม (CR-079). */
+export const teamCloseFieldMessages: FieldMessages = {
+  note: { REQUIRED: "กรุณาบอกสิ่งที่ทีมทำ", TOO_LONG: "ไม่เกิน 500 ตัวอักษร" },
+  photoIds: { MIN_ITEMS: "แนบรูปหลังทำอย่างน้อย 1 รูป", MAX_ITEMS: "แนบได้สูงสุด 5 รูป", INVALID: "มีรูปที่อัปโหลดไม่สำเร็จ ลองใหม่หรือลบรูปนั้น" },
+};
+
 export const handoverFieldMessages: FieldMessages = {
   reason: { REQUIRED: "กรุณาใส่เหตุผล", TOO_LONG: "ไม่เกิน 500 ตัวอักษร" },
 };

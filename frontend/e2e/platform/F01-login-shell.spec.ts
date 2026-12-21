@@ -1,5 +1,6 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import { psql } from "../settings/people";
 
 // Stage 0 smoke: F01 login gate → app shell, profile, role switcher (F01-B).
 const auth = (role: string) => path.join(__dirname, "..", ".auth", `${role}.json`);
@@ -72,20 +73,34 @@ test.describe("employee session", () => {
     await expect(page.getByText("คุณกำลังใช้ผู้ใช้ตัวอย่างในโหมดทดสอบ")).toBeVisible();
     await expect(page.getByText("หมวดงานที่รับผิดชอบ")).toHaveCount(0);
   });
+
+  test("owner 2026-12-11: the SSO picture replaces the initials in the account button and on the profile", async ({ page }) => {
+    const dot = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    psql(`UPDATE platform.users SET picture_url = '${dot}' WHERE employee_code = 'DEMO-EMPLOYEE'`);
+    try {
+      await page.goto("/profile");
+      await expect(page.getByRole("button", { name: /เมนูบัญชี วรรณา สุขประเสริฐ/ }).locator(`img[src="${dot}"]`)).toBeVisible();
+      await expect(page.getByRole("main").locator(`img[src="${dot}"]`).filter({ visible: true }).first()).toBeVisible();
+    } finally {
+      psql(`UPDATE platform.users SET picture_url = NULL WHERE employee_code = 'DEMO-EMPLOYEE'`);
+    }
+  });
 });
 
 test.describe("role switcher", () => {
   test.use({ storageState: async ({}, provide, testInfo) => provide(auth(`switch-${testInfo.project.name}`)) });
 
-  test("switching to technician reloads Home as the technician demo user", async ({ page }) => {
+  // repair CR-066: no technician role — the switcher has no ช่างเทคนิค; switch to หัวหน้าแม่บ้าน instead.
+  test("switching to housekeeper lead reloads Home as that demo user; no ช่างเทคนิค in the switcher", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: /กำลังดูในบทบาท: พนักงานทั่วไป/ }).click();
-    await page.getByRole("radio", { name: /ช่างเทคนิค/ }).click();
+    await expect(page.getByRole("radio", { name: /ช่างเทคนิค/ })).toHaveCount(0);
+    await page.getByRole("radio", { name: /หัวหน้าแม่บ้าน/ }).click();
     await page.getByRole("button", { name: "สลับบทบาท" }).click();
-    await expect(page.getByText("กำลังดูในบทบาท ช่างเทคนิค")).toBeVisible();
+    await expect(page.getByText("กำลังดูในบทบาท หัวหน้าแม่บ้าน")).toBeVisible();
     await page.goto("/profile");
-    await expect(page.getByText("ธนากร พึ่งบุญ").filter({ visible: true }).first()).toBeVisible();
-    await expect(page.getByText("หมวดงานที่รับผิดชอบ")).toBeVisible();
+    await expect(page.getByText("มาลี ทองดี").filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("หมวดงานที่รับผิดชอบ")).toHaveCount(0);
   });
 });
 

@@ -8,6 +8,8 @@ Status: APPROVED (2026-10-16) — user approved screens + plan; visual style fol
 
 ## Conventions used here (from architecture.md)
 
+Approved AOK GET routes additionally require server-only `X-Bambam-Api-Key` plus `X-Bambam-Sso-Id-Token` / `X-Bambam-Sso-Access-Token`, obtained by local SSO and verified by production. Current permissions/visibility follow the signed-in person; the API key alone never selects a user. Business writes return `403 AOK_READ_ONLY`, rejected keys return `401 AOK_CREDENTIAL_REJECTED`, and missing/expired sessions return `401 UNAUTHENTICATED`. Local `is_aok=true` forwards reads without a local DB. See repair CR-086, shared architecture and `deploy/AOK.md`. (repair CR-086)
+
 - Success `{ "data": … }`, lists add `"meta": { "page", "pageSize", "total" }`. Error `{ "error": { "code", "message", "fields" } }`.
 - `camelCase` JSON, RFC 3339 UTC times, UUID ids (D-021), list query `page`, `pageSize` (default 20, max 100), `q`.
 - Field errors: `400 VALIDATION_FAILED` with `fields: { "<field>": "<CODE>" }`; codes `REQUIRED`, `TOO_LONG`, `INVALID`, `OUT_OF_RANGE`.
@@ -29,6 +31,10 @@ Status: APPROVED (2026-10-16) — user approved screens + plan; visual style fol
 Defined in code (BR-F29-1). Each module registers its own list; platform aggregates them. Seed copy and defaults: `01-users.md` → Permission catalog; card / column labels: `ui/screens/S24-roles-permissions.md`.
 
 `repair.ticket.view_all` · `repair.ticket.work` · ~~`repair.ticket.set_priority`~~ (removed by repair CR-015: no ticket-level priority change) · `repair.ticket.close_any` · `repair.ticket.team_handle` · `repair.ticket.handover_any` · `repair.contractor.manage` · `repair.overview.view`
+
+**repair CR-059 (2026-11-23):** new key `repair.ticket.update_progress` (catalog group `งานแจ้งซ่อม`, after `repair.ticket.work`; label `อัปเดตความคืบหน้างาน`, description `ส่งข้อความและรูปความคืบหน้าระหว่างซ่อม ผู้แจ้งและผู้ติดตามเห็นในหน้างาน`). Seeded to every role holding `repair.ticket.work` and to `admin`; the matrix version is bumped. Non-settings key, so G3 does not apply.
+
+**repair CR-065 (2026-12-01):** new key `repair.ticket.transfer` (catalog group `งานแจ้งซ่อม`, after `repair.ticket.close_any`; label `โยกงาน`, description `โยกงานให้ Admin คนอื่น และรับหรือไม่รับงานที่ถูกโยกมา`). Seeded to `admin` (Superadmin has every key); the matrix version is bumped. Non-settings key, so G3 does not apply.
 
 **CR-006 (2026-10-29):** new keys `repair.ticket.report` (repair create ticket, follow, QR prefill), `repair.building3d.view` (S29 3D / site-view data; also needs `repair.overview.view`), `car_booking.use`, `room_booking.use` (declared by platform as the system "การเข้าใช้บริการ" until those modules exist), `settings.users.view` (users list / detail read-only). Settings keys are **stored and tickable** — the "fixed" section below and `FIXED_PERMISSION` no longer apply to them. New error `403 PERMISSION_GUARD` (`details.rule`: `OWN_ROLE` · `SUPER_ADMIN` · `ESCALATION`) on matrix save (#7), role create / copy / delete, and user role change. Audit list: S26 sends `pageSize=20`. (CR-006)
 
@@ -113,6 +119,8 @@ Permission column (CR-001): `loc` = `settings.locations.manage` · `asset` = `se
 | 55 | PATCH | `/api/v1/settings/building-types/{id}` | rename / (de)activate a building type (CR-005) | loc | 4P |
 | 56 | GET | `/api/v1/settings/assets/labels?buildingId=&floorId=&roomId=` | active assets to print QR labels for (CR-007, repair CR-036) | asset | repair 5B |
 | 57 | POST | `/api/v1/settings/assets/labels/printed` | record that labels were printed (snapshot) (CR-007) | asset | repair 5B |
+| 58 | GET | `/api/v1/settings/categories/{id}/admins` | the category's Admin ผู้ดูแล + every Admin to pick from (repair CR-065) | cat | repair CR-065 |
+| 59 | PUT | `/api/v1/settings/categories/{id}/admins` | replace the category's Admin ผู้ดูแล; mails added / removed Admins (repair CR-065) | cat | repair CR-065 |
 
 ---
 
@@ -458,6 +466,12 @@ Image bytes with its content type, `Cache-Control: private, max-age=86400` (the 
 ### 35. DELETE /api/v1/settings/categories/{id} — 204 with its unused symptoms; 409 `IN_USE`.
 ### 36. PUT /api/v1/settings/categories/order — order body.
 
+### 58. GET /api/v1/settings/categories/{id}/admins (repair CR-065)
+`{ "data": { "admins": [ <PersonRef> ], "candidates": [ <PersonRef> + { "categoryCount": 2 } ] } }` — `admins` = this category's Admin ผู้ดูแล (by name); `candidates` = every active user whose role has `repair.ticket.transfer`; demo users only while the role switcher is on (repair CR-068) (by name). 404 `CATEGORY_NOT_FOUND`.
+`Category` (#32) gains `"adminCount": 1` and `"admins": [ <PersonRef> ]` for the S22 panel.
+### 59. PUT /api/v1/settings/categories/{id}/admins (repair CR-065)
+Request `{ "userIds": ["e7…"] }` (0…50, distinct) → 200 same body as #58. In one transaction: replace `repair.category_admins` rows · one audit row `category_admins_change` (`{ added: [names], removed: [names] }`; none when nothing changed) · queue one e-mail per added and per removed Admin, never the caller (BR-F27-4). Errors: 400 `VALIDATION_FAILED` (`userIds` INVALID / TOO_MANY) · 404 `CATEGORY_NOT_FOUND` · 422 `ADMIN_INVALID` (a user is not an active `admin`; Thai `มีผู้ใช้ที่ไม่ใช่ Admin แล้ว โหลดรายชื่อใหม่`).
+
 ### 37. GET /api/v1/settings/categories/{id}/symptoms → `{ "data": [ <MasterItem> + { "sortOrder": 1 } ] }`
 ### 38. POST /api/v1/settings/categories/{id}/symptoms — `{ "name": "แอร์ไม่เย็น" }` → 201. 409 `NAME_TAKEN` (same category).
 ### 39. PATCH /api/v1/settings/symptoms/{id} · 40. DELETE /api/v1/settings/symptoms/{id} · 41. PUT /api/v1/settings/categories/{id}/symptoms/order — as above (`SYMPTOM_NOT_FOUND`). No `categoryId` in PATCH (F27: no move).
@@ -468,6 +482,32 @@ Image bytes with its content type, `Cache-Control: private, max-age=86400` (the 
 ### 42. GET /api/v1/settings/contractor-types → all, Thai name order.
 ### 43. POST /api/v1/settings/contractor-types — `{ "name": "ลิฟต์" }` → 201. 409 `NAME_TAKEN` (case-insensitive, D-041).
 ### 44. PATCH /api/v1/settings/contractor-types/{id} · 45. DELETE /api/v1/settings/contractor-types/{id} — as above (`CONTRACTOR_TYPE_NOT_FOUND`; `inUse` = linked to any contractor).
+
+### 60. GET /api/v1/settings/repair-options (repair CR-066) → `{ "data": { "sendBackEnabled": true, "updatedAt": "…" | null, "updatedBy": <PersonRef> | null } }`
+`settings.repair_options.manage` (default `admin`, `super_admin`). Page ตั้งค่างานซ่อม (`/settings/repair-options`, menu การให้บริการ).
+
+### 61. PUT /api/v1/settings/repair-options (repair CR-066) — `{ "sendBackEnabled": false, "updatedAt": "…" }` → 200 as #60
+400 `sendBackEnabled: REQUIRED | INVALID` (boolean) · 409 `VERSION_CONFLICT` (stale `updatedAt`). A real change is audited: action `update`, entity `repair_option`, `changes: [{ field: "sendBackEnabled", before: "เปิด", after: "ปิด" }]`.
+
+### 62. GET /api/v1/settings/email-rules (repair CR-067) → `{ "data": { "cells": { "progress.subscriber": true, … }, "noOwnerFallback": "all_admins" | "none", "sendBackEnabled": true, "updatedAt": "…" | null, "updatedBy": <PersonRef> | null } }`
+`settings.repair_options.manage`. `cells` = every configurable cell `"<group>.<relationship>"` (catalog, labels, locked / not-allowed cells: `frontend/src/lib/repair-email-rules.ts`). No stored row → defaults (all on, `all_admins` = the CR-063 / CR-065 behaviour). Shown on ตั้งค่างานซ่อม → อีเมลแจ้งเตือน.
+
+### 63. PUT /api/v1/settings/email-rules (repair CR-067) — `{ "cells": { "closed.reporter": false }, "noOwnerFallback": "all_admins", "updatedAt": "…" | null }` → 200 as #62
+`cells` may be partial (missing keys keep their value). 400 `cells: REQUIRED | INVALID`, `cells.<key>: NOT_CONFIGURABLE` (locked, not allowed or unknown) `| INVALID` (not boolean), `noOwnerFallback: REQUIRED | INVALID` · 409 `VERSION_CONFLICT`. A real change is audited: action `update`, entity `repair_option`, id `repair.email_rules`, name `อีเมลแจ้งเตือน`, `changes: [{ field: "ปิดงาน · ผู้แจ้ง", before: "ส่ง", after: "ไม่ส่ง" }, { field: "หมวดที่ไม่มี Admin ผู้ดูแล", before: "ส่งถึง Admin ทุกคน", after: "ไม่ต้องส่ง" }]`.
+
+### 64. GET /api/v1/settings/email-rules/preview?group=resolved&relationship=reporter (repair CR-067) → `{ "data": { "subject": "…", "html": "<!doctype html>…" } }`
+A sample of that mail rendered with the real template from made-up data (images as `cid:<file>@bambam`; the screen points them at `/email/<file>`). 400 `group / relationship: REQUIRED | INVALID`, `relationship: NOT_SENT` (a not-allowed cell).
+
+### 65. GET /api/v1/settings/email-cc (repair CR-072) → `{ "data": { "categories": [{ "id", "name", "icon", "isActive", "emails": ["a@x.co"], "slaEmails": ["b@x.co"] }], "updatedAt": "…" | null, "updatedBy": <PersonRef> | null } }`
+`settings.repair_options.manage`. Copy (CC) addresses per category, stored in `platform.app_settings` `repair.email_cc`; active categories only (closed ones are not listed, owner 2026-12-08). Shown on the settings page อีเมลแจ้งเตือน (`/settings/email`, CR-072 — #62 / #63 moved there from ตั้งค่างานซ่อม). Every ticket e-mail action of that category (and the 24 h reminder) puts them on one message (the Admin's, else the first); transfer mails never carry them.
+
+### 66. PUT /api/v1/settings/email-cc (repair CR-072) — `{ "byCategory"?: { "<category id>": ["a@x.co"] }, "slaByCategory"?: { "<category id>": ["b@x.co"] }, "updatedAt": "…" | null }` → 200 as #65 · (repair CR-084) `slaByCategory` = the SLA reminder CC from T + 1 / T + n, separate from `byCategory` (every ticket mail); at least one map (`byCategory` REQUIRED otherwise); errors keyed `slaByCategory.<id>` like `byCategory.<id>`
+Only the categories sent are replaced (`[]` clears one); duplicates (case-insensitive) dropped. 400 `byCategory: REQUIRED | INVALID`, `byCategory.<id>: CATEGORY_NOT_FOUND | INVALID | INVALID_EMAIL | MAX_ITEMS` (10 per category) · 409 `VERSION_CONFLICT`. A real change is audited: action `update`, entity `repair_option`, id `repair.email_cc`, name `สำเนาอีเมล (CC) ตามหมวดงาน`, `changes: [{ field: "CC · ระบบปรับอากาศ", before: "—", after: "a@x.co" }]`.
+
+### ~~67. GET / 68. PUT /api/v1/settings/sla~~ — removed (repair CR-076, owner 2026-12-09)
+The ตั้งค่า SLA page (CR-074) is gone: SLA = the expected date the technician sets on each job. Both routes answer 404. The SLA reminder conditions are shown read-only on อีเมลแจ้งเตือน (`/settings/email#sla-reminder`).
+
+**Role create (#2) since repair CR-066:** `copyFromRoleId` = the Superadmin role → 403 `PERMISSION_GUARD` rule `SUPER_ADMIN` for every caller (also Superadmin).
 
 ---
 

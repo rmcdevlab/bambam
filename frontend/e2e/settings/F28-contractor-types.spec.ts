@@ -33,6 +33,7 @@ test.describe("super_admin", () => {
       await dialog.getByLabel("ชื่อประเภท").fill(` ${name} `);
       await dialog.getByRole("button", { name: "เพิ่มประเภท" }).click();
       await expect(dialog.getByText("ชื่อนี้มีอยู่แล้ว")).toBeVisible();
+      page.once("dialog", (d) => void d.accept()); // CR-057: closing with input asks first
       await dialog.getByRole("button", { name: "ยกเลิก" }).click();
 
       // deactivate
@@ -43,7 +44,7 @@ test.describe("super_admin", () => {
       await expect(page.getByText(`ปิดใช้งาน "${name}" แล้ว`)).toBeVisible();
       await expect(row).toHaveCount(0);
 
-      const tech = await browser.newContext({ storageState: auth("technician"), baseURL });
+      const tech = await browser.newContext({ storageState: auth("admin"), baseURL });
       const picker = async () => ((await (await tech.request.get("/api/v1/repair/contractor-types")).json()).data as { name: string }[]).map((t) => t.name);
       expect(await picker()).not.toContain(name);
       // the technician types the name in the assess sheet → the same type comes back active

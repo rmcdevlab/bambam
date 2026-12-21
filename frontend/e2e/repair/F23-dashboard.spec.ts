@@ -6,6 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 // Runs against the real API (migration 20261020000001: อาคาร 1, 6 floors with traced rooms).
 // CR-027 (migration 20261029000002): S29 opens on the campus site view; อาคาร 2 (4 floors) opens like อาคาร 1.
 // CR-030 (migration 20261029000003): อาคาร 3 / 4, TrialMix, โรงอาหาร, ห้องประชุม 60 ปี open the same way.
+// CR-058 (migration 20261122000001): TrialMix switched off — no block, no marker.
 // CR-031 (migration 20261030000001): the nine Riverside buildings too (side 2).
 const auth = (role: string) => path.join(__dirname, "..", ".auth", `${role}.json`);
 const API = "/api/v1/repair";
@@ -15,7 +16,7 @@ type Stats = { mode: string; frames: number; calls: number; triangles: number; g
 const stats = (page: Page) => page.evaluate(() => (window as unknown as { __s29Engine: { stats: () => Stats } }).__s29Engine.stats());
 
 /** CR-031: Riverside buildings sit on side 2 of the site view. */
-const RIVERSIDE = /Riverside|CCTC|Warehouse|โรงเรือน/;
+const RIVERSIDE = /Riverside|CCTC|Warehouse|โรงเรือน|โกดังประตู/; // CR-071: โกดังประตู 4
 const marker = (name: string) => new RegExp(`^${name.replace(/[()]/g, "\\$&")} งานค้าง`);
 /** CR-051: the side is picked in the S29 toolbar select (ภาพรวม mode) — "ทุกอาคาร · ฝั่ง …". */
 async function pickSide(page: Page, side: "ฝั่งสำนักงานใหญ่" | "ฝั่ง Riverside") {
@@ -52,8 +53,9 @@ test.describe("admin", () => {
     const s11 = (await (await page.request.get(`${API}/tickets/counts?scope=all`)).json()).data;
     expect(overview.counts.awaitingAssessment).toBe(s11.awaitingAssessment);
     expect(overview.counts.inRepair).toBe(s11.inRepair);
+    expect(overview.counts.awaitingDate).toBe(s11.awaitingDate); // CR-081 รอประเมินงาน
     expect(overview.counts.awaitingRating).toBe(s11.resolved);
-    expect(overview.counts.open).toBe(s11.inProgress + s11.resolved);
+    expect(overview.counts.open).toBe(s11.inProgress + s11.resolved + (s11.teamWorking ?? 0)); // CR-079: open team jobs are open too
 
     const tile = (label: string) => page.getByRole("link").filter({ hasText: label });
     await expect(tile("งานค้างทั้งหมด")).toContainText(String(overview.counts.open));
@@ -65,7 +67,7 @@ test.describe("admin", () => {
     await expect(page.getByText("ข้อมูลตัวอย่าง")).toHaveCount(0);
 
     await repair.getByRole("link").filter({ hasText: "รับเรื่อง" }).click();
-    await expect(page).toHaveURL(/\/repair\/admin\/queue\?tab=assess/, { timeout: 60_000 }); // dev compiles the route on first visit
+    await expect(page).toHaveURL(/\/repair\/admin\/queue\?status=assess/, { timeout: 60_000 }); // dev compiles the route on first visit
   });
 
   test("AC2: อาคาร 1 shows 6 floors, a floor opens its plan with rooms, back to the building", async ({ page, isMobile }) => {
@@ -110,7 +112,7 @@ test.describe("admin", () => {
     const card = await openBuilding(page, "อาคาร 1");
     const overview = (await (await api.get(`${API}/admin/overview`)).json()).data;
     const f3 = overview.buildings.find((b: { name: string }) => b.name === "อาคาร 1").floors.find((f: { level: number }) => f.level === 3);
-    expect(f3.steps.awaitingAssessment + f3.steps.inRepair + f3.steps.awaitingRating).toBe(f3.openCount);
+    expect(f3.steps.awaitingAssessment + f3.steps.awaitingDate + f3.steps.inRepair + f3.steps.awaitingRating).toBe(f3.openCount);
     const badge = card.getByRole("button", { name: /^ชั้น 3 งานค้าง \d+:/ });
     await expect(badge).toHaveAccessibleName(new RegExp(`งานค้าง ${f3.openCount}:.*รับเรื่อง ${f3.steps.awaitingAssessment}`));
 
@@ -135,7 +137,7 @@ test.describe("admin", () => {
     const site = page.locator(SITE);
     await expect(site.locator("canvas")).toBeVisible({ timeout: 60_000 });
     const overview = (await (await page.request.get(`${API}/admin/overview`)).json()).data;
-    expect(overview.site).toHaveLength(16);
+    expect(overview.site).toHaveLength(18); // CR-058: TrialMix's block (map no. 5) removed; CR-070: โรงตาข่าย (map no. 19); CR-071: โกดังประตู 4, สถานพยาบาล (20, 21)
     // CR-028: one side at a time
     const side1 = overview.site.filter((b: { side: number }) => b.side === 1).length;
     await expect(site.getByText(new RegExp(`^ฝั่งสำนักงานใหญ่ · ${side1} อาคาร · งานค้าง`))).toBeVisible();
@@ -187,8 +189,8 @@ test.describe("admin", () => {
     await expect(card.getByText(/4 ชั้น · งานค้าง/)).toBeVisible();
     await picker.getByRole("button", { name: /^ชั้น 2 / }).click();
     await expect(card.getByText(/ชั้น 2 · งานค้าง/)).toBeVisible();
-    await expect(card).toContainText("ทีม Marketing and Branding", { timeout: 15_000 }); // model load + lift + plan build
-    await expect(card).toContainText("99 ตร.ม.");
+    await expect(card).toContainText("Key Account Management2", { timeout: 15_000 }); // model load + lift + plan build (CR-082: merged room)
+    await expect(card).toContainText("144 ตร.ม."); // CR-082: Key Account Management2 (24 × 6 m)
     await expect(card).toContainText("พื้นที่ส่วนกลาง");
     await card.getByRole("button", { name: "ภาพอาคาร" }).click();
     await expect(card.getByText(/4 ชั้น · งานค้าง/)).toBeVisible();
@@ -197,21 +199,23 @@ test.describe("admin", () => {
   });
 
   for (const [name, floors, room] of [
-    ["อาคาร 3", 1, "RMC Excellence โรงซ่อมอุปกรณ์"],
+    ["อาคาร 3", 2, "RMC Excellence โรงซ่อมอุปกรณ์"], // CR-069: floor 2
     ["อาคาร 4", 2, "อ.4 ห้อง 101"],
-    ["อาคาร TrialMix และห้องทดสอบหินทราย", 1, "RMC METRO ห้องทดสอบหินทราย"],
     ["โรงอาหาร", 1, "พื้นที่ส่วนกลาง"],
     ["ห้องประชุม 60 ปี", 1, "ห้องละมาด"],
     // CR-031: the Riverside side
     ["อาคาร Riverside อเนกประสงค์", 1, "ห้อง Fitness"],
     ["อาคาร Riverside 1", 2, "น.SSB ชั้น 1"],
-    ["อาคาร Riverside 2", 2, "น.SSB ห้องติดตั้ง"],
+    ["อาคาร Riverside 2", 2, "SSB ออกแบบและติดตั้ง"], // CR-069
     ["อาคาร Riverside 3", 2, "น.SSB ชั้น 1"],
     ["อาคาร CCTC", 2, "น.I&T 2"],
     ["CPAC Warehouse 1 (3D print)", 1, "น.3D Printing"],
+    ["CPAC Warehouse โรงตาข่าย", 1, "RMC Metro 1"], // CR-070
     ["CPAC Warehouse 2", 1, "บ.เท็กซ์พลอร์"],
-    ["CPAC Warehouse 3", 1, "SCG Express"],
+    ["CPAC Warehouse 3", 1, "บจก.เมคเซนต์ เอ็กซ์เพรส"],
     ["อาคารโรงเรือน CPAC", 1, "โรงเรือนเพาะปลูก"],
+    ["โกดังประตู 4", 1, "อรพรรณ"], // CR-071
+    ["อาคารสถานพยาบาล", 1, "น.HR"], // CR-071
   ] as const) {
     test(`CR-030 AC1: ${name} → ${floors} floor(s) → floor 1 plan with its rooms → back to the site`, async ({ page, isMobile }) => {
       test.skip(isMobile, "3D is desktop only");
@@ -229,6 +233,28 @@ test.describe("admin", () => {
       await expect(page.locator(SITE).getByText(new RegExp(`^${side} · \\d+ อาคาร`))).toBeVisible();
     });
   }
+
+  test("CR-071: the common area's highlight leaves out the restrooms inside it (Riverside 1 ชั้น 1)", async ({ page, isMobile }) => {
+    test.skip(isMobile, "3D is desktop only");
+    test.slow();
+    const card = await openBuilding(page, "อาคาร Riverside 1");
+    await card.getByRole("group", { name: "เลือกชั้น" }).getByRole("button", { name: /^ชั้น 1 / }).click();
+    await expect(card).toContainText("น.SSB ชั้น 1", { timeout: 15_000 });
+    // common area 24 × 10 m minus ห้องน้ำชาย + ห้องน้ำหญิง (4 × 6.8 m each) = 185.6 m²
+    const lit = await page.evaluate((id) => {
+      type Geo = { index: { array: ArrayLike<number> } | null; attributes: { position: { array: ArrayLike<number> } } };
+      const e = (window as unknown as { __s29Engine: { plan: { highlights: Map<string, { geometry: Geo }> } } }).__s29Engine;
+      const g = e.plan.highlights.get(id)!.geometry, p = g.attributes.position.array;
+      const idx = g.index ? Array.from(g.index.array) : Array.from({ length: p.length / 3 }, (_, i) => i);
+      let a = 0;
+      for (let i = 0; i < idx.length; i += 3) {
+        const [x1, z1, x2, z2, x3, z3] = [idx[i], idx[i + 1], idx[i + 2]].flatMap((k) => [p[k * 3], p[k * 3 + 2]]);
+        a += Math.abs((x2 - x1) * (z3 - z1) - (x3 - x1) * (z2 - z1)) / 2;
+      }
+      return a;
+    }, "c031e000-0000-4000-8000-000000070199");
+    expect(lit).toBeCloseTo(185.6, 1);
+  });
 
   test("CR-027 AC3 / CR-028: budget — a side ≤ 20k triangles, no frames while idle, GPU memory flat over 10 enter / leave cycles", async ({ page, isMobile }) => {
     test.skip(isMobile, "3D is desktop only");
@@ -300,7 +326,7 @@ test.describe("admin", () => {
 });
 
 
-for (const role of ["employee", "technician"]) {
+for (const role of ["employee"]) { // CR-066: no technician role
   test.describe(role, () => {
     test.use({ storageState: auth(role) });
 

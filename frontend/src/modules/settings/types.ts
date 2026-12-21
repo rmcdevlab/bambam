@@ -125,6 +125,8 @@ export type UserSummary = {
   employeeCode: string;
   name: string;
   email: string | null;
+  /** SSO picture, null → initials (owner 2026-12-11). */
+  pictureUrl?: string | null;
   department: string | null;
   position: string | null;
   role: RoleRef;
@@ -159,10 +161,14 @@ export type UserDetail = UserSummary & {
 
 export type AuditAction =
   | "create" | "update" | "deactivate" | "activate" | "delete" | "reorder"
-  | "role_change" | "permissions_change" | "floor_plan_upload" | "floor_plan_delete";
+  | "role_change" | "permissions_change" | "floor_plan_upload" | "floor_plan_delete"
+  /** repair CR-065: Admin ผู้ดูแล of a category (`changes[0]` = { field: "admins", added, removed }). */
+  | "category_admins_change";
 
 export type AuditEntityType =
-  | "building" | "floor" | "room" | "category" | "symptom" | "contractor_type" | "role" | "user" | "asset" | "asset_type" | "building_type";
+  | "building" | "floor" | "room" | "category" | "symptom" | "contractor_type" | "role" | "user" | "asset" | "asset_type" | "building_type"
+  /** repair CR-066: ตั้งค่างานซ่อม (the send-back switch). */
+  | "repair_option";
 
 /** One `changes` item: `{field, before, after}` or (permissions) `{field, added, removed}`. */
 export type AuditChange = { field: string; before?: string; after?: string; added?: string[]; removed?: string[] };
@@ -340,7 +346,13 @@ export type CategoryAdmin = MasterItem & {
   buildingTypeIds: string[];
   symptomCount: number;
   activeSymptomCount: number;
+  /** repair CR-065: Admin ผู้ดูแล (by name); absent in older mocks. */
+  admins?: PersonRef[];
+  adminCount?: number;
 };
+
+/** repair CR-065 #58 / #59: a category's Admin ผู้ดูแล + every Admin to pick from. */
+export type CategoryAdmins = { admins: PersonRef[]; candidates: (PersonRef & { categoryCount: number })[] };
 
 /** #37–#41 item. */
 export type SymptomAdmin = MasterItem & { categoryId: string; sortOrder: number; priority: Priority };
@@ -396,3 +408,31 @@ export type SettingsErrorCode =
   | "CATEGORY_NOT_FOUND"
   | "SYMPTOM_NOT_FOUND"
   | "CONTRACTOR_TYPE_NOT_FOUND";
+
+/** repair CR-066 #60 / #61: ตั้งค่างานซ่อม — the send-back switch. `updatedAt` is sent back on save (VERSION_CONFLICT). */
+export type RepairOptions = { sendBackEnabled: boolean; updatedAt: string | null; updatedBy: PersonRef | null };
+
+/**
+ * repair CR-067 #62 / #63: อีเมลแจ้งเตือน — on/off of each configurable cell (`"<group>.<relationship>"`, catalog in
+ * `lib/repair-email-rules.ts`), what happens when a category has no Admin, and the send-back switch (for the note on
+ * the ส่งกลับให้แก้ row). `updatedAt` is sent back on save (VERSION_CONFLICT).
+ */
+export type EmailRules = {
+  cells: Record<string, boolean>;
+  noOwnerFallback: "all_admins" | "none";
+  sendBackEnabled: boolean;
+  updatedAt: string | null;
+  updatedBy: PersonRef | null;
+};
+export type SaveEmailRulesInput = { cells: Record<string, boolean>; noOwnerFallback: EmailRules["noOwnerFallback"]; updatedAt: string | null };
+/** #64: a sample mail of one row × column. */
+export type EmailPreview = { subject: string; html: string };
+
+/** repair CR-072 #65 / #66: สำเนาอีเมล (CC) ตามหมวดงาน — each category's copy addresses (max 10). `updatedAt` is sent back on save. */
+/** `emails` = CC on every ticket mail of the category (CR-072) · `slaEmails` = CC on the SLA reminder from T + 1 (CR-084). */
+export type EmailCcCategory = { id: string; name: string; icon: string; isActive: boolean; emails: string[]; slaEmails: string[] };
+export type EmailCc = { categories: EmailCcCategory[]; updatedAt: string | null; updatedBy: PersonRef | null };
+/** Only the categories sent are replaced; `[]` clears one. Errors: VALIDATION_FAILED (`byCategory.<id>` INVALID_EMAIL / MAX_ITEMS / CATEGORY_NOT_FOUND), VERSION_CONFLICT. */
+/** At least one map; the categories sent are replaced in that list (CR-084: `slaByCategory`). */
+export type SaveEmailCcInput = { byCategory?: Record<string, string[]>; slaByCategory?: Record<string, string[]>; updatedAt: string | null };
+

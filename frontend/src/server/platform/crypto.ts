@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { jwtVerify } from "jose";
-import type { parseConfig } from "./config";
+import type { authConfig } from "./config";
 export const randomToken = (bytes = 32) => randomBytes(bytes).toString("base64url");
 export const hashToken = (token: string) => createHash("sha256").update(token).digest();
 export const challenge = (verifier: string) => hashToken(verifier).toString("base64url");
@@ -26,7 +26,7 @@ export function verifyFlow(secret: string, value: string, now = Date.now() / 100
   if (!f || typeof f.s !== "string" || !f.s || typeof f.v !== "string" || !f.v || typeof f.n !== "string" || !Number.isFinite(f.e) || f.e < now) throw new Error("Invalid flow");
   return { ...f, n: safeNext(f.n) };
 }
-export async function validateIDToken(raw: string, c: ReturnType<typeof parseConfig>, now = new Date()) {
+export async function validateIDToken(raw: string, c: Pick<ReturnType<typeof authConfig>, "SSO_CLIENT_SECRET" | "SSO_CLIENT_ID" | "SSO_ISSUER" | "clockSkew">, now = new Date()) {
   const { payload } = await jwtVerify(raw, new TextEncoder().encode(c.SSO_CLIENT_SECRET), {
     algorithms: ["HS256"], audience: c.SSO_CLIENT_ID, requiredClaims: ["exp", "sub"],
     clockTolerance: c.clockSkew, currentDate: now,

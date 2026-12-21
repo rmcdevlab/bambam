@@ -6,7 +6,21 @@ Status: APPROVED (2026-10-14) · re-planned by CR-005 (2026-10-15) · re-planned
 
 Approved 2026-11-19. The owner explicitly requested completing all migration stages continuously, then stopping further verification and removing unnecessary files. The Next.js server now owns existing auth, repair and settings APIs, PostgreSQL migrations, photos and maintenance. Go code is removed. Product flows/contracts remain unchanged; existing product stages are separate. Final verification is deferred at the owner's request. See `docs/modules/repair/changes/CR-056-completion.md`. (CR-056)
 
+## Shared auth rework — SSO identity in AOK mode (CR-086)
+
+Status: APPROVED (2026-12-11), owner corrected the SSO exchange location to local; no product-stage advancement. (CR-086)
+
+- [x] Local login/callback/logout use private SSO configuration directly, signed state + PKCE, token validation and the registered localhost origin. No production BAMBAM auth calls. (CR-086)
+- [x] Keep provider tokens in process-local memory behind an opaque cookie; expiry/logout/restart invalidate access, with no local database. (CR-086)
+- [x] Production data reads verify the local SSO proof, synchronize the verified user and reload that person's permissions; API key alone grants no principal. Deny business writes and legacy fixed-user fallback. (CR-086)
+- [x] Remove the rejected production exchange/revocation endpoints. Verify two users, permission reloads, proof validation, local logout, expiry, no-DB startup and local route dispatch. (CR-086)
+- [ ] Roll out production data-read proof verification and complete real-account per-user data/logout UAT. Local SSO no longer depends on production auth endpoints. (CR-086)
+
 ## Before Stage 1 — Stage 0 (platform, `docs/shared/00-platform.md`)
+
+### Shared runtime rework before Stage 6 (CR-061)
+
+Owner approved 2026-11-26, including the Codex backend/docs exception. Implement read-only API mode (`is_aok=true`), key provisioning/rotation and production principal resolution; remove local DB/SSO/startup-job dependencies in this mode; preserve normal runtime. Verify read forwarding/binary photos, rejected writes/keys/routes, permission reloads, no-DB startup, lint/typecheck/build, and document production activation separately. No product stage advancement. (CR-061)
 
 Repair Stage 1 needs: SSO login (S01 `/login`, `/signed-out`), `proxy.ts` gate, `GET /api/v1/me` (P1), AppShell with the role-based sidebar, top bar and `BottomNav` (`ui/screens/_common.md` §1), S14 profile + logout, S15 role switcher + demo users (P2, P3, one seeded demo user per role with the names in `_common.md` §8), design-system tokens, fonts, mascot + logo assets, shared `EmptyState` / `ErrorState` / `ForbiddenState` / `Mascot` / `ServiceIcon` / `ServiceHeader` / `PriorityIndicator`. Bell and Home are placeholders until Stage 7 (Home shows the option-a CTA card + services only).
 
@@ -31,6 +45,7 @@ Repair Stage 1 needs: SSO login (S01 `/login`, `/signed-out`), `proxy.ts` gate, 
 | 5 | สแกน QR ที่อุปกรณ์แล้วได้ฟอร์มที่กรอกไว้ให้ (CR-016: ตาราง assets มาจาก 3D แล้ว เหลือ lookup + สแกน) · QR = `/q/{code}`, ปุ่มสแกนเฉพาะมือถือ (CR-036) | F13-B | S16, S03 (QR banner), S06 / Home scan button (CR-036) | done — accepted 2026-11-02, tag `repair-stage-5` |
 | 5B | **CR-036:** สร้างและพิมพ์ป้าย QR ในแอป — ทีละชิ้น ทั้งห้อง หรือหลายชิ้น (A4 3 × 4) · ป้ายเตือนเมื่อย้าย / เปลี่ยนชื่อหลังพิมพ์ · ล็อกรหัสหลังพิมพ์ | F13-A | settings S30 (new), S20 | done — 2026-11-02 |
 | 5C | **CR-044 rework (UI only):** S03 สลับแปลน / รายชื่อ อยู่แถวหัวข้อห้อง · อาการจัดกลุ่มตามความเร่งด่วน (หัวข้อ pill ตามระดับ แบบเรียบ; ฉุกเฉิน 4 แถบแดง / สูง 3 แถบส้ม ทุกหน้า) · popup ยืนยันก่อนส่งงานสำคัญ (S03 ส่ง / บันทึกงานทีม, S17, S10, S08 ประเมิน / ส่งกลับ, settings S25 เปลี่ยน Role) (CR-044) | F02, F12, F21, F07, settings F15 | S03, S17, S10, S08, settings S25 | accepted 2026-11-16 |
+| CR-065 | **CR-065:** (+ S07 no latest-update card, owner 2026-12-01) โยกงานให้ Admin คนอื่น ผู้รับกดรับงาน (ยืนยัน) หรือไม่รับ · Admin ผู้ดูแลหมวดงานในหน้าตั้งค่า + อีเมลแจ้ง Admin ที่ถูกเพิ่ม / นำออก · อีเมลส่วน Admin ส่งถึงผู้ดูแลงาน → ผู้ดูแลหมวด → ทุกคน | F32, F22, F08-B, BR-F06-5, settings F27, F30 | S07, S11, settings S22, S24, e-mail | built 2026-12-01 (owner: build now, prepare + wire) — waiting for owner acceptance |
 | 6 | หน้าแรกตาม role (CR-016: admin ทำแล้วใน 3D) ~~และแจ้งเตือนเฉพาะตัวพร้อมกระดิ่ง~~ (CR-024) | F01 (Home) ~~, F19-B~~ | S02 ~~, S13, bell~~ | pending |
 | 7 | ~~ภาพรวมองค์กร S27~~ — **replaced by Stage 3D (CR-016)**; left: models for the other buildings when their data arrives | F23 | — | replaced |
 | 8 | ตรวจสิทธิ์ทุก role, edge cases, a11y และความพร้อม UAT | all phase-1 flows | all | pending |
@@ -411,6 +426,19 @@ Frontend only (no API / DB change); Claude builds it (no Codex handoff, D-093). 
 3. Open it → ส่งต่อให้ช่าง with a reason → switch to ช่าง → it is under รอประเมิน
 
 ---
+
+**CR-079 rework (approved 2026-12-09, M — team job: open the case now, add photos and close later)**
+- [x] DB: migration `20261209000002` adds status `team_working`; queries: step CASE, `team` filter, `team_working_count`, `TeamCloseTicket`, duplicates count it as open, dashboard `source=team`
+- [x] Server: #5 `teamHandled.mode` (`open` / `close`), #44 `team-close` (opener or `handover_any`), #24 from `team_working`, no โยกงาน, `allowedActions` `team_close`
+- [x] FE contract: types / mocks / api (`teamCloseTicket`, `team` filter, `teamWorking` count)
+- [x] UI: S03 `ปิดงานเลย | เปิดเคสไว้ก่อน`, S05 open variant, S06 tab ทีมแก้เอง (open + closed), S07 band + ปิดงานทีม dialog + story, S11 tab ทีมกำลังแก้, home count, floor lists
+- [x] e2e: `F04-cr079-team-open.spec.ts` (new) + affected specs
+
+**CR-081 rework (approved 2026-12-09, M — ประเมินความพึงพอใจ wording + step รอประเมินงาน)**
+- [x] Queries: step CASE `awaiting_date` (work_by set, no expected date), `awaiting_date_count` (S11 / overview / floors), `in_repair_count` dated only — no migration
+- [x] Server / FE contract: step enum, `awaitingDate` counts (#7, #27, floors, SLA dashboard), e-mail step text; token `--status-awaiting-date`
+- [x] UI: S11 tab `รอประเมินงาน`, S06 filter, S07 band / progress / timeline, S29 tile + floor lists + 3D colour, SLA dashboard donut slice; wording ประเมินตรวจงาน → ประเมินความพึงพอใจ everywhere
+- [x] e2e: F21-cr072 (step / tab / counts before and after the date), F23 sums + affected wording specs
 
 ## Stage 4P — CR-025 rework: place first, categories by building type (CR-025)
 
@@ -820,6 +848,56 @@ Status: done — accepted 2026-11-02 (prepare + wire in one session, UI by Claud
 2. Show the permission test report and the e2e run
 
 ---
+
+## Stage CR-057 — unsaved-changes warning: browser dialog on every form (CR-057)
+
+Rework after accepted stages (repair + settings + shared UI). Spec: `changes/CR-057.md`.
+
+- [x] Shared `useUnsavedGuard` (page) + `FormDialog` (dialog): `window.confirm` / `beforeunload`, one wording
+- [x] S03, S24: custom leave dialogs removed; S10 page guarded
+- [x] Every form dialog with input (repair + settings) uses `FormDialog`; ยกเลิก goes through the guard
+- [x] e2e updated for the browser dialog
+- [x] Owner accepted 2026-11-22 (`repair-cr-057`). Full e2e on the test stack still to run (PROGRESS open issue)
+
+## Stage CR-059 — progress updates while in progress + app-logo favicon (CR-059)
+
+Rework after accepted stages (repair + one settings permission key + app shell). Spec: `changes/CR-059.md`.
+
+- [x] Favicon (`app/favicon.ico` 16–64 px) + `app/apple-icon.png` from the BAM logo
+- [x] Migration: event `progress_updated`, photo kind `progress`, permission `repair.ticket.update_progress` (work roles + admin), matrix version bump
+- [x] #37 `POST /tickets/{id}/progress` + `allowedActions` `update_progress`; catalog / `PERM` / mocks
+- [x] S07: band button + latest update, timeline cards + dashed add button, dialog, history `โดย`, PDF rows + photos
+- [x] e2e `F21-cr059-progress-updates.spec.ts` written
+- [x] Migration `20261123000001` applied to the `frontend/.env` database (2026-11-23)
+- [x] Full e2e on the test stack (Docker test DB), owner acceptance 2026-11-24 (`repair-cr-059`)
+
+## Stage CR-062–064 — จัดหาผ่าน CPO + เปลี่ยนผู้ซ่อม, ประเภทค่าใช้จ่าย, automatic e-mail (CR-062, CR-063, CR-064)
+
+Rework after accepted stages (repair + platform mail). Specs: `changes/CR-064.md`, `changes/CR-062.md`, `changes/CR-063.md` (part 3 — Admin work categories / moving a job — designed only).
+
+- [x] Migrations `20261130000001` (work_by `cpo`, event `repairer_changed`), `20261130000002` (cost columns), `20261130000003` (`platform.email_outbox`)
+- [x] #9 accepts `cpo`; #38 `POST /tickets/{id}/repairer`; #10 `REPAIRER_REQUIRED` + cost fields; `allowedActions` `change_repairer`; `result.cost` staff-only; route allowlist
+- [x] S17 third choice; S07 band (ระบุผู้ซ่อม / เปลี่ยนผู้ซ่อม), dialog, timeline, info tab; S10 ประเภทค่าใช้จ่าย; S07 / PDF cost (staff)
+- [x] E-mail: outbox queued in the action's transaction, one mail per person per action, recipients per CR-063, SMTP sender (`nodemailer`) after commit + interval, retry / expire; auto-close e-mail
+- [x] e2e `F21-cr064-cpo-repairer`, `F21-cr062-resolve-cost`, `F21-cr063-email`; existing resolve flows send a cost
+- [ ] Owner: SMTP host / port / account / sender address for production; confirm `Budget` = amount in baht
+- [ ] Owner acceptance
+
+## Stage CR-065 — โยกงาน + Admin ผู้ดูแลหมวด (CR-065)
+
+Rework after accepted stages (repair Stage 3, stage CR-062–064, settings Stage 5). Spec: `changes/CR-065.md` (supersedes CR-063 part 3), flows F32 / BR-F06-5 / BR-F08B-2, settings BR-F27-3 / BR-F27-4 / BR-F30-4; screens S07, S11, settings S22, S24; contract repair #39–#43 (+ #6 / #7 / #8), settings #58 / #59. Owner 2026-12-01: build it now (prepare + wire, no Codex round), together with removing the S07 latest-update card.
+
+- [x] Migration `…_repair_cr065_transfer.sql`: `repair.category_admins`, `repair.tickets.owner_admin_id`, `repair.ticket_transfers` (+ one-pending index), event types `transfer_*`, permission `repair.ticket.transfer` (admin; matrix version bump); Down → Up checked in a rolled-back transaction
+- [x] Queries + `npm run db:generate` (LF-normalised); `ListTicketEmailRecipients` Admin branch = owner → category Admins → every Admin
+- [x] Repair service + routes (allowlist): #39–#43, `transfer=to_me` on #6, `transferToMe` on #7, `pendingTransfer` / `ownerAdmin` / `allowedActions` on #8, staff-only transfer events; closing in any way cancels a pending transfer (incl. auto-close)
+- [x] Transfer e-mails (request → receiver, accept / decline → sender, cancel → receiver) + category-change e-mail (added / removed, not the actor) in the CR-063 layout
+- [x] Settings #58 / #59 through repair's `SettingsAdmin` interface; audit `category_admins_change`; `Category` gains `adminCount` / `admins`
+- [x] S07: remove the CR-059 latest-update card from the band (owner 2026-12-01)
+- [x] FE types / mocks / api; UI: S07 band strip + dialogs + info fact + timeline + PDF (staff), S11 `รอคุณรับ` tab + row actions, S22 section + dialog, S24 row
+- [x] e2e: new `F32-cr065-transfer` (send / accept with confirm / decline / cancel / close cancels / 403 / e-mail rows / S11 tab); update `F21-cr063-email`, `F22-admin-tickets`, settings `F27-categories` (+ e-mail rows), `F30-audit`, permission matrix specs
+- [x] typecheck / lint / production build; migration Down → Up (rolled back); full e2e on the Docker test DB (2026-12-01)
+- [ ] `/atlas sync repair` + settings
+- [ ] Owner acceptance
 
 ## Decisions recorded with this plan (DECISIONS.md)
 

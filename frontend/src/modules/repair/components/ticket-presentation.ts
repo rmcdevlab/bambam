@@ -1,24 +1,28 @@
-import type { ClosedReason, Priority, TicketStep, TicketSummary, WorkBy } from "../types";
+import type { ClosedReason, CostType, OwnerAdmin, Priority, TicketCost, TicketStep, TicketSummary, WorkBy } from "../types";
 
 /**
- * Per step (CR-005, wording CR-009 / D-060): แจ้งงาน → รับเรื่อง → กำลังดำเนินการ → (ส่งกลับให้แก้) → เสร็จ →
- * ประเมินตรวจงาน. Badge label + soft colours; `awaiting_rating` reads "รอคุณประเมินตรวจงาน" for the reporter.
+ * Per step (CR-005, wording CR-009 / D-060; CR-081 รอประเมินงาน / ประเมินความพึงพอใจ): แจ้งงาน → รับเรื่อง → (รอประเมินงาน) → กำลังดำเนินการ → (ส่งกลับให้แก้) → เสร็จ →
+ * ประเมินความพึงพอใจ. Badge label + soft colours; `awaiting_rating` reads "รอคุณประเมินความพึงพอใจ" for the reporter.
  */
 export const STEP = {
+  /** CR-079: a team job opened to close later. */
+  team_working: { label: "ทีมกำลังแก้ไข", color: "bg-status-in-progress/10 text-status-in-progress", solid: "bg-status-in-progress", ring: "ring-status-in-progress/15" },
   awaiting_assessment: { label: "รับเรื่อง", color: "bg-status-new/10 text-status-new", solid: "bg-status-new", ring: "ring-status-new/15" },
+  /** CR-081: started without an expected date, until the technician sets one. */
+  awaiting_date: { label: "รอประเมินงาน", color: "bg-status-awaiting-date/10 text-status-awaiting-date", solid: "bg-status-awaiting-date", ring: "ring-status-awaiting-date/15" },
   in_repair: { label: "กำลังดำเนินการ", color: "bg-status-in-progress/10 text-status-in-progress", solid: "bg-status-in-progress", ring: "ring-status-in-progress/15" },
   reworking: { label: "ส่งกลับให้แก้", color: "bg-status-rework/10 text-status-rework", solid: "bg-status-rework", ring: "ring-status-rework/15" },
-  awaiting_rating: { label: "เสร็จ · รอประเมินตรวจงาน", color: "bg-status-resolved/10 text-status-resolved", solid: "bg-status-resolved", ring: "ring-status-resolved/15" },
+  awaiting_rating: { label: "รอประเมินความพึงพอใจ", color: "bg-status-resolved/10 text-status-resolved", solid: "bg-status-resolved", ring: "ring-status-resolved/15" },
   closed: { label: "ปิดงานแล้ว", color: "bg-status-closed/10 text-status-closed", solid: "bg-status-closed", ring: "ring-status-closed/15" },
 } as const satisfies Record<TicketStep, { label: string; color: string; solid: string; ring: string }>;
 
 /** Badge text for this viewer: the reporter is asked directly while it waits for the rating. */
 export function stepLabel(ticket: Pick<TicketSummary, "step" | "awaitingMyConfirmation">) {
-  return ticket.step === "awaiting_rating" && ticket.awaitingMyConfirmation ? "เสร็จ · รอคุณประเมินตรวจงาน" : STEP[ticket.step].label;
+  return ticket.step === "awaiting_rating" && ticket.awaitingMyConfirmation ? "รอคุณประเมินความพึงพอใจ" : STEP[ticket.step].label;
 }
 
 export const CLOSED_LABELS: Record<ClosedReason, string> = {
-  confirmed: "ประเมินตรวจงานแล้ว", auto_closed: "ปิดอัตโนมัติ", team_handled: "ทีมดำเนินการเอง", admin_closed: "Admin ปิดงาน",
+  confirmed: "ประเมินความพึงพอใจแล้ว", auto_closed: "ปิดอัตโนมัติ", team_handled: "ทีมดำเนินการเอง", admin_closed: "Admin ปิดงาน",
 };
 export const PRIORITY_LABELS: Record<Priority, string> = { critical: "ฉุกเฉิน", high: "สูง", medium: "ปกติ", low: "ต่ำ" };
 export const RATING_LABELS = ["", "ต้องปรับปรุง", "พอใช้", "ดี", "ดีมาก", "ยอดเยี่ยม"];
@@ -49,11 +53,12 @@ export const ticketLocation = (ticket: Pick<TicketSummary, "building" | "floor" 
   `${ticket.building.name} ${placeLine(ticket)}`;
 export const ticketHref = (id: string) => `/repair/tickets/${encodeURIComponent(id)}`;
 
-/** "ช่างของบริษัท" / "ช่างภายนอก · แอร์, ไฟฟ้า" (+ contractor name for staff). */
+/** "ช่างของบริษัท" / "ช่างภายนอก · แอร์, ไฟฟ้า" (+ contractor name for staff) / "จัดหาผ่าน CPO" (CR-064). */
 export function workByText(ticket: Pick<TicketSummary, "workBy" | "contractor" | "contractorTypes">) {
   const by: WorkBy | null = ticket.workBy;
   if (!by) return "";
   if (by === "in_house") return "ช่างของบริษัท";
+  if (by === "cpo") return "จัดหาผ่าน CPO";
   const types = ticket.contractorTypes.join(", ");
   return ["ช่างภายนอก", ticket.contractor?.name, types].filter(Boolean).join(" · ");
 }
@@ -95,4 +100,23 @@ export function listDate(value: string, now = new Date()) {
   if (day === dayFormatter.format(new Date(now.getTime() - 86_400_000))) return `เมื่อวาน ${thaiTime.format(date)}`;
   const year = (d: Date) => dayFormatter.formatToParts(d).find((p) => p.type === "year")?.value;
   return year(date) === year(now) ? `${shortDate(value)} ${thaiTime.format(date)}` : shortDate(value, true);
+}
+
+/** CR-062: ประเภทค่าใช้จ่าย labels (S10 radio, S07 result, PDF). */
+export const COST_LABELS: Record<CostType, string> = { ga: "GA", capex: "CAPEX", none: "ไม่มีค่าใช้จ่าย" };
+const baht = new Intl.NumberFormat("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** "GA · 12,500.00 บาท" · "CAPEX · 85,000.00 บาท · IO 4500012345" · "ไม่มีค่าใช้จ่าย" (CR-066: IO, was PO). */
+export function costText(cost: TicketCost) {
+  return [COST_LABELS[cost.type], cost.budget != null && `${baht.format(cost.budget)} บาท`, cost.poNo && `IO ${cost.poNo}`].filter(Boolean).join(" · ");
+}
+
+/**
+ * CR-065 / CR-083 `Admin ผู้ดูแล` as text: the names (the viewer reads "คุณ") and where they come from —
+ * `ตามหมวดงาน` (category Admins), `รับงานโยก` (owner Admin of a moved job) or nobody set (every Admin).
+ */
+export function ownerAdminText(owner: OwnerAdmin, meId?: string): { names: string; source: string; mine: boolean } {
+  if (owner.kind === "all") return { names: "Admin ทุกคน", source: "หมวดนี้ยังไม่มี Admin ผู้ดูแล", mine: true };
+  const mine = owner.admins.some((a) => a.id === meId);
+  const names = [...owner.admins].sort((a, b) => Number(b.id === meId) - Number(a.id === meId)).map((a) => a.id === meId ? `${a.name} (คุณ)` : a.name).join(", ");
+  return { names, source: owner.kind === "owner" ? "รับงานโยก" : "ตามหมวดงาน", mine };
 }

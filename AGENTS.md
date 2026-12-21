@@ -79,7 +79,7 @@ Then wait. After the user accepts: commit, tag `<module>-stage-<n>`, update the 
 A change to anything APPROVED (flow, screen, plan, contract) is a CR. Never edit approved docs silently.
 1. Create `docs/modules/<m>/changes/CR-###.md` from `docs/modules/_template/changes/CR-000-template.md`.
 2. Impact analysis **first**: affected flows, screens, stages (done / pending), API, DB, tests. Size it S / M / L.
-3. Wait for approval.
+3. An explicit user request authorizes the described change. Record its impact and proceed without a second approval request; ask only for unresolved business rules or scope.
 4. Update the source docs and tag changed lines with `(CR-###)`.
 5. S → do it inside the current stage. M → add rework tasks to `03-plan.md`. L → re-plan from the earliest affected stage.
 
@@ -92,8 +92,8 @@ A change to anything APPROVED (flow, screen, plan, contract) is a CR. Never edit
 ## 8. Roles when Claude and Codex share the repo
 
 - **Claude**: discovery, style options, UI spec, plan, API contract, backend, FE types/mocks/API client, wiring, e2e tests, reviews.
-- **Codex**: builds UI from `docs/modules/<m>/ui/HANDOFF.md` against mocks. Does not change backend, contract or docs, except the HANDOFF checklist and "Open questions".
-- During a stage, never edit files the other agent owns (listed in `HANDOFF.md`).
+- **Codex**: may implement UI, backend, contracts, documentation, wiring and tests within the user's requested scope. A UI handoff remains the default when the user invokes that workflow.
+- During a coordinated handoff, respect active file ownership in `HANDOFF.md`; a direct user assignment may override the default role split.
 
 ### Handoff loop (one stage)
 
@@ -104,7 +104,7 @@ The user carries prompts between the agents. Both work in this same repo and rea
 2. **Codex** (the user pastes that prompt): reads `docs/modules/<m>/PROGRESS.md` and `HANDOFF.md`. If HANDOFF is not `READY FOR CODEX` for that stage, stop and tell the user. Otherwise build with `.agents/skills/implement-ui`, then set `Status: UI DONE — Stage <n>, waiting for Claude wire` and tell the user to run `/build-stage <m> <n> wire` in Claude Code.
 3. **Claude** runs `/build-stage <m> <n> wire`: review, connect the real API, e2e, stage report.
 
-HTML mockups (`ui/mockups/*.html`) come from Claude in P3 and are only a visual reference. The real UI is built by Codex in P5. Codex does not write phase documents (P1–P4): flows, screen specs, mockups, plan, contract.
+HTML mockups (`ui/mockups/*.html`) are visual references. Both agents may update phase documents when the user requests work that requires it; keep approved documents and implementation consistent through the CR record.
 
 ## 9. Definition of done
 

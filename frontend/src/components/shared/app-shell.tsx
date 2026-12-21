@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { useTrackNavigation } from "./back-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AppBottomNav, AppNavbar, useTyping } from "./app-navbar";
 import { MeProvider, useMe } from "./me-provider";
@@ -27,6 +28,7 @@ function ShellFrame({ children }: { children: ReactNode }) {
   const state = useMe();
   const pathname = usePathname();
   const typing = useTyping();
+  useTrackNavigation(); // CR-066: lets the back arrow use history when the user came from inside BAMBAM
 
   if (state.status === "loading") return <ShellSkeleton />;
   if (state.status === "error") {

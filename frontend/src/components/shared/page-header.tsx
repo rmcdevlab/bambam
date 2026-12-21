@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import { ChevronLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ServiceHeader } from "./service-header";
@@ -28,9 +28,20 @@ type PageHeaderProps = {
   search?: ReactNode;
   /** Extra content inside the mobile gradient header (e.g. profile avatar). */
   children?: ReactNode;
+  /** CR-066: no visible title (the h1 stays for screen readers); `action` / `search` still show, right-aligned. */
+  hideTitle?: boolean;
 };
 
-export function PageHeader({ title, variant, service = "repair", subtitle, backHref, action, search, children }: PageHeaderProps) {
+export function PageHeader({ title, variant, service = "repair", subtitle, backHref, action, search, children, hideTitle }: PageHeaderProps) {
+  if (hideTitle) {
+    return (
+      <>
+        <h1 className="sr-only">{title}</h1>
+        {action && <div className="flex justify-end px-4 pt-3 lg:hidden">{action}</div>}
+        {search && <div className="hidden justify-end pb-4.5 lg:flex">{search}</div>}
+      </>
+    );
+  }
   return (
     <>
       <div className="lg:hidden">
@@ -68,12 +79,12 @@ function TopBarMobile({ title, backHref, action }: { title: string; backHref?: s
       {backHref ? (
         <Button asChild variant="ghost" size="icon" aria-label="ย้อนกลับ">
           <Link href={backHref}>
-            <ChevronLeft />
+            <ArrowLeft />
           </Link>
         </Button>
       ) : (
         <Button variant="ghost" size="icon" aria-label="ย้อนกลับ" onClick={() => router.back()}>
-          <ChevronLeft />
+          <ArrowLeft />
         </Button>
       )}
       <h1 className={cn("truncate text-center font-heading text-[17px] font-semibold")}>{title}</h1>

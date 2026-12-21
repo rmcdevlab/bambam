@@ -1,11 +1,14 @@
 "use client";
 
+import { appPath } from "@/lib/app-path";
+
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle, Box, Building2, ChevronLeft, ChevronRight, DoorOpen, HardHat, Layers, ListChecks, Search, Shapes, ShieldCheck, Tags, Users,
   type LucideIcon,
+  Wrench,
 } from "lucide-react";
 import { SegmentedControl } from "@/components/shared/segmented-control";
 import { EmptyState, ErrorState, ForbiddenState } from "@/components/shared/states";
@@ -45,6 +48,7 @@ const TYPES = [
 export const ACTION_LABEL: Record<AuditEntry["action"], string> = {
   create: "เพิ่ม", update: "แก้ไข", deactivate: "ปิดใช้งาน", activate: "เปิดใช้งาน", delete: "ลบ", role_change: "เปลี่ยน Role",
   permissions_change: "เปลี่ยนสิทธิ์", floor_plan_upload: "อัปโหลดผังชั้น", floor_plan_delete: "ลบผังชั้น", reorder: "เรียงลำดับ",
+  category_admins_change: "เปลี่ยน Admin ผู้ดูแล",
 };
 
 const ENTITY: Record<AuditEntityType, { label: string; icon: LucideIcon }> = {
@@ -59,11 +63,13 @@ const ENTITY: Record<AuditEntityType, { label: string; icon: LucideIcon }> = {
   asset: { label: "อุปกรณ์", icon: Box },
   asset_type: { label: "ประเภทอุปกรณ์", icon: Shapes },
   building_type: { label: "ประเภทอาคาร", icon: Building2 },
+  repair_option: { label: "ตั้งค่างานซ่อม", icon: Wrench }, // repair CR-066
 };
 
 const FIELD_LABEL: Record<string, string> = {
   name: "ชื่อ", icon: "ไอคอน", description: "คำอธิบาย", sortOrder: "ลำดับ", code: "รหัส", room: "ห้อง", codePrefix: "รหัสนำหน้า",
   mount: "ตำแหน่งติดตั้ง", assetType: "ประเภท", priority: "ความเร่งด่วน", defaultPriority: "ความเร่งด่วนเริ่มต้น", areaTypes: "ประเภทพื้นที่", buildingType: "ประเภทอาคาร", buildingTypes: "ใช้กับประเภทอาคาร",
+  sendBackEnabled: "ผู้แจ้งส่งกลับให้แก้ได้", // repair CR-066
 };
 
 /** Where "รายการ" links while the item exists (S26 Interactions). */
@@ -100,6 +106,7 @@ function details(e: AuditEntry): string[] {
     case "role_change":
       return e.changes.filter((c) => c.field === "role").map((c) => `${c.before ?? "—"} → ${c.after ?? "—"}`);
     case "permissions_change":
+    case "category_admins_change": // repair CR-065
       return e.changes.map((c) => [c.added?.length ? `เพิ่ม: ${c.added.join(", ")}` : "", c.removed?.length ? `ถอด: ${c.removed.join(", ")}` : ""].filter(Boolean).join(" · "));
     case "floor_plan_upload":
     case "floor_plan_delete":
@@ -162,7 +169,7 @@ export function AuditScreen() {
       else params.set(k, v);
     }
     // Native history updates the URL synchronously and Next syncs useSearchParams with it.
-    window.history.replaceState(null, "", `${pathname}${params.size ? `?${params}` : ""}`);
+    window.history.replaceState(null, "", appPath(`${pathname}${params.size ? `?${params}` : ""}`));
   }
 
   useEffect(() => {
@@ -200,7 +207,7 @@ export function AuditScreen() {
 
   const heading = settingsHeading("audit");
   const filtered = type !== "all" || !!actor || range !== DEFAULT_RANGE || !!q;
-  const clear = () => { setText(""); window.history.replaceState(null, "", pathname); };
+  const clear = () => { setText(""); window.history.replaceState(null, "", appPath(pathname)); };
   const actorName = actors.find((a) => a.id === actor)?.name;
 
   if (error !== undefined) {

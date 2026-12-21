@@ -52,3 +52,5 @@ frontend/debug.log
 node_modules/
 *.tsbuildinfo
 *.log
+# CR-063 e-mail previews (npm run email:preview)
+.email-preview/

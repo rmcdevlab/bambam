@@ -1,5 +1,7 @@
 "use client";
 
+import { appPath } from "@/lib/app-path";
+
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { ArrowRight, ClipboardCheck, Plus } from "lucide-react";
@@ -7,13 +9,13 @@ import { Mascot } from "@/components/shared/mascot";
 
 // CR-047 — S06 hero, ported from the owner draft output/repair-hero/index.html (v2, character animation). Markup and the
 // `.repair-hero` / `.rh-*` styles (globals.css) follow the draft; the sprite sheet lives in the app
-// (/brand/bam-mascot-actions-white.webp, 4 × 3 poses), so nothing depends on output/. Leads keep `บันทึกงานที่ทีมแก้แล้ว`.
+// (/brand/bam-leopard-actions.webp, 4 × 3 poses), so nothing depends on output/. Leads keep `บันทึกงานโดยทีม BAM` (CR-072; was บันทึกงานที่ทีมแก้แล้ว).
 // The sequence plays once on mount: 12 walk frames while BAM walks in → turn → wave with the speech bubble → present
 // (the report button glows) → attentive pose. Amendment 2: no held beat before the end (the draft held the present
 // pose 1.6s) — the glow overlaps the final pose. Timers pause when the hero is offscreen or the tab hidden. Reduced
 // motion or a sprite that fails to decode: the static pose + bubble.
 
-const SPRITE = "/brand/bam-mascot-actions-white.webp";
+const SPRITE = appPath("/brand/bam-leopard-actions.webp");
 type Beat = { frame: number; ms: number; phase: "walk" | "turn" | "greet" | "present" | "idle" };
 const SEQUENCE: Beat[] = [
   ...Array.from({ length: 12 }, (_, i): Beat => ({ frame: i % 6, ms: 140, phase: "walk" })),
@@ -134,7 +136,7 @@ export function RepairHero({ lead }: { lead: boolean }) {
         <p className="rh-eyebrow"><span className="rh-dot" aria-hidden />BAM พร้อมดูแลพื้นที่ทำงานของคุณ</p>
         <h1 id="hero-title" className="rh-title">
           <span className="sr-only">ติดตามงานซ่อม · </span>
-          <span className="rh-hl-start">เรื่องซ่อม...</span>{" "}
+          <span className="rh-hl-start">เรื่องอาคารและสถานที่...</span>{" "}
           <span className="rh-hl-end">ให้เราช่วยดูแล<svg className="rh-underline" viewBox="0 0 240 12" fill="none" aria-hidden><path d="M2 9 Q110 -1 238 5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" /></svg></span>
         </h1>
         <p className="rh-subtitle"><span>แจ้งปัญหาไว้</span> <span>แล้วติดตามความคืบหน้าได้ที่นี่</span></p>
@@ -143,16 +145,17 @@ export function RepairHero({ lead }: { lead: boolean }) {
         <div className="rh-actions">
           <Link href="/repair/new" className="rh-report">
             <Plus className="rh-icon rh-plus" strokeWidth={1.7} aria-hidden />
-            <span>แจ้งซ่อมใหม่</span>
+            <span>แจ้งเปิดเคสใหม่</span>
             <ArrowRight className="rh-icon rh-arrow" strokeWidth={1.7} aria-hidden />
           </Link>
           {lead && <Link href="/repair/new?mode=team" className="rh-team">
             <ClipboardCheck className="rh-icon rh-plus" strokeWidth={1.7} aria-hidden />
-            <span>บันทึกงานที่ทีมแก้แล้ว</span>
+            <span>บันทึกงานโดยทีม BAM</span>
             <ArrowRight className="rh-icon rh-arrow" strokeWidth={1.7} aria-hidden />
           </Link>}
         </div>
-        <p className="rh-caption">{lead ? "แจ้งช่าง หรือบันทึกงานที่ทีมแก้ไขแล้ว" : "แจ้งง่าย พร้อมส่งต่อถึงทีมช่าง"}</p>
+        {/* CR-076 (owner 2026-12-09): no caption under the team button */}
+        {!lead && <p className="rh-caption">แจ้งง่าย พร้อมส่งต่อถึงทีมช่าง</p>}
       </div>
     </header>
   </div>;

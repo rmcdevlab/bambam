@@ -1,6 +1,6 @@
 {
   "repair.OverviewCounts": {
-    "sql": "\n\nSELECT\n    count(*) FILTER (WHERE t.status <> 'closed') AS open_count,\n    count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NULL) AS awaiting_assessment_count,\n    count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NOT NULL) AS in_repair_count,\n    count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NOT NULL AND t.send_back_count > 0) AS reworking_count,\n    count(*) FILTER (WHERE t.status = 'resolved') AS awaiting_rating_count,\n    count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on < $1::date) AS overdue_count,\n    count(*) FILTER (WHERE t.created_at >= $2::timestamptz) AS reported_today_count,\n    count(*) FILTER (WHERE t.status = 'closed' AND t.closed_at >= $2::timestamptz) AS closed_today_count,\n    count(*) FILTER (WHERE t.status = 'closed' AND t.closed_at >= $3::timestamptz) AS closed_last7_count,\n    count(*) FILTER (WHERE t.status = 'closed' AND t.closed_at >= $3::timestamptz AND t.rating IS NOT NULL) AS rated_last7_count,\n    COALESCE(sum(t.rating) FILTER (WHERE t.status = 'closed' AND t.closed_at >= $3::timestamptz), 0)::bigint AS rating_sum_last7\nFROM repair.tickets t;",
+    "sql": "\n\nSELECT\n    count(*) FILTER (WHERE t.status <> 'closed') AS open_count,\n    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NULL) AS awaiting_assessment_count,\n    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL AND t.expected_done_on IS NULL) AS awaiting_date_count, \n    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL AND t.expected_done_on IS NOT NULL) AS in_repair_count,\n    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL AND t.send_back_count > 0) AS reworking_count,\n    count(*) FILTER (WHERE t.status = 'resolved') AS awaiting_rating_count,\n    count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on < $1::date) AS overdue_count,\n    count(*) FILTER (WHERE t.created_at >= $2::timestamptz) AS reported_today_count,\n    count(*) FILTER (WHERE t.status = 'closed' AND t.closed_at >= $2::timestamptz) AS closed_today_count,\n    count(*) FILTER (WHERE t.status = 'closed' AND t.closed_at >= $3::timestamptz) AS closed_last7_count,\n    count(*) FILTER (WHERE t.status = 'closed' AND t.closed_at >= $3::timestamptz AND t.rating IS NOT NULL) AS rated_last7_count,\n    COALESCE(sum(t.rating) FILTER (WHERE t.status = 'closed' AND t.closed_at >= $3::timestamptz), 0)::bigint AS rating_sum_last7\nFROM repair.tickets t;",
     "params": [
       "today",
       "day_start",
@@ -8,7 +8,7 @@
     ]
   },
   "repair.OldestAwaitingAssessment": {
-    "sql": "SELECT created_at FROM repair.tickets\nWHERE status = 'in_progress' AND expected_done_on IS NULL\nORDER BY created_at\nLIMIT 1;",
+    "sql": "SELECT created_at FROM repair.tickets\nWHERE status = 'in_progress' AND work_by IS NULL\nORDER BY created_at\nLIMIT 1;",
     "params": []
   },
   "repair.NextAutoClose": {
@@ -16,7 +16,7 @@
     "params": []
   },
   "repair.OverviewFloors": {
-    "sql": "\n\nSELECT f.id, f.building_id, f.name, f.level,\n    count(t.id) FILTER (WHERE t.priority = 'critical') AS critical_count,\n    count(t.id) FILTER (WHERE t.priority = 'high') AS high_count,\n    count(t.id) FILTER (WHERE t.priority = 'medium') AS medium_count,\n    count(t.id) FILTER (WHERE t.priority = 'low') AS low_count,\n    count(t.id) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NULL) AS awaiting_assessment_count,\n    count(t.id) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NOT NULL) AS in_repair_count,\n    count(t.id) FILTER (WHERE t.status = 'resolved') AS awaiting_rating_count\nFROM platform.floors f\nJOIN platform.buildings b ON b.id = f.building_id\nLEFT JOIN repair.tickets t ON t.floor_id = f.id AND t.status <> 'closed'\nWHERE f.is_active AND b.is_active\nGROUP BY f.id\nORDER BY f.level;",
+    "sql": "\n\nSELECT f.id, f.building_id, f.name, f.level,\n    count(t.id) FILTER (WHERE t.priority = 'critical') AS critical_count,\n    count(t.id) FILTER (WHERE t.priority = 'high') AS high_count,\n    count(t.id) FILTER (WHERE t.priority = 'medium') AS medium_count,\n    count(t.id) FILTER (WHERE t.priority = 'low') AS low_count,\n    count(t.id) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NULL) AS awaiting_assessment_count,\n    count(t.id) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL AND t.expected_done_on IS NULL) AS awaiting_date_count, \n    count(t.id) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL AND t.expected_done_on IS NOT NULL) AS in_repair_count,\n    count(t.id) FILTER (WHERE t.status = 'resolved') AS awaiting_rating_count\nFROM platform.floors f\nJOIN platform.buildings b ON b.id = f.building_id\nLEFT JOIN repair.tickets t ON t.floor_id = f.id AND t.status <> 'closed'\nWHERE f.is_active AND b.is_active\nGROUP BY f.id\nORDER BY f.level;",
     "params": []
   },
   "repair.BuildingsWithPlans": {
@@ -28,7 +28,7 @@
     "params": []
   },
   "repair.AttentionTicketIDs": {
-    "sql": "\nSELECT t.id FROM repair.tickets t\nWHERE t.status = 'in_progress'\n  AND ((t.expected_done_on IS NOT NULL AND (t.expected_done_on < $1::date OR t.send_back_count > 0))\n       OR t.priority IN ('critical', 'high'))\nORDER BY\n    (t.expected_done_on IS NOT NULL AND t.expected_done_on < $1::date) DESC,\n    (t.expected_done_on IS NOT NULL AND t.send_back_count > 0) DESC,\n    (t.priority = 'critical') DESC,\n    t.created_at, t.id\nLIMIT $2;",
+    "sql": "\nSELECT t.id FROM repair.tickets t\nWHERE t.status = 'in_progress'\n  AND ((t.work_by IS NOT NULL AND (t.expected_done_on < $1::date OR t.send_back_count > 0))\n       OR t.priority IN ('critical', 'high'))\nORDER BY\n    (t.expected_done_on IS NOT NULL AND t.expected_done_on < $1::date) DESC,\n    (t.work_by IS NOT NULL AND t.send_back_count > 0) DESC,\n    (t.priority = 'critical') DESC,\n    t.created_at, t.id\nLIMIT $2;",
     "params": [
       "today",
       "row_limit"
@@ -174,11 +174,11 @@
     ]
   },
   "repair.ListContractorTypes": {
-    "sql": "\nSELECT id, name FROM repair.contractor_types\nWHERE is_active\nORDER BY lower(name);",
+    "sql": "\nSELECT id, name FROM repair.contractor_types\r\nWHERE is_active\r\nORDER BY lower(name);",
     "params": []
   },
   "repair.GetContractorTypeByName": {
-    "sql": "SELECT id, name, is_active FROM repair.contractor_types\nWHERE lower(name) = lower($1);",
+    "sql": "SELECT id, name, is_active FROM repair.contractor_types\r\nWHERE lower(name) = lower($1);",
     "params": [
       "name"
     ]
@@ -191,7 +191,7 @@
     ]
   },
   "repair.InsertContractorType": {
-    "sql": "\nINSERT INTO repair.contractor_types (name, created_by_id) VALUES ($1, $2)\nON CONFLICT ((lower(name))) DO NOTHING\nRETURNING id, name;",
+    "sql": "\nINSERT INTO repair.contractor_types (name, created_by_id) VALUES ($1, $2)\r\nON CONFLICT ((lower(name))) DO NOTHING\r\nRETURNING id, name;",
     "params": [
       "name",
       "created_by_id"
@@ -204,7 +204,7 @@
     ]
   },
   "repair.ListContractors": {
-    "sql": "SELECT c.id, c.name, c.contact_name, c.phone, c.note, c.is_active, c.created_at, c.updated_at,\n       (SELECT count(*) FROM repair.tickets t WHERE t.contractor_id = c.id) AS job_count,\n       (SELECT COALESCE(avg(t.contractor_rating), 0)::float8 FROM repair.tickets t WHERE t.contractor_id = c.id AND t.contractor_rating IS NOT NULL) AS avg_rating,\n       (SELECT count(t.contractor_rating) FROM repair.tickets t WHERE t.contractor_id = c.id) AS rated_count\nFROM repair.contractors c\nWHERE ($1::boolean OR c.is_active)\n  AND ($2::text IS NULL OR c.name ILIKE '%' || $2::text || '%'\n       OR c.contact_name ILIKE '%' || $2::text || '%')\n  AND ($3::uuid IS NULL OR EXISTS (\n        SELECT 1 FROM repair.contractor_type_links l WHERE l.contractor_id = c.id AND l.type_id = $3::uuid))\nORDER BY c.is_active DESC, lower(c.name), c.id\nLIMIT $4 OFFSET $5;",
+    "sql": "SELECT c.id, c.name, c.contact_name, c.phone, c.note, c.is_active, c.created_at, c.updated_at,\r\n       (SELECT count(*) FROM repair.tickets t WHERE t.contractor_id = c.id) AS job_count,\r\n       (SELECT COALESCE(avg(t.contractor_rating), 0)::float8 FROM repair.tickets t WHERE t.contractor_id = c.id AND t.contractor_rating IS NOT NULL) AS avg_rating,\r\n       (SELECT count(t.contractor_rating) FROM repair.tickets t WHERE t.contractor_id = c.id) AS rated_count\r\nFROM repair.contractors c\r\nWHERE ($1::boolean OR c.is_active)\r\n  AND ($2::text IS NULL OR c.name ILIKE '%' || $2::text || '%'\r\n       OR c.contact_name ILIKE '%' || $2::text || '%')\r\n  AND ($3::uuid IS NULL OR EXISTS (\r\n        SELECT 1 FROM repair.contractor_type_links l WHERE l.contractor_id = c.id AND l.type_id = $3::uuid))\r\nORDER BY c.is_active DESC, lower(c.name), c.id\r\nLIMIT $4 OFFSET $5;",
     "params": [
       "include_inactive",
       "q",
@@ -214,7 +214,7 @@
     ]
   },
   "repair.CountContractors": {
-    "sql": "SELECT count(*) FROM repair.contractors c\nWHERE ($1::boolean OR c.is_active)\n  AND ($2::text IS NULL OR c.name ILIKE '%' || $2::text || '%'\n       OR c.contact_name ILIKE '%' || $2::text || '%')\n  AND ($3::uuid IS NULL OR EXISTS (\n        SELECT 1 FROM repair.contractor_type_links l WHERE l.contractor_id = c.id AND l.type_id = $3::uuid));",
+    "sql": "SELECT count(*) FROM repair.contractors c\r\nWHERE ($1::boolean OR c.is_active)\r\n  AND ($2::text IS NULL OR c.name ILIKE '%' || $2::text || '%'\r\n       OR c.contact_name ILIKE '%' || $2::text || '%')\r\n  AND ($3::uuid IS NULL OR EXISTS (\r\n        SELECT 1 FROM repair.contractor_type_links l WHERE l.contractor_id = c.id AND l.type_id = $3::uuid));",
     "params": [
       "include_inactive",
       "q",
@@ -222,19 +222,19 @@
     ]
   },
   "repair.GetContractor": {
-    "sql": "SELECT c.id, c.name, c.contact_name, c.phone, c.note, c.is_active, c.created_at, c.updated_at,\n       (SELECT count(*) FROM repair.tickets t WHERE t.contractor_id = c.id) AS job_count,\n       (SELECT COALESCE(avg(t.contractor_rating), 0)::float8 FROM repair.tickets t WHERE t.contractor_id = c.id AND t.contractor_rating IS NOT NULL) AS avg_rating,\n       (SELECT count(t.contractor_rating) FROM repair.tickets t WHERE t.contractor_id = c.id) AS rated_count\nFROM repair.contractors c\nWHERE c.id = $1;",
+    "sql": "SELECT c.id, c.name, c.contact_name, c.phone, c.note, c.is_active, c.created_at, c.updated_at,\r\n       (SELECT count(*) FROM repair.tickets t WHERE t.contractor_id = c.id) AS job_count,\r\n       (SELECT COALESCE(avg(t.contractor_rating), 0)::float8 FROM repair.tickets t WHERE t.contractor_id = c.id AND t.contractor_rating IS NOT NULL) AS avg_rating,\r\n       (SELECT count(t.contractor_rating) FROM repair.tickets t WHERE t.contractor_id = c.id) AS rated_count\r\nFROM repair.contractors c\r\nWHERE c.id = $1;",
     "params": [
       "id"
     ]
   },
   "repair.ListTypesForContractors": {
-    "sql": "SELECT l.contractor_id, ty.id, ty.name FROM repair.contractor_type_links l\nJOIN repair.contractor_types ty ON ty.id = l.type_id\nWHERE l.contractor_id = ANY($1::uuid[])\nORDER BY l.contractor_id, lower(ty.name);",
+    "sql": "SELECT l.contractor_id, ty.id, ty.name FROM repair.contractor_type_links l\r\nJOIN repair.contractor_types ty ON ty.id = l.type_id\r\nWHERE l.contractor_id = ANY($1::uuid[])\r\nORDER BY l.contractor_id, lower(ty.name);",
     "params": [
       "contractor_ids"
     ]
   },
   "repair.InsertContractor": {
-    "sql": "INSERT INTO repair.contractors (id, name, contact_name, phone, note, created_by_id)\nVALUES ($1, $2, $3, $4, $5, $6);",
+    "sql": "INSERT INTO repair.contractors (id, name, contact_name, phone, note, created_by_id)\r\nVALUES ($1, $2, $3, $4, $5, $6);",
     "params": [
       "id",
       "name",
@@ -245,7 +245,7 @@
     ]
   },
   "repair.UpdateContractor": {
-    "sql": "UPDATE repair.contractors\nSET name = $1, contact_name = $2, phone = $3, note = $4, is_active = $5, updated_at = now()\nWHERE id = $6;",
+    "sql": "UPDATE repair.contractors\r\nSET name = $1, contact_name = $2, phone = $3, note = $4, is_active = $5, updated_at = now()\r\nWHERE id = $6;",
     "params": [
       "name",
       "contact_name",
@@ -262,7 +262,7 @@
     ]
   },
   "repair.InsertContractorTypeLinks": {
-    "sql": "INSERT INTO repair.contractor_type_links (contractor_id, type_id)\nSELECT $1, unnest($2::uuid[]);",
+    "sql": "INSERT INTO repair.contractor_type_links (contractor_id, type_id)\r\nSELECT $1, unnest($2::uuid[]);",
     "params": [
       "contractor_id",
       "type_ids"
@@ -282,7 +282,7 @@
     ]
   },
   "repair.ListContractorJobs": {
-    "sql": "\nSELECT t.id, t.ticket_no, t.status, t.category_id, COALESCE(c.name, t.category_other, '')::text AS category_name,\n       t.resolved_at, t.contractor_rating, t.contractor_rating_comment, t.rating\nFROM repair.tickets t\nLEFT JOIN repair.categories c ON c.id = t.category_id\nWHERE t.contractor_id = $1\nORDER BY t.resolved_at DESC NULLS LAST, t.id\nLIMIT $2 OFFSET $3;",
+    "sql": "\nSELECT t.id, t.ticket_no, t.status, t.category_id, COALESCE(c.name, t.category_other, '')::text AS category_name,\r\n       t.resolved_at, t.contractor_rating, t.contractor_rating_comment, t.rating\r\nFROM repair.tickets t\r\nLEFT JOIN repair.categories c ON c.id = t.category_id\r\nWHERE t.contractor_id = $1\r\nORDER BY t.resolved_at DESC NULLS LAST, t.id\r\nLIMIT $2 OFFSET $3;",
     "params": [
       "contractor_id",
       "page_limit",
@@ -316,7 +316,7 @@
     "params": []
   },
   "repair.ListActiveRooms": {
-    "sql": "\nSELECT r.id, r.floor_id, r.name, r.area_type FROM platform.rooms r\nWHERE r.is_active\nORDER BY r.sort_order, r.name;",
+    "sql": "\n\nSELECT r.id, r.floor_id, r.name, r.area_type, r.is_other FROM platform.rooms r\nWHERE r.is_active\nORDER BY r.sort_order, r.name;",
     "params": []
   },
   "repair.LockActiveCategory": {
@@ -346,6 +346,12 @@
       "floor_id"
     ]
   },
+  "repair.RoomIsOther": {
+    "sql": "\nSELECT is_other FROM platform.rooms WHERE id = $1;",
+    "params": [
+      "id"
+    ]
+  },
   "repair.CategoryUsedInBuilding": {
     "sql": "\nSELECT EXISTS (\n    SELECT 1 FROM platform.buildings b\n    JOIN repair.category_building_types cbt ON cbt.building_type_id = b.building_type_id\n    WHERE b.id = $1 AND cbt.category_id = $2\n);",
     "params": [
@@ -363,8 +369,28 @@
       "year"
     ]
   },
+  "repair.ListTicketEmailRecipients": {
+    "sql": "\n\n\n\nSELECT u.id, u.email, p.name, x.role\r\nFROM (\r\n    SELECT t.reporter_id AS user_id, 'reporter' AS role, 1 AS rank FROM repair.tickets t WHERE t.id = $1\r\n    UNION ALL\r\n    SELECT s.user_id, 'subscriber', 2 FROM repair.ticket_subscribers s WHERE s.ticket_id = $1\r\n    UNION ALL\r\n    SELECT t.assignee_id, 'technician', 3 FROM repair.tickets t WHERE t.id = $1 AND t.assignee_id IS NOT NULL\r\n    UNION ALL\r\n    SELECT t.holder_id, 'technician', 3 FROM repair.tickets t WHERE t.id = $1 AND t.holder_id IS NOT NULL\r\n    UNION ALL\r\n    SELECT a.id, 'admin', 4\r\n    FROM repair.admins a\r\n    CROSS JOIN repair.tickets t\r\n    WHERE t.id = $1 AND CASE\r\n        WHEN EXISTS (SELECT 1 FROM repair.admins o WHERE o.id = t.owner_admin_id) THEN a.id = t.owner_admin_id\r\n        WHEN EXISTS (SELECT 1 FROM repair.category_admins ca JOIN repair.admins ca_a ON ca_a.id = ca.user_id\r\n                     WHERE ca.category_id = t.category_id)\r\n            THEN EXISTS (SELECT 1 FROM repair.category_admins ca WHERE ca.category_id = t.category_id AND ca.user_id = a.id)\r\n        ELSE $2::boolean END\r\n) x\r\nJOIN platform.users u ON u.id = x.user_id\r\nJOIN repair.people p ON p.id = u.id\r\nWHERE u.email IS NOT NULL AND btrim(u.email) <> ''\r\nORDER BY x.rank, u.id;",
+    "params": [
+      "ticket_id",
+      "all_admins_fallback"
+    ]
+  },
+  "repair.DueAssessReminders": {
+    "sql": "\n\n\nSELECT t.id FROM repair.tickets t\r\nWHERE t.status = 'in_progress' AND t.work_by IS NULL\r\n  AND (t.assess_reminded_at IS NULL OR t.assess_reminded_at <= $1)\r\n  AND GREATEST(t.created_at, COALESCE((SELECT max(e.created_at) FROM repair.ticket_events e\r\n                                       WHERE e.ticket_id = t.id AND e.type = 'handed_over'), t.created_at)) <= $1\r\nORDER BY t.created_at, t.id\r\nLIMIT 100\r\nFOR UPDATE OF t SKIP LOCKED;",
+    "params": [
+      "due_before"
+    ]
+  },
+  "repair.MarkAssessReminded": {
+    "sql": "UPDATE repair.tickets SET assess_reminded_at = $1 WHERE id = ANY($2::uuid[]);",
+    "params": [
+      "now",
+      "ids"
+    ]
+  },
   "repair.InsertPhoto": {
-    "sql": "INSERT INTO repair.photos (id, uploader_id, content_type, size_bytes, storage_key, thumb_key, thumb_content_type)\nVALUES ($1, $2, $3, $4, $5, $6, $7);",
+    "sql": "INSERT INTO repair.photos (id, uploader_id, content_type, size_bytes, storage_key, thumb_key, thumb_content_type)\r\nVALUES ($1, $2, $3, $4, $5, $6, $7);",
     "params": [
       "id",
       "uploader_id",
@@ -376,13 +402,13 @@
     ]
   },
   "repair.GetPhoto": {
-    "sql": "SELECT p.id, p.uploader_id, p.content_type, p.storage_key, p.thumb_key, p.thumb_content_type, tp.ticket_id,\n       tp.kind, t.status AS ticket_status\nFROM repair.photos p\nLEFT JOIN repair.ticket_photos tp ON tp.photo_id = p.id\nLEFT JOIN repair.tickets t ON t.id = tp.ticket_id\nWHERE p.id = $1;",
+    "sql": "SELECT p.id, p.uploader_id, p.content_type, p.storage_key, p.thumb_key, p.thumb_content_type, tp.ticket_id,\r\n       tp.kind, t.status AS ticket_status\r\nFROM repair.photos p\r\nLEFT JOIN repair.ticket_photos tp ON tp.photo_id = p.id\r\nLEFT JOIN repair.tickets t ON t.id = tp.ticket_id\r\nWHERE p.id = $1;",
     "params": [
       "id"
     ]
   },
   "repair.LockAttachablePhotos": {
-    "sql": "\nSELECT id FROM repair.photos\nWHERE id = ANY($1::uuid[]) AND uploader_id = $2 AND attached_at IS NULL AND created_at > $3\nFOR UPDATE;",
+    "sql": "\nSELECT id FROM repair.photos\r\nWHERE id = ANY($1::uuid[]) AND uploader_id = $2 AND attached_at IS NULL AND created_at > $3\r\nFOR UPDATE;",
     "params": [
       "ids",
       "uploader_id",
@@ -396,7 +422,7 @@
     ]
   },
   "repair.InsertTicketPhotos": {
-    "sql": "INSERT INTO repair.ticket_photos (photo_id, ticket_id, kind, event_id, sort_order)\nSELECT p.photo_id, $1, $2, $3::uuid, p.ord::integer - 1\nFROM unnest($4::uuid[]) WITH ORDINALITY AS p (photo_id, ord);",
+    "sql": "INSERT INTO repair.ticket_photos (photo_id, ticket_id, kind, event_id, sort_order)\r\nSELECT p.photo_id, $1, $2, $3::uuid, p.ord::integer - 1\r\nFROM unnest($4::uuid[]) WITH ORDINALITY AS p (photo_id, ord);",
     "params": [
       "ticket_id",
       "kind",
@@ -405,23 +431,23 @@
     ]
   },
   "repair.ListTicketPhotos": {
-    "sql": "SELECT photo_id, kind, event_id FROM repair.ticket_photos\nWHERE ticket_id = $1\nORDER BY kind, sort_order;",
+    "sql": "SELECT photo_id, kind, event_id FROM repair.ticket_photos\r\nWHERE ticket_id = $1\r\nORDER BY kind, sort_order;",
     "params": [
       "ticket_id"
     ]
   },
   "repair.DeleteUnattachedPhotos": {
-    "sql": "DELETE FROM repair.photos\nWHERE attached_at IS NULL AND created_at < $1\nRETURNING storage_key, thumb_key;",
+    "sql": "DELETE FROM repair.photos\r\nWHERE attached_at IS NULL AND created_at < $1\r\nRETURNING storage_key, thumb_key;",
     "params": [
       "older_than"
     ]
   },
   "repair.AdminListCategories": {
-    "sql": "SELECT c.id, c.name, c.icon, c.sort_order, c.is_active, c.default_priority, c.is_other, c.updated_at,\n       (SELECT count(*) FROM repair.symptoms s WHERE s.category_id = c.id)::bigint AS symptom_count,\n       (SELECT count(*) FROM repair.symptoms s WHERE s.category_id = c.id AND s.is_active)::bigint AS active_symptom_count,\n       (EXISTS (SELECT 1 FROM repair.tickets t WHERE t.category_id = c.id))::boolean AS in_use,\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\n       ub.department AS updated_by_department\nFROM repair.categories c\nLEFT JOIN platform.users ub ON ub.id = c.updated_by_id\nORDER BY c.sort_order, c.name;",
+    "sql": "SELECT c.id, c.name, c.icon, c.sort_order, c.is_active, c.default_priority, c.is_other, c.updated_at,\r\n       (SELECT count(*) FROM repair.symptoms s WHERE s.category_id = c.id)::bigint AS symptom_count,\r\n       (SELECT count(*) FROM repair.symptoms s WHERE s.category_id = c.id AND s.is_active)::bigint AS active_symptom_count,\r\n       (EXISTS (SELECT 1 FROM repair.tickets t WHERE t.category_id = c.id))::boolean AS in_use,\r\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\r\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\r\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\r\n       ub.department AS updated_by_department\r\nFROM repair.categories c\r\nLEFT JOIN platform.users ub ON ub.id = c.updated_by_id\r\nORDER BY c.sort_order, c.name;",
     "params": []
   },
   "repair.AdminLockCategory": {
-    "sql": "SELECT c.id, c.name, c.icon, c.sort_order, c.is_active, c.default_priority, c.is_other, c.updated_at,\n       (EXISTS (SELECT 1 FROM repair.tickets t WHERE t.category_id = c.id))::boolean AS in_use\nFROM repair.categories c WHERE c.id = $1 FOR UPDATE;",
+    "sql": "SELECT c.id, c.name, c.icon, c.sort_order, c.is_active, c.default_priority, c.is_other, c.updated_at,\r\n       (EXISTS (SELECT 1 FROM repair.tickets t WHERE t.category_id = c.id))::boolean AS in_use\r\nFROM repair.categories c WHERE c.id = $1 FOR UPDATE;",
     "params": [
       "id"
     ]
@@ -434,7 +460,7 @@
     ]
   },
   "repair.AdminInsertCategory": {
-    "sql": "\nINSERT INTO repair.categories (id, name, icon, default_priority, sort_order, updated_by_id)\nVALUES ($1, $2, $3, $4, (SELECT coalesce(max(sort_order), 0) + 1 FROM repair.categories), $5);",
+    "sql": "\nINSERT INTO repair.categories (id, name, icon, default_priority, sort_order, updated_by_id)\r\nVALUES ($1, $2, $3, $4, (SELECT coalesce(max(sort_order), 0) + 1 FROM repair.categories), $5);",
     "params": [
       "id",
       "name",
@@ -444,7 +470,7 @@
     ]
   },
   "repair.AdminUpdateCategory": {
-    "sql": "UPDATE repair.categories SET name = $1, icon = $2, default_priority = $3, is_active = $4,\n    updated_by_id = $5, updated_at = now()\nWHERE id = $6;",
+    "sql": "UPDATE repair.categories SET name = $1, icon = $2, default_priority = $3, is_active = $4,\r\n    updated_by_id = $5, updated_at = now()\r\nWHERE id = $6;",
     "params": [
       "name",
       "icon",
@@ -459,14 +485,14 @@
     "params": []
   },
   "repair.AdminInsertCategoryBuildingTypes": {
-    "sql": "INSERT INTO repair.category_building_types (category_id, building_type_id)\nSELECT $1, unnest($2::uuid[])\nON CONFLICT DO NOTHING;",
+    "sql": "INSERT INTO repair.category_building_types (category_id, building_type_id)\r\nSELECT $1, unnest($2::uuid[])\r\nON CONFLICT DO NOTHING;",
     "params": [
       "category_id",
       "building_type_ids"
     ]
   },
   "repair.AdminClearCategoryActiveBuildingTypes": {
-    "sql": "\nDELETE FROM repair.category_building_types cbt\nUSING platform.building_types bt\nWHERE cbt.category_id = $1 AND bt.id = cbt.building_type_id AND bt.is_active;",
+    "sql": "\nDELETE FROM repair.category_building_types cbt\r\nUSING platform.building_types bt\r\nWHERE cbt.category_id = $1 AND bt.id = cbt.building_type_id AND bt.is_active;",
     "params": [
       "category_id"
     ]
@@ -482,7 +508,7 @@
     "params": []
   },
   "repair.AdminLinkBuildingTypeCategories": {
-    "sql": "\nINSERT INTO repair.category_building_types (category_id, building_type_id)\nSELECT unnest($1::uuid[]), $2\nON CONFLICT DO NOTHING;",
+    "sql": "\nINSERT INTO repair.category_building_types (category_id, building_type_id)\r\nSELECT unnest($1::uuid[]), $2\r\nON CONFLICT DO NOTHING;",
     "params": [
       "category_ids",
       "building_type_id"
@@ -521,13 +547,13 @@
     ]
   },
   "repair.AdminListSymptoms": {
-    "sql": "SELECT s.id, s.category_id, s.name, s.sort_order, s.is_active, s.priority, s.updated_at,\n       (EXISTS (SELECT 1 FROM repair.ticket_symptoms ts WHERE ts.symptom_id = s.id))::boolean AS in_use,\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\n       ub.department AS updated_by_department\nFROM repair.symptoms s\nLEFT JOIN platform.users ub ON ub.id = s.updated_by_id\nWHERE s.category_id = $1\nORDER BY s.sort_order, s.name;",
+    "sql": "SELECT s.id, s.category_id, s.name, s.sort_order, s.is_active, s.priority, s.updated_at,\r\n       (EXISTS (SELECT 1 FROM repair.ticket_symptoms ts WHERE ts.symptom_id = s.id))::boolean AS in_use,\r\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\r\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\r\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\r\n       ub.department AS updated_by_department\r\nFROM repair.symptoms s\r\nLEFT JOIN platform.users ub ON ub.id = s.updated_by_id\r\nWHERE s.category_id = $1\r\nORDER BY s.sort_order, s.name;",
     "params": [
       "category_id"
     ]
   },
   "repair.AdminLockSymptom": {
-    "sql": "SELECT s.id, s.category_id, s.name, s.sort_order, s.is_active, s.priority, s.updated_at, c.name AS category_name,\n       (EXISTS (SELECT 1 FROM repair.ticket_symptoms ts WHERE ts.symptom_id = s.id))::boolean AS in_use\nFROM repair.symptoms s JOIN repair.categories c ON c.id = s.category_id\nWHERE s.id = $1 FOR UPDATE OF s;",
+    "sql": "SELECT s.id, s.category_id, s.name, s.sort_order, s.is_active, s.priority, s.updated_at, c.name AS category_name,\r\n       (EXISTS (SELECT 1 FROM repair.ticket_symptoms ts WHERE ts.symptom_id = s.id))::boolean AS in_use\r\nFROM repair.symptoms s JOIN repair.categories c ON c.id = s.category_id\r\nWHERE s.id = $1 FOR UPDATE OF s;",
     "params": [
       "id"
     ]
@@ -541,7 +567,7 @@
     ]
   },
   "repair.AdminInsertSymptom": {
-    "sql": "INSERT INTO repair.symptoms (id, category_id, name, priority, sort_order, updated_by_id)\nVALUES ($1, $2, $3, $4,\n        (SELECT coalesce(max(sort_order), 0) + 1 FROM repair.symptoms WHERE category_id = $2), $5);",
+    "sql": "INSERT INTO repair.symptoms (id, category_id, name, priority, sort_order, updated_by_id)\r\nVALUES ($1, $2, $3, $4,\r\n        (SELECT coalesce(max(sort_order), 0) + 1 FROM repair.symptoms WHERE category_id = $2), $5);",
     "params": [
       "id",
       "category_id",
@@ -551,7 +577,7 @@
     ]
   },
   "repair.AdminUpdateSymptom": {
-    "sql": "UPDATE repair.symptoms SET name = $1, priority = $2, is_active = $3, updated_by_id = $4, updated_at = now()\nWHERE id = $5;",
+    "sql": "UPDATE repair.symptoms SET name = $1, priority = $2, is_active = $3, updated_by_id = $4, updated_at = now()\r\nWHERE id = $5;",
     "params": [
       "name",
       "priority",
@@ -575,11 +601,11 @@
     ]
   },
   "repair.AdminListContractorTypes": {
-    "sql": "\nSELECT t.id, t.name, t.is_active, t.created_at, t.updated_at,\n       (SELECT count(DISTINCT l.contractor_id) FROM repair.contractor_type_links l WHERE l.type_id = t.id)::bigint AS contractor_count,\n       cb.id AS created_by_user_id, cb.employee_code AS created_by_employee_code,\n       cb.first_name_th AS created_by_first_name_th, cb.last_name_th AS created_by_last_name_th,\n       cb.first_name_en AS created_by_first_name_en, cb.last_name_en AS created_by_last_name_en,\n       cb.department AS created_by_department,\n       (cb.id IS NOT NULL AND coalesce((SELECT r.key FROM platform.user_roles ur JOIN platform.roles r ON r.id = ur.role_id\n                                        WHERE ur.employee_code = cb.employee_code), 'employee') <> 'super_admin')::boolean AS created_by_technician,\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\n       ub.department AS updated_by_department\nFROM repair.contractor_types t\nLEFT JOIN platform.users cb ON cb.id = t.created_by_id\nLEFT JOIN platform.users ub ON ub.id = t.updated_by_id\nORDER BY t.name COLLATE \"th-x-icu\";",
+    "sql": "\nSELECT t.id, t.name, t.is_active, t.created_at, t.updated_at,\r\n       (SELECT count(DISTINCT l.contractor_id) FROM repair.contractor_type_links l WHERE l.type_id = t.id)::bigint AS contractor_count,\r\n       cb.id AS created_by_user_id, cb.employee_code AS created_by_employee_code,\r\n       cb.first_name_th AS created_by_first_name_th, cb.last_name_th AS created_by_last_name_th,\r\n       cb.first_name_en AS created_by_first_name_en, cb.last_name_en AS created_by_last_name_en,\r\n       cb.department AS created_by_department,\r\n       (cb.id IS NOT NULL AND coalesce((SELECT r.key FROM platform.user_roles ur JOIN platform.roles r ON r.id = ur.role_id\r\n                                        WHERE ur.employee_code = cb.employee_code), 'employee') <> 'super_admin')::boolean AS created_by_technician,\r\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\r\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\r\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\r\n       ub.department AS updated_by_department\r\nFROM repair.contractor_types t\r\nLEFT JOIN platform.users cb ON cb.id = t.created_by_id\r\nLEFT JOIN platform.users ub ON ub.id = t.updated_by_id\r\nORDER BY t.name COLLATE \"th-x-icu\";",
     "params": []
   },
   "repair.AdminLockContractorType": {
-    "sql": "SELECT t.id, t.name, t.is_active, t.updated_at,\n       (EXISTS (SELECT 1 FROM repair.contractor_type_links l WHERE l.type_id = t.id))::boolean AS in_use\nFROM repair.contractor_types t WHERE t.id = $1 FOR UPDATE;",
+    "sql": "SELECT t.id, t.name, t.is_active, t.updated_at,\r\n       (EXISTS (SELECT 1 FROM repair.contractor_type_links l WHERE l.type_id = t.id))::boolean AS in_use\r\nFROM repair.contractor_types t WHERE t.id = $1 FOR UPDATE;",
     "params": [
       "id"
     ]
@@ -614,8 +640,25 @@
       "id"
     ]
   },
+  "repair.SlaDigestTickets": {
+    "sql": "\n\nSELECT t.id, t.ticket_no, t.category_id, c.name AS category_name, t.category_other, t.symptom_other, t.priority,\r\n       t.expected_done_on, t.work_by, t.created_at, t.send_back_count,\r\n       b.name AS building_name, f.name AS floor_name, rm.name AS room_name, t.location_detail,\r\n       ct.name AS contractor_name, COALESCE(asg.name, hp.name) AS technician_name,\r\n       (SELECT string_agg(s.name, ' · ' ORDER BY ts.sort_order) FROM repair.ticket_symptoms ts\r\n        JOIN repair.symptoms s ON s.id = ts.symptom_id WHERE ts.ticket_id = t.id) AS symptoms\r\nFROM repair.tickets t\r\nLEFT JOIN repair.categories c ON c.id = t.category_id\r\nJOIN platform.buildings b ON b.id = t.building_id\r\nJOIN platform.floors f ON f.id = t.floor_id\r\nLEFT JOIN platform.rooms rm ON rm.id = t.room_id\r\nLEFT JOIN repair.contractors ct ON ct.id = t.contractor_id\r\nLEFT JOIN repair.people asg ON asg.id = t.assignee_id\r\nLEFT JOIN repair.people hp ON hp.id = t.holder_id\r\nWHERE t.status = 'in_progress' AND t.expected_done_on IS NOT NULL AND t.expected_done_on <= $1::date + 1\r\nORDER BY t.expected_done_on, t.created_at, t.id;",
+    "params": [
+      "today"
+    ]
+  },
+  "repair.DashboardTickets": {
+    "sql": "\n\n\nSELECT t.id, t.ticket_no, t.status, t.closed_reason, t.priority, t.category_id, c.name AS category_name, c.icon AS category_icon,\r\n       t.category_other, t.symptom_other, t.building_id, b.name AS building_name, t.floor_id, f.name AS floor_name,\r\n       rm.name AS room_name, t.location_detail, t.work_by, t.send_back_count, t.rating,\r\n       t.created_at, t.assessed_at, t.resolved_at, t.closed_at, t.auto_close_at, t.expected_done_on,\r\n       t.assignee_id, COALESCE(asg.name, hp.name) AS technician_name, ct.name AS contractor_name,\r\n       (SELECT string_agg(s.name, ' · ' ORDER BY ts.sort_order) FROM repair.ticket_symptoms ts\r\n        JOIN repair.symptoms s ON s.id = ts.symptom_id WHERE ts.ticket_id = t.id) AS symptoms,\r\n       ARRAY(SELECT s.name FROM repair.ticket_symptoms ts JOIN repair.symptoms s ON s.id = ts.symptom_id\r\n             WHERE ts.ticket_id = t.id ORDER BY ts.sort_order) AS symptom_list\r\nFROM repair.tickets t\r\nLEFT JOIN repair.categories c ON c.id = t.category_id\r\nJOIN platform.buildings b ON b.id = t.building_id\r\nJOIN platform.floors f ON f.id = t.floor_id\r\nLEFT JOIN platform.rooms rm ON rm.id = t.room_id\r\nLEFT JOIN repair.contractors ct ON ct.id = t.contractor_id\r\nLEFT JOIN repair.people asg ON asg.id = t.assignee_id\r\nLEFT JOIN repair.people hp ON hp.id = t.holder_id\r\nWHERE (t.created_at >= $1 OR t.status <> 'closed')\r\n  AND ($2::text = ''\r\n       OR ($2::text = 'team' AND (t.closed_reason = 'team_handled' OR t.status = 'team_working'))\r\n       OR ($2::text = 'technician' AND t.closed_reason IS DISTINCT FROM 'team_handled' AND t.status <> 'team_working'))\r\n  AND ($3::uuid IS NULL OR t.building_id = $3::uuid)\r\n  AND ($4::uuid IS NULL OR t.floor_id = $4::uuid)\r\n  AND ($5::uuid IS NULL OR t.category_id = $5::uuid)\r\n  AND ($6::text = ''\r\n       OR ($6::text = 'in_house' AND t.work_by = 'in_house')\r\n       OR ($6::text = 'outside' AND t.work_by IN ('contractor', 'cpo'))\r\n       OR ($6::text NOT IN ('in_house', 'outside') AND t.assignee_id::text = $6::text))\r\nORDER BY t.created_at;",
+    "params": [
+      "since",
+      "source",
+      "building_id",
+      "floor_id",
+      "category_id",
+      "responsible"
+    ]
+  },
   "repair.InsertTicket": {
-    "sql": "\nINSERT INTO repair.tickets (\n    id, ticket_no, status, closed_reason, closed_at, priority, priority_source, category_id, category_other, symptom_other,\n    building_id, floor_id, room_id, location_detail, details, asset_code, asset_id, reporter_id, created_at, updated_at\n) VALUES (\n    $1, $2, $3, $4::text, $5::timestamptz,\n    $6, $7, $8::uuid,\n    $9::text, $10::text,\n    $11, $12, $13, $14, $15, $16, $17::uuid,\n    $18, $19, $19\n);",
+    "sql": "\n\nINSERT INTO repair.tickets (\n    id, ticket_no, status, closed_reason, closed_at, priority, priority_source, category_id, category_other, symptom_other,\n    building_id, floor_id, room_id, location_detail, details, asset_code, asset_id, reporter_id, created_at, updated_at\n) VALUES (\n    $1, $2, $3, $4::text, $5::timestamptz,\n    $6, $7, $8::uuid,\n    $9::text, $10::text,\n    $11, $12, $13, $14, $15, $16, $17::uuid,\n    $18, $19, $19\n);",
     "params": [
       "id",
       "ticket_no",
@@ -658,14 +701,14 @@
     ]
   },
   "repair.GetTicket": {
-    "sql": "SELECT\n    t.id, t.ticket_no, t.status, t.closed_reason, t.priority, t.priority_source,\n    t.category_id, c.name AS category_name, c.icon AS category_icon, t.category_other, t.symptom_other,\n    t.building_id, b.name AS building_name,\n    t.floor_id, f.name AS floor_name,\n    t.room_id, rm.name AS room_name,\n    t.location_detail, t.details, t.asset_code, ast.code AS linked_asset_code, ast.name AS linked_asset_name,\n    t.reporter_id, rp.name AS reporter_name, rp.department AS reporter_department,\n    t.holder_id, hp.name AS holder_name, hp.department AS holder_department,\n    t.result_note,\n    t.resolved_by_id, rb.name AS resolved_by_name, rb.department AS resolved_by_department,\n    t.rating, t.rating_comment, t.send_back_count,\n    t.expected_done_on, t.assessed_at, t.work_by,\n    t.contractor_id, ct.name AS contractor_name, t.contractor_rating, t.contractor_rating_comment,\n    t.assignee_id, asg.name AS assignee_name, asg.role_name AS assignee_role_name,\n    t.auto_close_at, t.resolved_at, t.closed_at, t.created_at, t.updated_at,\n    EXISTS (SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = $1) AS viewer_subscribed,\n    (SELECT count(*) FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id) AS subscriber_count\nFROM repair.tickets t\nLEFT JOIN repair.categories c ON c.id = t.category_id\nJOIN platform.buildings b ON b.id = t.building_id\nJOIN platform.floors f ON f.id = t.floor_id\nLEFT JOIN platform.rooms rm ON rm.id = t.room_id\nJOIN repair.people rp ON rp.id = t.reporter_id\nLEFT JOIN repair.people hp ON hp.id = t.holder_id\nLEFT JOIN repair.people rb ON rb.id = t.resolved_by_id\nLEFT JOIN repair.contractors ct ON ct.id = t.contractor_id\nLEFT JOIN repair.staff asg ON asg.id = t.assignee_id\nLEFT JOIN platform.assets ast ON ast.id = t.asset_id\nWHERE t.id = $2;",
+    "sql": "SELECT\n    t.id, t.ticket_no, t.status, t.closed_reason, t.priority, t.priority_source,\n    t.category_id, c.name AS category_name, c.icon AS category_icon, t.category_other, t.symptom_other,\n    t.building_id, b.name AS building_name,\n    t.floor_id, f.name AS floor_name,\n    t.room_id, rm.name AS room_name,\n    t.location_detail, t.details, t.asset_code, ast.code AS linked_asset_code, ast.name AS linked_asset_name,\n    t.reporter_id, rp.name AS reporter_name, rp.department AS reporter_department,\n    t.holder_id, hp.name AS holder_name, hp.department AS holder_department,\n    t.result_note,\n    t.resolved_by_id, rb.name AS resolved_by_name, rb.department AS resolved_by_department,\n    t.rating, t.rating_comment, t.send_back_count,\n    t.expected_done_on, t.assessed_at, t.work_by,\n    t.contractor_id, ct.name AS contractor_name, t.contractor_rating, t.contractor_rating_comment,\n    t.assignee_id, asg.name AS assignee_name, asg.role_name AS assignee_role_name,\n    t.cost_type, t.cost_budget, t.cost_po_no,\n    t.auto_close_at, t.resolved_at, t.closed_at, t.created_at, t.updated_at,\n    EXISTS (SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = $1) AS viewer_subscribed,\n    (SELECT count(*) FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id) AS subscriber_count\nFROM repair.tickets t\nLEFT JOIN repair.categories c ON c.id = t.category_id\nJOIN platform.buildings b ON b.id = t.building_id\nJOIN platform.floors f ON f.id = t.floor_id\nLEFT JOIN platform.rooms rm ON rm.id = t.room_id\nJOIN repair.people rp ON rp.id = t.reporter_id\nLEFT JOIN repair.people hp ON hp.id = t.holder_id\nLEFT JOIN repair.people rb ON rb.id = t.resolved_by_id\nLEFT JOIN repair.contractors ct ON ct.id = t.contractor_id\nLEFT JOIN repair.staff asg ON asg.id = t.assignee_id\nLEFT JOIN platform.assets ast ON ast.id = t.asset_id\nWHERE t.id = $2;",
     "params": [
       "viewer_id",
       "id"
     ]
   },
   "repair.ListTickets": {
-    "sql": "\nSELECT\n    t.id, t.ticket_no, t.status, t.closed_reason, t.priority, t.priority_source,\n    t.category_id, c.name AS category_name, c.icon AS category_icon, t.category_other, t.symptom_other,\n    t.building_id, b.name AS building_name,\n    t.floor_id, f.name AS floor_name,\n    t.room_id, rm.name AS room_name,\n    t.location_detail,\n    t.reporter_id, rp.name AS reporter_name, rp.department AS reporter_department,\n    t.holder_id, hp.name AS holder_name, hp.department AS holder_department,\n    t.rating, t.send_back_count,\n    t.expected_done_on, t.assessed_at, t.work_by,\n    t.contractor_id, ct.name AS contractor_name,\n    t.assignee_id, asg.name AS assignee_name, asg.role_name AS assignee_role_name,\n    t.auto_close_at, t.resolved_at, t.closed_at, t.created_at, t.updated_at,\n    EXISTS (SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = $1) AS viewer_subscribed\nFROM repair.tickets t\nLEFT JOIN repair.categories c ON c.id = t.category_id\nJOIN platform.buildings b ON b.id = t.building_id\nJOIN platform.floors f ON f.id = t.floor_id\nLEFT JOIN platform.rooms rm ON rm.id = t.room_id\nJOIN repair.people rp ON rp.id = t.reporter_id\nLEFT JOIN repair.people hp ON hp.id = t.holder_id\nLEFT JOIN repair.contractors ct ON ct.id = t.contractor_id\nLEFT JOIN repair.staff asg ON asg.id = t.assignee_id\nWHERE ($2::boolean OR (\n        ($3::text IN ('all', 'reported') AND t.reporter_id = $1)\n     OR ($3::text IN ('all', 'following') AND EXISTS (\n            SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = $1))))\n  AND (cardinality($4::text[]) = 0 OR t.status = ANY($4::text[]))\n  AND (cardinality($5::text[]) = 0 OR (CASE\n        WHEN t.status = 'closed' THEN 'closed'\n        WHEN t.status = 'resolved' THEN 'awaiting_rating'\n        WHEN t.expected_done_on IS NULL THEN 'awaiting_assessment'\n        WHEN t.send_back_count > 0 THEN 'reworking'\n        ELSE 'in_repair' END) = ANY($5::text[]))\n  AND ($6::text IS NULL OR t.closed_reason = $6::text)\n  AND ($7::text IS NULL OR t.ticket_no ILIKE '%' || $7::text || '%'\n       OR t.location_detail ILIKE '%' || $7::text || '%'\n       OR rm.name ILIKE '%' || $7::text || '%')\n  AND ($8::timestamptz IS NULL OR t.created_at >= $8::timestamptz)\n  AND ($9::timestamptz IS NULL OR t.created_at <= $9::timestamptz)\n  AND ($10::uuid IS NULL OR t.category_id = $10::uuid)\n  \n  AND (cardinality($11::uuid[]) = 0 OR t.building_id = ANY($11::uuid[]))\n  AND ($12::uuid IS NULL OR t.floor_id = $12::uuid)\n  AND ($13::text IS NULL OR t.priority = $13::text)\nORDER BY\n    \n    ($14::boolean AND t.status = 'resolved' AND t.reporter_id = $1) DESC,\n    CASE WHEN $15::text = 'closedAt:desc' THEN t.closed_at END DESC NULLS LAST,\n    CASE WHEN $15::text = 'createdAt:desc' THEN t.created_at END DESC,\n    CASE WHEN $15::text = 'createdAt:asc' THEN t.created_at END ASC,\n    t.updated_at DESC, t.id\nLIMIT $16 OFFSET $17;",
+    "sql": "\nSELECT\n    t.id, t.ticket_no, t.status, t.closed_reason, t.priority, t.priority_source,\n    t.category_id, c.name AS category_name, c.icon AS category_icon, t.category_other, t.symptom_other,\n    t.building_id, b.name AS building_name,\n    t.floor_id, f.name AS floor_name,\n    t.room_id, rm.name AS room_name,\n    t.location_detail,\n    t.reporter_id, rp.name AS reporter_name, rp.department AS reporter_department,\n    t.holder_id, hp.name AS holder_name, hp.department AS holder_department,\n    t.rating, t.send_back_count,\n    t.expected_done_on, t.assessed_at, t.work_by,\n    t.contractor_id, ct.name AS contractor_name,\n    t.assignee_id, asg.name AS assignee_name, asg.role_name AS assignee_role_name,\n    t.auto_close_at, t.resolved_at, t.closed_at, t.created_at, t.updated_at,\n    EXISTS (SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = $1) AS viewer_subscribed\nFROM repair.tickets t\nLEFT JOIN repair.categories c ON c.id = t.category_id\nJOIN platform.buildings b ON b.id = t.building_id\nJOIN platform.floors f ON f.id = t.floor_id\nLEFT JOIN platform.rooms rm ON rm.id = t.room_id\nJOIN repair.people rp ON rp.id = t.reporter_id\nLEFT JOIN repair.people hp ON hp.id = t.holder_id\nLEFT JOIN repair.contractors ct ON ct.id = t.contractor_id\nLEFT JOIN repair.staff asg ON asg.id = t.assignee_id\nWHERE ($2::boolean OR (\n        ($3::text IN ('all', 'reported') AND t.reporter_id = $1)\n     OR ($3::text IN ('all', 'following') AND EXISTS (\n            SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = $1))))\n  AND (cardinality($4::text[]) = 0 OR t.status = ANY($4::text[]))\n  AND (cardinality($5::text[]) = 0 OR (CASE\n        WHEN t.status = 'closed' THEN 'closed'\n        WHEN t.status = 'resolved' THEN 'awaiting_rating'\n        WHEN t.status = 'team_working' THEN 'team_working'\n        WHEN t.work_by IS NULL THEN 'awaiting_assessment'\n        WHEN t.expected_done_on IS NULL THEN 'awaiting_date'\n        WHEN t.send_back_count > 0 THEN 'reworking'\n        ELSE 'in_repair' END) = ANY($5::text[]))\n  AND ($6::text IS NULL OR t.closed_reason = $6::text)\n  \n  AND (NOT $7::boolean OR t.status = 'team_working' OR t.closed_reason = 'team_handled')\n  AND ($8::text IS NULL OR t.ticket_no ILIKE '%' || $8::text || '%'\n       OR t.location_detail ILIKE '%' || $8::text || '%'\n       OR rm.name ILIKE '%' || $8::text || '%')\n  AND ($9::timestamptz IS NULL OR t.created_at >= $9::timestamptz)\n  AND ($10::timestamptz IS NULL OR t.created_at <= $10::timestamptz)\n  AND ($11::uuid IS NULL OR t.category_id = $11::uuid)\n  \n  AND (cardinality($12::uuid[]) = 0 OR t.building_id = ANY($12::uuid[]))\n  AND ($13::uuid IS NULL OR t.floor_id = $13::uuid)\n  AND ($14::text IS NULL OR t.priority = $14::text)\n  \n  AND ($15::uuid IS NULL OR EXISTS (\n        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = $15::uuid))\n  \n  \n  AND ($16::uuid IS NULL OR CASE\n        WHEN EXISTS (SELECT 1 FROM repair.admins o WHERE o.id = t.owner_admin_id) THEN t.owner_admin_id = $16::uuid\n        ELSE EXISTS (SELECT 1 FROM repair.category_admins ca WHERE ca.category_id = t.category_id AND ca.user_id = $16::uuid) END)\nORDER BY\n    \n    ($17::boolean AND t.status = 'resolved' AND t.reporter_id = $1) DESC,\n    CASE WHEN $18::text = 'closedAt:desc' THEN t.closed_at END DESC NULLS LAST,\n    CASE WHEN $18::text = 'createdAt:desc' THEN t.created_at END DESC,\n    CASE WHEN $18::text = 'createdAt:asc' THEN t.created_at END ASC,\n    \n    CASE WHEN $18::text = 'transferAt:asc' THEN (SELECT min(tr.created_at) FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending') END ASC,\n    t.updated_at DESC, t.id\nLIMIT $19 OFFSET $20;",
     "params": [
       "viewer_id",
       "scope_all",
@@ -673,6 +716,7 @@
       "statuses",
       "steps",
       "closed_reason",
+      "team",
       "q",
       "created_from",
       "created_to",
@@ -680,6 +724,8 @@
       "building_ids",
       "floor_id",
       "priority",
+      "transfer_to",
+      "admin_owner",
       "awaiting_first",
       "sort",
       "page_limit",
@@ -687,13 +733,14 @@
     ]
   },
   "repair.ListMyTickets": {
-    "sql": "\n\n\nSELECT\n    t.id, t.ticket_no, t.status, t.closed_reason, t.priority,\n    t.category_id, c.name AS category_name, c.icon AS category_icon, t.category_other,\n    concat_ws(' · ',\n        (SELECT string_agg(sy.name, ' · ' ORDER BY ts.sort_order)\n         FROM repair.ticket_symptoms ts JOIN repair.symptoms sy ON sy.id = ts.symptom_id\n         WHERE ts.ticket_id = t.id),\n        t.symptom_other)::text AS title,\n    t.building_id, b.name AS building_name,\n    t.floor_id, f.name AS floor_name,\n    t.room_id, rm.name AS room_name,\n    t.location_detail,\n    (t.reporter_id = $1)::boolean AS is_reporter,\n    t.rating, t.send_back_count, t.expected_done_on,\n    t.assignee_id, asg.name AS assignee_name, asg.role_name AS assignee_role_name,\n    t.auto_close_at, t.resolved_at, t.updated_at\nFROM repair.tickets t\nLEFT JOIN repair.categories c ON c.id = t.category_id\nJOIN platform.buildings b ON b.id = t.building_id\nJOIN platform.floors f ON f.id = t.floor_id\nLEFT JOIN platform.rooms rm ON rm.id = t.room_id\nLEFT JOIN repair.staff asg ON asg.id = t.assignee_id\nWHERE (($2::text IN ('all', 'reported') AND t.reporter_id = $1)\n     OR ($2::text IN ('all', 'following') AND EXISTS (\n            SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = $1)))\n  AND (cardinality($3::text[]) = 0 OR t.status = ANY($3::text[]))\n  AND (cardinality($4::text[]) = 0 OR (CASE\n        WHEN t.status = 'closed' THEN 'closed'\n        WHEN t.status = 'resolved' THEN 'awaiting_rating'\n        WHEN t.expected_done_on IS NULL THEN 'awaiting_assessment'\n        WHEN t.send_back_count > 0 THEN 'reworking'\n        ELSE 'in_repair' END) = ANY($4::text[]))\n  AND ($5::text IS NULL OR t.closed_reason = $5::text)\n  AND ($6::text IS NULL OR t.ticket_no ILIKE '%' || $6::text || '%'\n       OR t.location_detail ILIKE '%' || $6::text || '%'\n       OR rm.name ILIKE '%' || $6::text || '%')\nORDER BY\n    \n    (t.status = 'resolved' AND t.reporter_id = $1) DESC,\n    CASE WHEN $7::text = 'closedAt:desc' THEN t.closed_at END DESC NULLS LAST,\n    CASE WHEN $7::text = 'createdAt:desc' THEN t.created_at END DESC,\n    CASE WHEN $7::text = 'createdAt:asc' THEN t.created_at END ASC,\n    t.updated_at DESC, t.id\nLIMIT $8 OFFSET $9;",
+    "sql": "\n\n\nSELECT\n    t.id, t.ticket_no, t.status, t.closed_reason, t.priority,\n    t.category_id, c.name AS category_name, c.icon AS category_icon, t.category_other,\n    concat_ws(' · ',\n        (SELECT string_agg(sy.name, ' · ' ORDER BY ts.sort_order)\n         FROM repair.ticket_symptoms ts JOIN repair.symptoms sy ON sy.id = ts.symptom_id\n         WHERE ts.ticket_id = t.id),\n        t.symptom_other)::text AS title,\n    t.building_id, b.name AS building_name,\n    t.floor_id, f.name AS floor_name,\n    t.room_id, rm.name AS room_name,\n    t.location_detail,\n    (t.reporter_id = $1)::boolean AS is_reporter,\n    t.rating, t.send_back_count, t.expected_done_on, t.work_by,\n    t.assignee_id, asg.name AS assignee_name, asg.role_name AS assignee_role_name,\n    t.auto_close_at, t.resolved_at, t.updated_at\nFROM repair.tickets t\nLEFT JOIN repair.categories c ON c.id = t.category_id\nJOIN platform.buildings b ON b.id = t.building_id\nJOIN platform.floors f ON f.id = t.floor_id\nLEFT JOIN platform.rooms rm ON rm.id = t.room_id\nLEFT JOIN repair.staff asg ON asg.id = t.assignee_id\nWHERE (($2::text IN ('all', 'reported') AND t.reporter_id = $1)\n     OR ($2::text IN ('all', 'following') AND EXISTS (\n            SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = $1)))\n  AND (cardinality($3::text[]) = 0 OR t.status = ANY($3::text[]))\n  AND (cardinality($4::text[]) = 0 OR (CASE\n        WHEN t.status = 'closed' THEN 'closed'\n        WHEN t.status = 'resolved' THEN 'awaiting_rating'\n        WHEN t.status = 'team_working' THEN 'team_working'\n        WHEN t.work_by IS NULL THEN 'awaiting_assessment'\n        WHEN t.expected_done_on IS NULL THEN 'awaiting_date'\n        WHEN t.send_back_count > 0 THEN 'reworking'\n        ELSE 'in_repair' END) = ANY($4::text[]))\n  AND ($5::text IS NULL OR t.closed_reason = $5::text)\n  \n  AND (NOT $6::boolean OR t.status = 'team_working' OR t.closed_reason = 'team_handled')\n  AND ($7::text IS NULL OR t.ticket_no ILIKE '%' || $7::text || '%'\n       OR t.location_detail ILIKE '%' || $7::text || '%'\n       OR rm.name ILIKE '%' || $7::text || '%')\nORDER BY\n    \n    (t.status = 'resolved' AND t.reporter_id = $1) DESC,\n    CASE WHEN $8::text = 'closedAt:desc' THEN t.closed_at END DESC NULLS LAST,\n    CASE WHEN $8::text = 'createdAt:desc' THEN t.created_at END DESC,\n    CASE WHEN $8::text = 'createdAt:asc' THEN t.created_at END ASC,\n    t.updated_at DESC, t.id\nLIMIT $9 OFFSET $10;",
     "params": [
       "viewer_id",
       "relation",
       "statuses",
       "steps",
       "closed_reason",
+      "team",
       "q",
       "sort",
       "page_limit",
@@ -701,7 +748,7 @@
     ]
   },
   "repair.CountTickets": {
-    "sql": "SELECT count(*) FROM repair.tickets t\nLEFT JOIN platform.rooms rm ON rm.id = t.room_id\nWHERE ($1::boolean OR (\n        ($2::text IN ('all', 'reported') AND t.reporter_id = $3)\n     OR ($2::text IN ('all', 'following') AND EXISTS (\n            SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = $3))))\n  AND (cardinality($4::text[]) = 0 OR t.status = ANY($4::text[]))\n  AND (cardinality($5::text[]) = 0 OR (CASE\n        WHEN t.status = 'closed' THEN 'closed'\n        WHEN t.status = 'resolved' THEN 'awaiting_rating'\n        WHEN t.expected_done_on IS NULL THEN 'awaiting_assessment'\n        WHEN t.send_back_count > 0 THEN 'reworking'\n        ELSE 'in_repair' END) = ANY($5::text[]))\n  AND ($6::text IS NULL OR t.closed_reason = $6::text)\n  AND ($7::text IS NULL OR t.ticket_no ILIKE '%' || $7::text || '%'\n       OR t.location_detail ILIKE '%' || $7::text || '%'\n       OR rm.name ILIKE '%' || $7::text || '%')\n  AND ($8::timestamptz IS NULL OR t.created_at >= $8::timestamptz)\n  AND ($9::timestamptz IS NULL OR t.created_at <= $9::timestamptz)\n  AND ($10::uuid IS NULL OR t.category_id = $10::uuid)\n  \n  AND (cardinality($11::uuid[]) = 0 OR t.building_id = ANY($11::uuid[]))\n  AND ($12::uuid IS NULL OR t.floor_id = $12::uuid)\n  AND ($13::text IS NULL OR t.priority = $13::text);",
+    "sql": "SELECT count(*) FROM repair.tickets t\nLEFT JOIN platform.rooms rm ON rm.id = t.room_id\nWHERE ($1::boolean OR (\n        ($2::text IN ('all', 'reported') AND t.reporter_id = $3)\n     OR ($2::text IN ('all', 'following') AND EXISTS (\n            SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = $3))))\n  AND (cardinality($4::text[]) = 0 OR t.status = ANY($4::text[]))\n  AND (cardinality($5::text[]) = 0 OR (CASE\n        WHEN t.status = 'closed' THEN 'closed'\n        WHEN t.status = 'resolved' THEN 'awaiting_rating'\n        WHEN t.status = 'team_working' THEN 'team_working'\n        WHEN t.work_by IS NULL THEN 'awaiting_assessment'\n        WHEN t.expected_done_on IS NULL THEN 'awaiting_date'\n        WHEN t.send_back_count > 0 THEN 'reworking'\n        ELSE 'in_repair' END) = ANY($5::text[]))\n  AND ($6::text IS NULL OR t.closed_reason = $6::text)\n  \n  AND (NOT $7::boolean OR t.status = 'team_working' OR t.closed_reason = 'team_handled')\n  AND ($8::text IS NULL OR t.ticket_no ILIKE '%' || $8::text || '%'\n       OR t.location_detail ILIKE '%' || $8::text || '%'\n       OR rm.name ILIKE '%' || $8::text || '%')\n  AND ($9::timestamptz IS NULL OR t.created_at >= $9::timestamptz)\n  AND ($10::timestamptz IS NULL OR t.created_at <= $10::timestamptz)\n  AND ($11::uuid IS NULL OR t.category_id = $11::uuid)\n  \n  AND (cardinality($12::uuid[]) = 0 OR t.building_id = ANY($12::uuid[]))\n  AND ($13::uuid IS NULL OR t.floor_id = $13::uuid)\n  AND ($14::text IS NULL OR t.priority = $14::text)\n  \n  AND ($15::uuid IS NULL OR EXISTS (\n        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = $15::uuid))\n  \n  \n  AND ($16::uuid IS NULL OR CASE\n        WHEN EXISTS (SELECT 1 FROM repair.admins o WHERE o.id = t.owner_admin_id) THEN t.owner_admin_id = $16::uuid\n        ELSE EXISTS (SELECT 1 FROM repair.category_admins ca WHERE ca.category_id = t.category_id AND ca.user_id = $16::uuid) END);",
     "params": [
       "scope_all",
       "relation",
@@ -709,29 +756,35 @@
       "statuses",
       "steps",
       "closed_reason",
+      "team",
       "q",
       "created_from",
       "created_to",
       "category_id",
       "building_ids",
       "floor_id",
-      "priority"
+      "priority",
+      "transfer_to",
+      "admin_owner"
     ]
   },
   "repair.CountTicketsByStatus": {
-    "sql": "SELECT\n    count(*) FILTER (WHERE t.status = 'in_progress') AS in_progress_count,\n    count(*) FILTER (WHERE t.status = 'resolved') AS resolved_count,\n    count(*) FILTER (WHERE t.status = 'closed') AS closed_count,\n    count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NULL) AS awaiting_assessment_count,\n    count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NOT NULL) AS in_repair_count,\n    count(*) FILTER (WHERE t.status = 'resolved' AND t.reporter_id = $1) AS awaiting_my_confirmation_count\nFROM repair.tickets t\nLEFT JOIN platform.rooms rm ON rm.id = t.room_id\nWHERE ($2::boolean OR (\n        ($3::text IN ('all', 'reported') AND t.reporter_id = $1)\n     OR ($3::text IN ('all', 'following') AND EXISTS (\n            SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = $1))))\n  AND ($4::text IS NULL OR t.closed_reason = $4::text)\n  AND ($5::text IS NULL OR t.ticket_no ILIKE '%' || $5::text || '%'\n       OR t.location_detail ILIKE '%' || $5::text || '%'\n       OR rm.name ILIKE '%' || $5::text || '%')\n  AND ($6::timestamptz IS NULL OR t.created_at >= $6::timestamptz)\n  AND ($7::timestamptz IS NULL OR t.created_at <= $7::timestamptz)\n  AND ($8::uuid IS NULL OR t.category_id = $8::uuid)\n  \n  AND (cardinality($9::uuid[]) = 0 OR t.building_id = ANY($9::uuid[]))\n  AND ($10::uuid IS NULL OR t.floor_id = $10::uuid)\n  AND ($11::text IS NULL OR t.priority = $11::text);",
+    "sql": "SELECT\n    count(*) FILTER (WHERE t.status = 'in_progress') AS in_progress_count,\n    count(*) FILTER (WHERE t.status = 'resolved') AS resolved_count,\n    count(*) FILTER (WHERE t.status = 'closed') AS closed_count,\n    count(*) FILTER (WHERE t.status = 'team_working') AS team_working_count,\n    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NULL) AS awaiting_assessment_count,\n    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL AND t.expected_done_on IS NULL) AS awaiting_date_count, \n    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL AND t.expected_done_on IS NOT NULL) AS in_repair_count,\n    count(*) FILTER (WHERE t.status = 'resolved' AND t.reporter_id = $1) AS awaiting_my_confirmation_count,\n    \n    count(*) FILTER (WHERE t.status <> 'closed' AND EXISTS (\n        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = $1)) AS transfer_to_me_count\nFROM repair.tickets t\nLEFT JOIN platform.rooms rm ON rm.id = t.room_id\nWHERE ($2::boolean OR (\n        ($3::text IN ('all', 'reported') AND t.reporter_id = $1)\n     OR ($3::text IN ('all', 'following') AND EXISTS (\n            SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = $1))))\n  AND ($4::text IS NULL OR t.closed_reason = $4::text)\n  \n  AND (NOT $5::boolean OR t.status = 'team_working' OR t.closed_reason = 'team_handled')\n  AND ($6::text IS NULL OR t.ticket_no ILIKE '%' || $6::text || '%'\n       OR t.location_detail ILIKE '%' || $6::text || '%'\n       OR rm.name ILIKE '%' || $6::text || '%')\n  AND ($7::timestamptz IS NULL OR t.created_at >= $7::timestamptz)\n  AND ($8::timestamptz IS NULL OR t.created_at <= $8::timestamptz)\n  AND ($9::uuid IS NULL OR t.category_id = $9::uuid)\n  \n  AND (cardinality($10::uuid[]) = 0 OR t.building_id = ANY($10::uuid[]))\n  AND ($11::uuid IS NULL OR t.floor_id = $11::uuid)\n  AND ($12::text IS NULL OR t.priority = $12::text)\n  \n  AND ($13::uuid IS NULL OR EXISTS (\n        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = $13::uuid))\n  \n  \n  AND ($14::uuid IS NULL OR CASE\n        WHEN EXISTS (SELECT 1 FROM repair.admins o WHERE o.id = t.owner_admin_id) THEN t.owner_admin_id = $14::uuid\n        ELSE EXISTS (SELECT 1 FROM repair.category_admins ca WHERE ca.category_id = t.category_id AND ca.user_id = $14::uuid) END);",
     "params": [
       "viewer_id",
       "scope_all",
       "relation",
       "closed_reason",
+      "team",
       "q",
       "created_from",
       "created_to",
       "category_id",
       "building_ids",
       "floor_id",
-      "priority"
+      "priority",
+      "transfer_to",
+      "admin_owner"
     ]
   },
   "repair.ListSymptomsForTickets": {
@@ -760,7 +813,7 @@
     ]
   },
   "repair.LockTicket": {
-    "sql": "\nSELECT id, status, closed_reason, reporter_id, expected_done_on, work_by, contractor_id, contractor_rating, send_back_count FROM repair.tickets\nWHERE id = $1\nFOR UPDATE;",
+    "sql": "\nSELECT id, status, closed_reason, category_id, priority, reporter_id, expected_done_on, work_by, contractor_id, assignee_id, contractor_rating, send_back_count FROM repair.tickets\nWHERE id = $1\nFOR UPDATE;",
     "params": [
       "id"
     ]
@@ -777,11 +830,31 @@
       "id"
     ]
   },
+  "repair.ChangeRepairer": {
+    "sql": "\n\nUPDATE repair.tickets\nSET work_by = $1,\n    contractor_rating = CASE WHEN contractor_id IS NOT DISTINCT FROM $2::uuid THEN contractor_rating END,\n    contractor_rating_comment = CASE WHEN contractor_id IS NOT DISTINCT FROM $2::uuid THEN contractor_rating_comment END,\n    contractor_id = $2::uuid,\n    assignee_id = $3::uuid,\n    updated_at = $4\nWHERE id = $5;",
+    "params": [
+      "work_by",
+      "contractor_id",
+      "assignee_id",
+      "now",
+      "id"
+    ]
+  },
+  "repair.RepairerNames": {
+    "sql": "\nSELECT (SELECT c.name FROM repair.contractors c WHERE c.id = $1::uuid) AS contractor_name,\n       (SELECT p.name FROM repair.people p WHERE p.id = $2::uuid) AS assignee_name;",
+    "params": [
+      "contractor_id",
+      "assignee_id"
+    ]
+  },
   "repair.ResolveTicket": {
-    "sql": "UPDATE repair.tickets\nSET status = 'resolved', result_note = $1, resolved_by_id = $2, holder_id = $2,\n    contractor_rating = COALESCE($3::smallint, contractor_rating),\n    contractor_rating_comment = CASE WHEN $3::smallint IS NULL THEN contractor_rating_comment\n                                     ELSE $4::text END,\n    resolved_at = $5, auto_close_at = $6, updated_at = $5\nWHERE id = $7;",
+    "sql": "\nUPDATE repair.tickets\nSET status = 'resolved', result_note = $1, resolved_by_id = $2, holder_id = $2,\n    cost_type = $3, cost_budget = $4::numeric, cost_po_no = $5::text,\n    contractor_rating = COALESCE($6::smallint, contractor_rating),\n    contractor_rating_comment = CASE WHEN $6::smallint IS NULL THEN contractor_rating_comment\n                                     ELSE $7::text END,\n    resolved_at = $8, auto_close_at = $9, updated_at = $8\nWHERE id = $10;",
     "params": [
       "note",
       "technician_id",
+      "cost_type",
+      "cost_budget",
+      "cost_po_no",
       "contractor_rating",
       "contractor_rating_comment",
       "now",
@@ -812,8 +885,22 @@
       "id"
     ]
   },
+  "repair.TouchTicket": {
+    "sql": "\nUPDATE repair.tickets SET updated_at = $1 WHERE id = $2;",
+    "params": [
+      "now",
+      "id"
+    ]
+  },
   "repair.HandOverTicket": {
-    "sql": "\nUPDATE repair.tickets\nSET status = 'in_progress', closed_reason = NULL, closed_at = NULL, updated_at = $1\nWHERE id = $2;",
+    "sql": "\n\nUPDATE repair.tickets\nSET status = 'in_progress', closed_reason = NULL, closed_at = NULL, assess_reminded_at = NULL, updated_at = $1\nWHERE id = $2;",
+    "params": [
+      "now",
+      "id"
+    ]
+  },
+  "repair.TeamCloseTicket": {
+    "sql": "\nUPDATE repair.tickets\nSET status = 'closed', closed_reason = 'team_handled', closed_at = $1, updated_at = $1\nWHERE id = $2;",
     "params": [
       "now",
       "id"
@@ -826,7 +913,7 @@
     ]
   },
   "repair.InsertAutoClosedEvents": {
-    "sql": "INSERT INTO repair.ticket_events (ticket_id, type, created_at)\nSELECT unnest($1::uuid[]), 'auto_closed', $2;",
+    "sql": "\nINSERT INTO repair.ticket_events (ticket_id, type, created_at)\nSELECT unnest($1::uuid[]), 'auto_closed', $2\nRETURNING id, ticket_id;",
     "params": [
       "ticket_ids",
       "now"
@@ -845,7 +932,7 @@
     ]
   },
   "repair.ListDuplicateTickets": {
-    "sql": "\n\n\n\n\n\nSELECT t.id, t.reporter_id, t.status,\n       (CASE WHEN t.room_id IS NULL THEN $1::text = ''\n             ELSE $1::text = '' OR lower(regexp_replace(btrim(coalesce(t.location_detail, '')), '\\s+', ' ', 'g')) = $1::text\n        END)::boolean AS blocks_report\nFROM repair.tickets t\nWHERE t.status IN ('in_progress', 'resolved')\n  AND t.category_id = $2 AND t.floor_id = $3\n  AND (t.room_id = $4\n       OR (t.room_id IS NULL AND lower(btrim(t.location_detail)) =\n           (SELECT lower(btrim(rm.name)) FROM platform.rooms rm WHERE rm.id = $4)))\nORDER BY blocks_report DESC, t.created_at DESC, t.id\nLIMIT $5;",
+    "sql": "\n\n\n\n\n\nSELECT t.id, t.reporter_id, t.status,\n       (CASE WHEN t.room_id IS NULL THEN $1::text = ''\n             ELSE $1::text = '' OR lower(regexp_replace(btrim(coalesce(t.location_detail, '')), '\\s+', ' ', 'g')) = $1::text\n        END)::boolean AS blocks_report\nFROM repair.tickets t\nWHERE t.status IN ('in_progress', 'team_working', 'resolved')\n  AND t.category_id = $2 AND t.floor_id = $3\n  AND (t.room_id = $4\n       OR (t.room_id IS NULL AND lower(btrim(t.location_detail)) =\n           (SELECT lower(btrim(rm.name)) FROM platform.rooms rm WHERE rm.id = $4)))\nORDER BY blocks_report DESC, t.created_at DESC, t.id\nLIMIT $5;",
     "params": [
       "spot",
       "category_id",
@@ -863,17 +950,141 @@
     ]
   },
   "repair.ListTechnicians": {
-    "sql": "\nSELECT st.id, st.name, st.role_name\nFROM repair.staff st\nWHERE st.role_key = 'super_admin' OR EXISTS (\n    SELECT 1 FROM platform.role_permissions rp JOIN platform.roles r ON r.id = rp.role_id\n    WHERE r.key = st.role_key AND rp.permission = 'repair.ticket.work')\nORDER BY st.name COLLATE \"th-x-icu\", st.id;",
+    "sql": "\n\nSELECT st.id, st.name, st.role_name\nFROM repair.staff st\nJOIN platform.users u ON u.id = st.id\nWHERE (NOT u.is_demo OR platform.demo_users_visible()) AND (st.role_key = 'super_admin' OR EXISTS (\n    SELECT 1 FROM platform.role_permissions rp JOIN platform.roles r ON r.id = rp.role_id\n    WHERE r.key = st.role_key AND rp.permission = 'repair.ticket.work'))\nORDER BY st.name COLLATE \"th-x-icu\", st.id;",
     "params": []
   },
   "repair.IsTechnician": {
-    "sql": "\nSELECT EXISTS (\n    SELECT 1 FROM repair.staff st\n    WHERE st.id = $1 AND (st.role_key = 'super_admin' OR EXISTS (\n        SELECT 1 FROM platform.role_permissions rp JOIN platform.roles r ON r.id = rp.role_id\n        WHERE r.key = st.role_key AND rp.permission = 'repair.ticket.work')))::boolean;",
+    "sql": "\nSELECT EXISTS (\n    SELECT 1 FROM repair.staff st\n    JOIN platform.users u ON u.id = st.id\n    WHERE st.id = $1 AND (NOT u.is_demo OR platform.demo_users_visible()) AND (st.role_key = 'super_admin' OR EXISTS (\n        SELECT 1 FROM platform.role_permissions rp JOIN platform.roles r ON r.id = rp.role_id\n        WHERE r.key = st.role_key AND rp.permission = 'repair.ticket.work')))::boolean;",
     "params": [
       "id"
     ]
   },
+  "repair.ListAdmins": {
+    "sql": "\nSELECT p.id, p.name, p.department\nFROM repair.admins a\nJOIN repair.people p ON p.id = a.id\nORDER BY p.name, p.id;",
+    "params": []
+  },
+  "repair.ListCategoryAdminLinks": {
+    "sql": "\n\nSELECT ca.category_id, c.name AS category_name, ca.user_id, p.name, p.department\nFROM repair.category_admins ca\nJOIN repair.admins a ON a.id = ca.user_id\nJOIN repair.categories c ON c.id = ca.category_id\nJOIN repair.people p ON p.id = ca.user_id\nORDER BY c.sort_order, c.name, p.name, p.id;",
+    "params": []
+  },
+  "repair.IsAdmin": {
+    "sql": "SELECT EXISTS (SELECT 1 FROM repair.admins WHERE id = $1)::boolean AS is_admin;",
+    "params": [
+      "id"
+    ]
+  },
+  "repair.LockPendingTransfer": {
+    "sql": "\nSELECT id, ticket_id, from_id, to_id, reason, created_at\nFROM repair.ticket_transfers\nWHERE ticket_id = $1 AND status = 'pending'\nFOR UPDATE;",
+    "params": [
+      "ticket_id"
+    ]
+  },
+  "repair.InsertTransfer": {
+    "sql": "INSERT INTO repair.ticket_transfers (id, ticket_id, from_id, to_id, reason, created_at)\nVALUES ($1, $2, $3, $4, $5, $6);",
+    "params": [
+      "id",
+      "ticket_id",
+      "from_id",
+      "to_id",
+      "reason",
+      "now"
+    ]
+  },
+  "repair.DecideTransfer": {
+    "sql": "UPDATE repair.ticket_transfers\nSET status = $1, decided_note = $2::text, decided_at = $3\nWHERE id = $4 AND status = 'pending';",
+    "params": [
+      "status",
+      "decided_note",
+      "now",
+      "id"
+    ]
+  },
+  "repair.SetTicketOwnerAdmin": {
+    "sql": "\nUPDATE repair.tickets SET owner_admin_id = $1 WHERE id = $2;",
+    "params": [
+      "owner_admin_id",
+      "id"
+    ]
+  },
+  "repair.CancelPendingTransfers": {
+    "sql": "\nUPDATE repair.ticket_transfers\nSET status = 'cancelled', decided_at = $1\nWHERE ticket_id = ANY($2::uuid[]) AND status = 'pending'\nRETURNING id, ticket_id, to_id;",
+    "params": [
+      "now",
+      "ticket_ids"
+    ]
+  },
+  "repair.PendingTransfersForTickets": {
+    "sql": "SELECT tr.id, tr.ticket_id, tr.reason, tr.created_at,\n       tr.from_id, fp.name AS from_name, fp.department AS from_department,\n       tr.to_id, tp.name AS to_name, tp.department AS to_department\nFROM repair.ticket_transfers tr\nJOIN repair.people fp ON fp.id = tr.from_id\nJOIN repair.people tp ON tp.id = tr.to_id\nWHERE tr.ticket_id = ANY($1::uuid[]) AND tr.status = 'pending';",
+    "params": [
+      "ticket_ids"
+    ]
+  },
+  "repair.TicketAdminOwners": {
+    "sql": "\n\nSELECT 'owner'::text AS kind, p.id, p.name, p.department\nFROM repair.tickets t\nJOIN repair.admins a ON a.id = t.owner_admin_id\nJOIN repair.people p ON p.id = t.owner_admin_id\nWHERE t.id = $1\nUNION ALL\nSELECT 'category'::text, p.id, p.name, p.department\nFROM repair.tickets t\nJOIN repair.category_admins ca ON ca.category_id = t.category_id\nJOIN repair.admins a ON a.id = ca.user_id\nJOIN repair.people p ON p.id = ca.user_id\nWHERE t.id = $1\nORDER BY 1 DESC, 3, 2;",
+    "params": [
+      "ticket_id"
+    ]
+  },
+  "repair.TicketAdminOwnersForTickets": {
+    "sql": "\nSELECT t.id AS ticket_id, 'owner'::text AS kind, p.id, p.name, p.department\nFROM repair.tickets t\nJOIN repair.admins a ON a.id = t.owner_admin_id\nJOIN repair.people p ON p.id = t.owner_admin_id\nWHERE t.id = ANY($1::uuid[])\nUNION ALL\nSELECT t.id, 'category'::text, p.id, p.name, p.department\nFROM repair.tickets t\nJOIN repair.category_admins ca ON ca.category_id = t.category_id\nJOIN repair.admins a ON a.id = ca.user_id\nJOIN repair.people p ON p.id = ca.user_id\nWHERE t.id = ANY($1::uuid[])\nORDER BY 1, 2 DESC, 4, 3;",
+    "params": [
+      "ticket_ids"
+    ]
+  },
+  "repair.UserEmail": {
+    "sql": "SELECT u.id, u.email, p.name, p.department FROM platform.users u JOIN repair.people p ON p.id = u.id WHERE u.id = $1;",
+    "params": [
+      "id"
+    ]
+  },
+  "repair.LockCategoryAdmins": {
+    "sql": "\nSELECT ca.user_id FROM repair.category_admins ca WHERE ca.category_id = $1 FOR UPDATE;",
+    "params": [
+      "category_id"
+    ]
+  },
+  "repair.DeleteCategoryAdmins": {
+    "sql": "DELETE FROM repair.category_admins WHERE category_id = $1 AND NOT (user_id = ANY($2::uuid[]));",
+    "params": [
+      "category_id",
+      "keep_ids"
+    ]
+  },
+  "repair.InsertCategoryAdmins": {
+    "sql": "INSERT INTO repair.category_admins (category_id, user_id)\nSELECT $1, unnest($2::uuid[])\nON CONFLICT DO NOTHING;",
+    "params": [
+      "category_id",
+      "user_ids"
+    ]
+  },
+  "repair.PeopleEmails": {
+    "sql": "SELECT u.id, u.email, p.name FROM platform.users u JOIN repair.people p ON p.id = u.id WHERE u.id = ANY($1::uuid[]);",
+    "params": [
+      "ids"
+    ]
+  },
+  "platform.GetAppSetting": {
+    "sql": "SELECT s.key, s.value, s.updated_at,\n       s.updated_by_id AS updated_by_user_id, u.employee_code AS updated_by_employee_code,\n       u.first_name_th AS updated_by_first_name_th, u.last_name_th AS updated_by_last_name_th,\n       u.first_name_en AS updated_by_first_name_en, u.last_name_en AS updated_by_last_name_en,\n       u.department AS updated_by_department\nFROM platform.app_settings s\nLEFT JOIN platform.users u ON u.id = s.updated_by_id\nWHERE s.key = $1;",
+    "params": [
+      "key"
+    ]
+  },
+  "platform.LockAppSetting": {
+    "sql": "SELECT key, value, updated_at FROM platform.app_settings WHERE key = $1 FOR UPDATE;",
+    "params": [
+      "key"
+    ]
+  },
+  "platform.SaveAppSetting": {
+    "sql": "INSERT INTO platform.app_settings (key, value, updated_by_id, updated_at)\nVALUES ($1, $2::jsonb, $3, now())\nON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by_id = EXCLUDED.updated_by_id, updated_at = EXCLUDED.updated_at;",
+    "params": [
+      "key",
+      "value",
+      "actor_id"
+    ]
+  },
   "platform.ListRoomAssets": {
-    "sql": "SELECT a.id, a.code, a.name, a.is_active, a.room_id, (a.pos_x IS NOT NULL)::boolean AS placed, a.updated_at,\n       a.label_snapshot, a.label_printed_at, r.name AS room_name, f.name AS floor_name, b.name AS building_name,\n       t.id AS type_id, t.key AS type_key, t.name AS type_name, t.icon AS type_icon,\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\n       ub.department AS updated_by_department\nFROM platform.assets a\nJOIN platform.asset_types t ON t.id = a.asset_type_id\nJOIN platform.rooms r ON r.id = a.room_id\nJOIN platform.floors f ON f.id = r.floor_id\nJOIN platform.buildings b ON b.id = f.building_id\nLEFT JOIN platform.users ub ON ub.id = a.updated_by\nWHERE a.room_id = $1\n  AND ($2::boolean OR a.is_active)\n  AND ($3::uuid IS NULL OR a.asset_type_id = $3::uuid)\n  AND ($4::text IS NULL OR a.code ILIKE '%' || $4::text || '%' OR a.name ILIKE '%' || $4::text || '%')\nORDER BY lower(a.code);",
+    "sql": "SELECT a.id, a.code, a.name, a.is_active, a.room_id, (a.pos_x IS NOT NULL)::boolean AS placed, a.updated_at,\r\n       a.label_snapshot, a.label_printed_at, r.name AS room_name, f.name AS floor_name, b.name AS building_name,\r\n       t.id AS type_id, t.key AS type_key, t.name AS type_name, t.icon AS type_icon,\r\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\r\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\r\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\r\n       ub.department AS updated_by_department\r\nFROM platform.assets a\r\nJOIN platform.asset_types t ON t.id = a.asset_type_id\r\nJOIN platform.rooms r ON r.id = a.room_id\r\nJOIN platform.floors f ON f.id = r.floor_id\r\nJOIN platform.buildings b ON b.id = f.building_id\r\nLEFT JOIN platform.users ub ON ub.id = a.updated_by\r\nWHERE a.room_id = $1\r\n  AND ($2::boolean OR a.is_active)\r\n  AND ($3::uuid IS NULL OR a.asset_type_id = $3::uuid)\r\n  AND ($4::text IS NULL OR a.code ILIKE '%' || $4::text || '%' OR a.name ILIKE '%' || $4::text || '%')\r\nORDER BY lower(a.code);",
     "params": [
       "room_id",
       "include_inactive",
@@ -882,13 +1093,13 @@
     ]
   },
   "platform.GetAssetAdmin": {
-    "sql": "SELECT a.id, a.code, a.name, a.is_active, a.room_id, (a.pos_x IS NOT NULL)::boolean AS placed, a.updated_at,\n       a.label_snapshot, a.label_printed_at, r.name AS room_name, f.name AS floor_name, b.name AS building_name,\n       t.id AS type_id, t.key AS type_key, t.name AS type_name, t.icon AS type_icon,\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\n       ub.department AS updated_by_department\nFROM platform.assets a\nJOIN platform.asset_types t ON t.id = a.asset_type_id\nJOIN platform.rooms r ON r.id = a.room_id\nJOIN platform.floors f ON f.id = r.floor_id\nJOIN platform.buildings b ON b.id = f.building_id\nLEFT JOIN platform.users ub ON ub.id = a.updated_by\nWHERE a.id = $1;",
+    "sql": "SELECT a.id, a.code, a.name, a.is_active, a.room_id, (a.pos_x IS NOT NULL)::boolean AS placed, a.updated_at,\r\n       a.label_snapshot, a.label_printed_at, r.name AS room_name, f.name AS floor_name, b.name AS building_name,\r\n       t.id AS type_id, t.key AS type_key, t.name AS type_name, t.icon AS type_icon,\r\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\r\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\r\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\r\n       ub.department AS updated_by_department\r\nFROM platform.assets a\r\nJOIN platform.asset_types t ON t.id = a.asset_type_id\r\nJOIN platform.rooms r ON r.id = a.room_id\r\nJOIN platform.floors f ON f.id = r.floor_id\r\nJOIN platform.buildings b ON b.id = f.building_id\r\nLEFT JOIN platform.users ub ON ub.id = a.updated_by\r\nWHERE a.id = $1;",
     "params": [
       "id"
     ]
   },
   "platform.LockAssetAdmin": {
-    "sql": "SELECT id, code, name, asset_type_id, room_id, is_active, updated_at, (label_printed_at IS NOT NULL)::boolean AS label_printed\nFROM platform.assets WHERE id = $1 FOR UPDATE;",
+    "sql": "SELECT id, code, name, asset_type_id, room_id, is_active, updated_at, (label_printed_at IS NOT NULL)::boolean AS label_printed\r\nFROM platform.assets WHERE id = $1 FOR UPDATE;",
     "params": [
       "id"
     ]
@@ -901,7 +1112,7 @@
     ]
   },
   "platform.InsertAssetAdmin": {
-    "sql": "INSERT INTO platform.assets (id, code, name, asset_type_id, room_id, created_by, updated_by)\nVALUES ($1, $2, $3, $4, $5, $6, $6);",
+    "sql": "INSERT INTO platform.assets (id, code, name, asset_type_id, room_id, created_by, updated_by)\r\nVALUES ($1, $2, $3, $4, $5, $6, $6);",
     "params": [
       "id",
       "code",
@@ -912,7 +1123,7 @@
     ]
   },
   "platform.UpdateAssetAdmin": {
-    "sql": "\nUPDATE platform.assets SET\n    code = $1, name = $2, is_active = $3,\n    pos_x = CASE WHEN room_id = $4 THEN pos_x END,\n    pos_z = CASE WHEN room_id = $4 THEN pos_z END,\n    room_id = $4,\n    updated_by = $5, updated_at = now()\nWHERE id = $6;",
+    "sql": "\nUPDATE platform.assets SET\r\n    code = $1, name = $2, is_active = $3,\r\n    pos_x = CASE WHEN room_id = $4 THEN pos_x END,\r\n    pos_z = CASE WHEN room_id = $4 THEN pos_z END,\r\n    room_id = $4,\r\n    updated_by = $5, updated_at = now()\r\nWHERE id = $6;",
     "params": [
       "code",
       "name",
@@ -929,7 +1140,7 @@
     ]
   },
   "platform.ListAssetTypesAdmin": {
-    "sql": "SELECT t.id, t.key, t.name, t.code_prefix, t.icon, t.mount, t.sort_order, t.updated_at,\n       (SELECT count(*) FROM platform.assets a WHERE a.asset_type_id = t.id AND a.is_active)::bigint AS active_asset_count,\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\n       ub.department AS updated_by_department\nFROM platform.asset_types t\nLEFT JOIN platform.users ub ON ub.id = t.updated_by_id\nWHERE t.is_active\nORDER BY t.sort_order, t.name;",
+    "sql": "SELECT t.id, t.key, t.name, t.code_prefix, t.icon, t.mount, t.sort_order, t.updated_at,\r\n       (SELECT count(*) FROM platform.assets a WHERE a.asset_type_id = t.id AND a.is_active)::bigint AS active_asset_count,\r\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\r\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\r\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\r\n       ub.department AS updated_by_department\r\nFROM platform.asset_types t\r\nLEFT JOIN platform.users ub ON ub.id = t.updated_by_id\r\nWHERE t.is_active\r\nORDER BY t.sort_order, t.name;",
     "params": []
   },
   "platform.GetActiveAssetType": {
@@ -959,7 +1170,7 @@
     ]
   },
   "platform.InsertAssetType": {
-    "sql": "\nINSERT INTO platform.asset_types (id, key, name, code_prefix, icon, mount, sort_order, updated_by_id)\nVALUES ($1, $2, $3, $4, $5, $6,\n        (SELECT coalesce(max(sort_order), 0) + 1 FROM platform.asset_types), $7);",
+    "sql": "\nINSERT INTO platform.asset_types (id, key, name, code_prefix, icon, mount, sort_order, updated_by_id)\r\nVALUES ($1, $2, $3, $4, $5, $6,\r\n        (SELECT coalesce(max(sort_order), 0) + 1 FROM platform.asset_types), $7);",
     "params": [
       "id",
       "key",
@@ -971,7 +1182,7 @@
     ]
   },
   "platform.UpdateAssetType": {
-    "sql": "UPDATE platform.asset_types SET name = $1, code_prefix = $2, icon = $3, mount = $4,\n    updated_by_id = $5, updated_at = now()\nWHERE id = $6;\n\n",
+    "sql": "UPDATE platform.asset_types SET name = $1, code_prefix = $2, icon = $3, mount = $4,\r\n    updated_by_id = $5, updated_at = now()\r\nWHERE id = $6;\r\n\r\n",
     "params": [
       "name",
       "code_prefix",
@@ -988,7 +1199,7 @@
     ]
   },
   "platform.ListLabelAssets": {
-    "sql": "\nSELECT a.id, a.code, a.name, a.label_snapshot, a.label_printed_at,\n       b.id AS building_id, b.name AS building_name, f.id AS floor_id, f.name AS floor_name, f.level AS floor_level,\n       r.id AS room_id, r.name AS room_name\nFROM platform.assets a\nJOIN platform.rooms r ON r.id = a.room_id AND r.is_active\nJOIN platform.floors f ON f.id = r.floor_id AND f.is_active\nJOIN platform.buildings b ON b.id = f.building_id\nWHERE b.id = $1 AND a.is_active\n  AND ($2::uuid IS NULL OR f.id = $2::uuid)\n  AND ($3::uuid IS NULL OR r.id = $3::uuid)\nORDER BY f.level, r.name, lower(a.code);",
+    "sql": "\nSELECT a.id, a.code, a.name, a.label_snapshot, a.label_printed_at,\r\n       b.id AS building_id, b.name AS building_name, f.id AS floor_id, f.name AS floor_name, f.level AS floor_level,\r\n       r.id AS room_id, r.name AS room_name\r\nFROM platform.assets a\r\nJOIN platform.rooms r ON r.id = a.room_id AND r.is_active\r\nJOIN platform.floors f ON f.id = r.floor_id AND f.is_active\r\nJOIN platform.buildings b ON b.id = f.building_id\r\nWHERE b.id = $1 AND a.is_active\r\n  AND ($2::uuid IS NULL OR f.id = $2::uuid)\r\n  AND ($3::uuid IS NULL OR r.id = $3::uuid)\r\nORDER BY f.level, r.name, lower(a.code);",
     "params": [
       "building_id",
       "floor_id",
@@ -996,13 +1207,13 @@
     ]
   },
   "platform.LockLabelAssets": {
-    "sql": "\nSELECT a.id, a.code, a.name, b.id AS building_id, b.name AS building_name, f.id AS floor_id, f.name AS floor_name,\n       r.id AS room_id, r.name AS room_name\nFROM platform.assets a\nJOIN platform.rooms r ON r.id = a.room_id\nJOIN platform.floors f ON f.id = r.floor_id\nJOIN platform.buildings b ON b.id = f.building_id\nWHERE a.id = ANY($1::uuid[]) AND a.is_active\nFOR UPDATE OF a;",
+    "sql": "\nSELECT a.id, a.code, a.name, b.id AS building_id, b.name AS building_name, f.id AS floor_id, f.name AS floor_name,\r\n       r.id AS room_id, r.name AS room_name\r\nFROM platform.assets a\r\nJOIN platform.rooms r ON r.id = a.room_id\r\nJOIN platform.floors f ON f.id = r.floor_id\r\nJOIN platform.buildings b ON b.id = f.building_id\r\nWHERE a.id = ANY($1::uuid[]) AND a.is_active\r\nFOR UPDATE OF a;",
     "params": [
       "ids"
     ]
   },
   "platform.MarkLabelPrinted": {
-    "sql": "\nUPDATE platform.assets SET label_snapshot = $1, label_printed_at = now(), label_printed_by = $2\nWHERE id = $3;",
+    "sql": "\nUPDATE platform.assets SET label_snapshot = $1, label_printed_at = now(), label_printed_by = $2\r\nWHERE id = $3;",
     "params": [
       "snapshot",
       "actor_id",
@@ -1010,7 +1221,7 @@
     ]
   },
   "platform.ListAudit": {
-    "sql": "SELECT a.id, a.created_at, a.action, a.target_type, a.target_id, a.data,\n       a.actor_user_id, au.employee_code AS actor_employee_code, au.first_name_th AS actor_first_name_th,\n       au.last_name_th AS actor_last_name_th, au.first_name_en AS actor_first_name_en,\n       au.last_name_en AS actor_last_name_en, au.department AS actor_department,\n       NOT EXISTS (SELECT 1 FROM platform.audit_log d\n                   WHERE d.target_type = a.target_type AND d.target_id = a.target_id AND d.action = 'delete')::boolean AS entity_exists\nFROM platform.audit_log a\nLEFT JOIN platform.users au ON au.id = a.actor_user_id\nWHERE a.target_type = ANY($1::text[])\n  AND a.action = ANY($2::text[])\n  AND ($3::uuid IS NULL OR a.actor_user_id = $3::uuid)\n  AND ($4::timestamptz IS NULL OR a.created_at >= $4::timestamptz)\n  AND ($5::timestamptz IS NULL OR a.created_at <= $5::timestamptz)\n  AND ($6::text IS NULL\n       OR a.data->>'entityName' ILIKE '%' || $6::text || '%'\n       OR a.data->>'parentName' ILIKE '%' || $6::text || '%')\nORDER BY a.created_at DESC, a.id\nLIMIT $7 OFFSET $8;",
+    "sql": "SELECT a.id, a.created_at, a.action, a.target_type, a.target_id, a.data,\r\n       a.actor_user_id, au.employee_code AS actor_employee_code, au.first_name_th AS actor_first_name_th,\r\n       au.last_name_th AS actor_last_name_th, au.first_name_en AS actor_first_name_en,\r\n       au.last_name_en AS actor_last_name_en, au.department AS actor_department,\r\n       NOT EXISTS (SELECT 1 FROM platform.audit_log d\r\n                   WHERE d.target_type = a.target_type AND d.target_id = a.target_id AND d.action = 'delete')::boolean AS entity_exists\r\nFROM platform.audit_log a\r\nLEFT JOIN platform.users au ON au.id = a.actor_user_id\r\nWHERE a.target_type = ANY($1::text[])\r\n  AND a.action = ANY($2::text[])\r\n  AND ($3::uuid IS NULL OR a.actor_user_id = $3::uuid)\r\n  AND ($4::timestamptz IS NULL OR a.created_at >= $4::timestamptz)\r\n  AND ($5::timestamptz IS NULL OR a.created_at <= $5::timestamptz)\r\n  AND ($6::text IS NULL\r\n       OR a.data->>'entityName' ILIKE '%' || $6::text || '%'\r\n       OR a.data->>'parentName' ILIKE '%' || $6::text || '%')\r\nORDER BY a.created_at DESC, a.id\r\nLIMIT $7 OFFSET $8;",
     "params": [
       "types",
       "actions",
@@ -1023,7 +1234,7 @@
     ]
   },
   "platform.CountAudit": {
-    "sql": "SELECT count(*)::bigint\nFROM platform.audit_log a\nWHERE a.target_type = ANY($1::text[])\n  AND a.action = ANY($2::text[])\n  AND ($3::uuid IS NULL OR a.actor_user_id = $3::uuid)\n  AND ($4::timestamptz IS NULL OR a.created_at >= $4::timestamptz)\n  AND ($5::timestamptz IS NULL OR a.created_at <= $5::timestamptz)\n  AND ($6::text IS NULL\n       OR a.data->>'entityName' ILIKE '%' || $6::text || '%'\n       OR a.data->>'parentName' ILIKE '%' || $6::text || '%');",
+    "sql": "SELECT count(*)::bigint\r\nFROM platform.audit_log a\r\nWHERE a.target_type = ANY($1::text[])\r\n  AND a.action = ANY($2::text[])\r\n  AND ($3::uuid IS NULL OR a.actor_user_id = $3::uuid)\r\n  AND ($4::timestamptz IS NULL OR a.created_at >= $4::timestamptz)\r\n  AND ($5::timestamptz IS NULL OR a.created_at <= $5::timestamptz)\r\n  AND ($6::text IS NULL\r\n       OR a.data->>'entityName' ILIKE '%' || $6::text || '%'\r\n       OR a.data->>'parentName' ILIKE '%' || $6::text || '%');",
     "params": [
       "types",
       "actions",
@@ -1034,32 +1245,101 @@
     ]
   },
   "platform.ListAuditActors": {
-    "sql": "\nSELECT u.id, u.employee_code, u.first_name_th, u.last_name_th, u.first_name_en, u.last_name_en, u.department\nFROM platform.users u\nWHERE u.id IN (SELECT a.actor_user_id FROM platform.audit_log a\n               WHERE a.target_type = ANY($1::text[]) AND a.action = ANY($2::text[]))\nORDER BY concat_ws(' ', u.first_name_th, u.last_name_th) COLLATE \"th-x-icu\", u.employee_code;",
+    "sql": "\nSELECT u.id, u.employee_code, u.first_name_th, u.last_name_th, u.first_name_en, u.last_name_en, u.department\r\nFROM platform.users u\r\nWHERE u.id IN (SELECT a.actor_user_id FROM platform.audit_log a\r\n               WHERE a.target_type = ANY($1::text[]) AND a.action = ANY($2::text[]))\r\nORDER BY concat_ws(' ', u.first_name_th, u.last_name_th) COLLATE \"th-x-icu\", u.employee_code;",
     "params": [
       "types",
       "actions"
     ]
   },
   "platform.ListUserRoleHistory": {
-    "sql": "\nSELECT a.created_at, a.data,\n       a.actor_user_id, au.employee_code AS actor_employee_code, au.first_name_th AS actor_first_name_th,\n       au.last_name_th AS actor_last_name_th, au.first_name_en AS actor_first_name_en,\n       au.last_name_en AS actor_last_name_en, au.department AS actor_department\nFROM platform.audit_log a\nLEFT JOIN platform.users au ON au.id = a.actor_user_id\nWHERE a.target_type = 'user' AND a.target_id = $1 AND a.action = 'role_change'\nORDER BY a.created_at DESC\nLIMIT 50;",
+    "sql": "\nSELECT a.created_at, a.data,\r\n       a.actor_user_id, au.employee_code AS actor_employee_code, au.first_name_th AS actor_first_name_th,\r\n       au.last_name_th AS actor_last_name_th, au.first_name_en AS actor_first_name_en,\r\n       au.last_name_en AS actor_last_name_en, au.department AS actor_department\r\nFROM platform.audit_log a\r\nLEFT JOIN platform.users au ON au.id = a.actor_user_id\r\nWHERE a.target_type = 'user' AND a.target_id = $1 AND a.action = 'role_change'\r\nORDER BY a.created_at DESC\r\nLIMIT 50;",
     "params": [
       "target_id"
     ]
   },
+  "platform.GetBookingDefaults": {
+    "sql": "SELECT phone_number, cost_center\nFROM platform.user_booking_defaults\nWHERE email = $1;",
+    "params": [
+      "email"
+    ]
+  },
+  "platform.SaveBookingPhone": {
+    "sql": "INSERT INTO platform.user_booking_defaults AS saved (email, phone_number)\nVALUES ($1, $2)\nON CONFLICT (email) DO UPDATE SET phone_number = EXCLUDED.phone_number, updated_at = now()\nRETURNING phone_number;",
+    "params": [
+      "email",
+      "phone_number"
+    ]
+  },
+  "platform.FillBookingCostCenterFromSSO": {
+    "sql": "INSERT INTO platform.user_booking_defaults AS saved (email, cost_center)\nVALUES ($1, $2)\nON CONFLICT (email) DO UPDATE SET cost_center = EXCLUDED.cost_center, updated_at = now()\nWHERE NULLIF(btrim(saved.cost_center), '') IS NULL;",
+    "params": [
+      "email",
+      "cost_center"
+    ]
+  },
+  "platform.InsertEmails": {
+    "sql": "\n\nINSERT INTO platform.email_outbox (\r\n    ref_type, ref_id, topic, to_user_id, to_email, recipient_role, subject, html_body, text_body, cc_emails,\r\n    next_attempt_at, created_at, updated_at)\r\nSELECT $1, $2, $3, m.to_user_id, m.to_email, m.recipient_role, m.subject, m.html_body, m.text_body,\r\n       COALESCE(ARRAY(SELECT jsonb_array_elements_text(m.cc_emails)), '{}'),\r\n       $4, $4, $4\r\nFROM jsonb_to_recordset($5::jsonb) AS m (\r\n    to_user_id uuid, to_email text, recipient_role text, subject text, html_body text, text_body text, cc_emails jsonb);",
+    "params": [
+      "ref_type",
+      "ref_id",
+      "topic",
+      "now",
+      "messages"
+    ]
+  },
+  "platform.ClaimDueEmails": {
+    "sql": "\n\nUPDATE platform.email_outbox o\r\nSET attempts = o.attempts + 1, next_attempt_at = $1, updated_at = $2\r\nWHERE o.id IN (\r\n    SELECT q.id FROM platform.email_outbox q\r\n    WHERE q.status = 'pending' AND q.next_attempt_at <= $2 AND q.created_at > $3\r\n    ORDER BY q.next_attempt_at, q.created_at\r\n    LIMIT $4\r\n    FOR UPDATE SKIP LOCKED)\r\nRETURNING o.id, o.to_email, o.cc_emails, o.subject, o.html_body, o.text_body, o.attempts;",
+    "params": [
+      "lease_until",
+      "now",
+      "not_before",
+      "max_rows"
+    ]
+  },
+  "platform.MarkEmailSent": {
+    "sql": "UPDATE platform.email_outbox SET status = 'sent', sent_at = $1, last_error = NULL, updated_at = $1 WHERE id = $2;",
+    "params": [
+      "now",
+      "id"
+    ]
+  },
+  "platform.MarkEmailRetry": {
+    "sql": "\nUPDATE platform.email_outbox\r\nSET status = $1, next_attempt_at = $2, last_error = $3, updated_at = $4\r\nWHERE id = $5;",
+    "params": [
+      "status",
+      "next_attempt_at",
+      "last_error",
+      "now",
+      "id"
+    ]
+  },
+  "platform.DeleteOldEmails": {
+    "sql": "\n\n\nDELETE FROM platform.email_outbox\r\nWHERE id IN (SELECT id FROM platform.email_outbox WHERE status <> 'pending' AND created_at < $1 LIMIT 5000);",
+    "params": [
+      "before"
+    ]
+  },
+  "platform.ExpireStaleEmails": {
+    "sql": "UPDATE platform.email_outbox SET status = 'expired', updated_at = $1\r\nWHERE status = 'pending' AND created_at <= $2;",
+    "params": [
+      "now",
+      "not_before"
+    ]
+  },
   "platform.ListPlanBuildings": {
-    "sql": "SELECT b.id, b.name, b.updated_at, bt.id AS building_type_id, bt.name AS building_type_name,\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\n       ub.department AS updated_by_department\nFROM platform.buildings b\nJOIN platform.building_types bt ON bt.id = b.building_type_id\nLEFT JOIN platform.users ub ON ub.id = b.updated_by_id\nWHERE b.is_active\nORDER BY b.sort_order, b.name;",
+    "sql": "SELECT b.id, b.name, b.updated_at, bt.id AS building_type_id, bt.name AS building_type_name,\r\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\r\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\r\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\r\n       ub.department AS updated_by_department\r\nFROM platform.buildings b\r\nJOIN platform.building_types bt ON bt.id = b.building_type_id\r\nLEFT JOIN platform.users ub ON ub.id = b.updated_by_id\r\nWHERE b.is_active\r\nORDER BY b.sort_order, b.name;",
     "params": []
   },
   "platform.ListPlanFloors": {
-    "sql": "\nSELECT f.id, f.building_id, f.name, f.level\nFROM platform.floors f\nJOIN platform.buildings b ON b.id = f.building_id AND b.is_active\nWHERE f.is_active\nORDER BY f.building_id, f.level;",
+    "sql": "\nSELECT f.id, f.building_id, f.name, f.level\r\nFROM platform.floors f\r\nJOIN platform.buildings b ON b.id = f.building_id AND b.is_active\r\nWHERE f.is_active\r\nORDER BY f.building_id, f.level;",
     "params": []
   },
   "platform.ListPlanRooms": {
-    "sql": "SELECT r.id, r.floor_id, r.name, r.area_type, r.updated_at,\n       (SELECT count(*) FROM platform.assets a WHERE a.room_id = r.id AND a.is_active)::bigint AS active_asset_count,\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\n       ub.department AS updated_by_department\nFROM platform.rooms r\nJOIN platform.floors f ON f.id = r.floor_id AND f.is_active\nLEFT JOIN platform.users ub ON ub.id = r.updated_by_id\nWHERE r.is_active\nORDER BY r.floor_id, r.sort_order, r.name;",
+    "sql": "SELECT r.id, r.floor_id, r.name, r.area_type, r.updated_at,\r\n       (SELECT count(*) FROM platform.assets a WHERE a.room_id = r.id AND a.is_active)::bigint AS active_asset_count,\r\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\r\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\r\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\r\n       ub.department AS updated_by_department\r\nFROM platform.rooms r\r\nJOIN platform.floors f ON f.id = r.floor_id AND f.is_active\r\nLEFT JOIN platform.users ub ON ub.id = r.updated_by_id\r\nWHERE r.is_active\r\nORDER BY r.floor_id, r.sort_order, r.name;",
     "params": []
   },
   "platform.LockBuilding": {
-    "sql": "SELECT b.id, b.name, b.updated_at, b.building_type_id, bt.name AS building_type_name\nFROM platform.buildings b JOIN platform.building_types bt ON bt.id = b.building_type_id\nWHERE b.id = $1 AND b.is_active FOR UPDATE OF b;",
+    "sql": "SELECT b.id, b.name, b.updated_at, b.building_type_id, bt.name AS building_type_name\r\nFROM platform.buildings b JOIN platform.building_types bt ON bt.id = b.building_type_id\r\nWHERE b.id = $1 AND b.is_active FOR UPDATE OF b;",
     "params": [
       "id"
     ]
@@ -1081,7 +1361,7 @@
     ]
   },
   "platform.LockRoom": {
-    "sql": "\nSELECT r.id, r.floor_id, r.name, r.updated_at, f.name AS floor_name, b.name AS building_name\nFROM platform.rooms r\nJOIN platform.floors f ON f.id = r.floor_id\nJOIN platform.buildings b ON b.id = f.building_id\nWHERE r.id = $1 AND r.is_active\nFOR UPDATE OF r;",
+    "sql": "\nSELECT r.id, r.floor_id, r.name, r.updated_at, f.name AS floor_name, b.name AS building_name\r\nFROM platform.rooms r\r\nJOIN platform.floors f ON f.id = r.floor_id\r\nJOIN platform.buildings b ON b.id = f.building_id\r\nWHERE r.id = $1 AND r.is_active\r\nFOR UPDATE OF r;",
     "params": [
       "id"
     ]
@@ -1103,13 +1383,13 @@
     ]
   },
   "platform.GetRoomPlace": {
-    "sql": "\nSELECT r.id, r.floor_id, r.name, f.name AS floor_name, b.id AS building_id, b.name AS building_name\nFROM platform.rooms r\nJOIN platform.floors f ON f.id = r.floor_id AND f.is_active\nJOIN platform.buildings b ON b.id = f.building_id AND b.is_active\nWHERE r.id = $1 AND r.is_active;\n\n",
+    "sql": "\nSELECT r.id, r.floor_id, r.name, f.name AS floor_name, b.id AS building_id, b.name AS building_name\r\nFROM platform.rooms r\r\nJOIN platform.floors f ON f.id = r.floor_id AND f.is_active\r\nJOIN platform.buildings b ON b.id = f.building_id AND b.is_active\r\nWHERE r.id = $1 AND r.is_active;\r\n\r\n",
     "params": [
       "id"
     ]
   },
   "platform.ListBuildingTypes": {
-    "sql": "\nSELECT t.id, t.name, t.sort_order, t.is_active, t.updated_at,\n       (SELECT count(*) FROM platform.buildings b WHERE b.building_type_id = t.id AND b.is_active)::bigint AS building_count,\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\n       ub.department AS updated_by_department\nFROM platform.building_types t\nLEFT JOIN platform.users ub ON ub.id = t.updated_by_id\nORDER BY t.is_active DESC, t.sort_order, t.name;",
+    "sql": "\nSELECT t.id, t.name, t.sort_order, t.is_active, t.updated_at,\r\n       (SELECT count(*) FROM platform.buildings b WHERE b.building_type_id = t.id AND b.is_active)::bigint AS building_count,\r\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\r\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\r\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\r\n       ub.department AS updated_by_department\r\nFROM platform.building_types t\r\nLEFT JOIN platform.users ub ON ub.id = t.updated_by_id\r\nORDER BY t.is_active DESC, t.sort_order, t.name;",
     "params": []
   },
   "platform.GetActiveBuildingType": {
@@ -1119,7 +1399,7 @@
     ]
   },
   "platform.LockBuildingType": {
-    "sql": "SELECT t.id, t.name, t.is_active, t.updated_at,\n       (EXISTS (SELECT 1 FROM platform.buildings b WHERE b.building_type_id = t.id AND b.is_active))::boolean AS in_use\nFROM platform.building_types t WHERE t.id = $1 FOR UPDATE;",
+    "sql": "SELECT t.id, t.name, t.is_active, t.updated_at,\r\n       (EXISTS (SELECT 1 FROM platform.buildings b WHERE b.building_type_id = t.id AND b.is_active))::boolean AS in_use\r\nFROM platform.building_types t WHERE t.id = $1 FOR UPDATE;",
     "params": [
       "id"
     ]
@@ -1132,7 +1412,7 @@
     ]
   },
   "platform.InsertBuildingType": {
-    "sql": "\nINSERT INTO platform.building_types (id, name, sort_order, updated_by_id)\nVALUES ($1, $2, (SELECT coalesce(max(sort_order), 0) + 1 FROM platform.building_types), $3);",
+    "sql": "\nINSERT INTO platform.building_types (id, name, sort_order, updated_by_id)\r\nVALUES ($1, $2, (SELECT coalesce(max(sort_order), 0) + 1 FROM platform.building_types), $3);",
     "params": [
       "id",
       "name",
@@ -1149,7 +1429,7 @@
     ]
   },
   "platform.ListRoles": {
-    "sql": "\nSELECT r.*,\n       (SELECT count(*) FROM platform.users u\n        LEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code\n        WHERE NOT u.is_demo AND (ur.role_id = r.id OR (ur.role_id IS NULL AND r.key = 'employee')))::bigint AS user_count,\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\n       ub.department AS updated_by_department\nFROM platform.roles r\nLEFT JOIN platform.users ub ON ub.id = r.updated_by_id\nORDER BY r.sort_order, r.created_at, r.key;",
+    "sql": "\nSELECT r.*,\r\n       (SELECT count(*) FROM platform.users u\r\n        LEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code\r\n        WHERE NOT u.is_demo AND (ur.role_id = r.id OR (ur.role_id IS NULL AND r.key = 'employee')))::bigint AS user_count,\r\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\r\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\r\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\r\n       ub.department AS updated_by_department\r\nFROM platform.roles r\r\nLEFT JOIN platform.users ub ON ub.id = r.updated_by_id\r\nORDER BY r.sort_order, r.created_at, r.key;",
     "params": []
   },
   "platform.GetRoleByKey": {
@@ -1159,7 +1439,7 @@
     ]
   },
   "platform.ListRolePermissions": {
-    "sql": "SELECT permission FROM platform.role_permissions WHERE role_id = $1 ORDER BY permission;\n\n",
+    "sql": "SELECT permission FROM platform.role_permissions WHERE role_id = $1 ORDER BY permission;\r\n\r\n",
     "params": [
       "role_id"
     ]
@@ -1171,7 +1451,7 @@
     ]
   },
   "platform.InsertRole": {
-    "sql": "INSERT INTO platform.roles (key, name, description, created_by_id, updated_by_id)\nVALUES ($1, $2, $3, $4, $4)\nRETURNING *;",
+    "sql": "INSERT INTO platform.roles (key, name, description, created_by_id, updated_by_id)\r\nVALUES ($1, $2, $3, $4, $4)\r\nRETURNING *;",
     "params": [
       "key",
       "name",
@@ -1180,7 +1460,7 @@
     ]
   },
   "platform.UpdateRole": {
-    "sql": "UPDATE platform.roles\nSET name = $1, description = $2, updated_by_id = $3, updated_at = now()\nWHERE id = $4\nRETURNING *;",
+    "sql": "UPDATE platform.roles\r\nSET name = $1, description = $2, updated_by_id = $3, updated_at = now()\r\nWHERE id = $4\r\nRETURNING *;",
     "params": [
       "name",
       "description",
@@ -1195,14 +1475,14 @@
     ]
   },
   "platform.CountRealUsersInRole": {
-    "sql": "\nSELECT count(*)::bigint FROM platform.users u\nLEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code\nWHERE NOT u.is_demo AND (ur.role_id = $1 OR (ur.role_id IS NULL AND $2::text = 'employee'));",
+    "sql": "\nSELECT count(*)::bigint FROM platform.users u\r\nLEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code\r\nWHERE NOT u.is_demo AND (ur.role_id = $1 OR (ur.role_id IS NULL AND $2::text = 'employee'));",
     "params": [
       "role_id",
       "role_key"
     ]
   },
   "platform.DeleteDemoUserRoles": {
-    "sql": "\nDELETE FROM platform.user_roles ur\nUSING platform.users u\nWHERE u.employee_code = ur.employee_code AND u.is_demo AND ur.role_id = $1\nRETURNING ur.employee_code;",
+    "sql": "\nDELETE FROM platform.user_roles ur\r\nUSING platform.users u\r\nWHERE u.employee_code = ur.employee_code AND u.is_demo AND ur.role_id = $1\r\nRETURNING ur.employee_code;",
     "params": [
       "role_id"
     ]
@@ -1218,7 +1498,7 @@
     "params": []
   },
   "platform.GrantRolePermission": {
-    "sql": "INSERT INTO platform.role_permissions (role_id, permission) VALUES ($1, $2)\nON CONFLICT DO NOTHING;",
+    "sql": "INSERT INTO platform.role_permissions (role_id, permission) VALUES ($1, $2)\r\nON CONFLICT DO NOTHING;",
     "params": [
       "role_id",
       "permission"
@@ -1232,7 +1512,7 @@
     ]
   },
   "platform.GetPermissionMatrix": {
-    "sql": "SELECT m.version, m.updated_at,\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\n       ub.department AS updated_by_department\nFROM platform.permission_matrix m\nLEFT JOIN platform.users ub ON ub.id = m.updated_by_id;",
+    "sql": "SELECT m.version, m.updated_at,\r\n       ub.id AS updated_by_user_id, ub.employee_code AS updated_by_employee_code,\r\n       ub.first_name_th AS updated_by_first_name_th, ub.last_name_th AS updated_by_last_name_th,\r\n       ub.first_name_en AS updated_by_first_name_en, ub.last_name_en AS updated_by_last_name_en,\r\n       ub.department AS updated_by_department\r\nFROM platform.permission_matrix m\r\nLEFT JOIN platform.users ub ON ub.id = m.updated_by_id;",
     "params": []
   },
   "platform.LockPermissionMatrix": {
@@ -1246,7 +1526,7 @@
     ]
   },
   "platform.CreateSession": {
-    "sql": "INSERT INTO platform.sessions (token_hash, user_id, origin_user_id, expires_at)\nVALUES ($1, $2, $3, $4)\nRETURNING *;",
+    "sql": "INSERT INTO platform.sessions (token_hash, user_id, origin_user_id, expires_at)\r\nVALUES ($1, $2, $3, $4)\r\nRETURNING *;",
     "params": [
       "token_hash",
       "user_id",
@@ -1255,7 +1535,7 @@
     ]
   },
   "platform.GetActiveSession": {
-    "sql": "SELECT * FROM platform.sessions\nWHERE token_hash = $1 AND expires_at > now();",
+    "sql": "SELECT * FROM platform.sessions\r\nWHERE token_hash = $1 AND expires_at > now();",
     "params": [
       "token_hash"
     ]
@@ -1271,7 +1551,7 @@
     "params": []
   },
   "platform.UpsertSSOUser": {
-    "sql": "INSERT INTO platform.users (\n    employee_code, sso_subject, first_name_th, last_name_th, first_name_en, last_name_en,\n    email, department, division, position_th, last_login_at\n) VALUES (\n    $1, $2, $3, $4, $5, $6,\n    $7, $8, $9, $10, now()\n)\nON CONFLICT (employee_code) DO UPDATE SET\n    sso_subject   = EXCLUDED.sso_subject,\n    first_name_th = EXCLUDED.first_name_th,\n    last_name_th  = EXCLUDED.last_name_th,\n    first_name_en = EXCLUDED.first_name_en,\n    last_name_en  = EXCLUDED.last_name_en,\n    email         = EXCLUDED.email,\n    department    = EXCLUDED.department,\n    division      = EXCLUDED.division,\n    position_th   = EXCLUDED.position_th,\n    last_login_at = now(),\n    updated_at    = now()\nRETURNING *;",
+    "sql": "INSERT INTO platform.users (\r\n    employee_code, sso_subject, first_name_th, last_name_th, first_name_en, last_name_en,\r\n    email, department, division, position_th, last_login_at\r\n) VALUES (\r\n    $1, $2, $3, $4, $5, $6,\r\n    $7, $8, $9, $10, now()\r\n)\r\nON CONFLICT (employee_code) DO UPDATE SET\r\n    sso_subject   = EXCLUDED.sso_subject,\r\n    first_name_th = EXCLUDED.first_name_th,\r\n    last_name_th  = EXCLUDED.last_name_th,\r\n    first_name_en = EXCLUDED.first_name_en,\r\n    last_name_en  = EXCLUDED.last_name_en,\r\n    email         = EXCLUDED.email,\r\n    department    = EXCLUDED.department,\r\n    division      = EXCLUDED.division,\r\n    position_th   = EXCLUDED.position_th,\r\n    last_login_at = now(),\r\n    updated_at    = now()\r\nRETURNING *;",
     "params": [
       "employee_code",
       "sso_subject",
@@ -1286,7 +1566,7 @@
     ]
   },
   "platform.UpsertDemoUser": {
-    "sql": "INSERT INTO platform.users (employee_code, first_name_th, last_name_th, department, position_th, is_demo)\nVALUES ($1, $2, $3, $4, $5, true)\nON CONFLICT (employee_code) DO UPDATE SET\n    first_name_th = EXCLUDED.first_name_th,\n    last_name_th  = EXCLUDED.last_name_th,\n    department    = EXCLUDED.department,\n    position_th   = EXCLUDED.position_th,\n    is_demo       = true,\n    updated_at    = now()\nRETURNING *;\n\n\n",
+    "sql": "INSERT INTO platform.users (employee_code, first_name_th, last_name_th, department, position_th, is_demo)\r\nVALUES ($1, $2, $3, $4, $5, true)\r\nON CONFLICT (employee_code) DO UPDATE SET\r\n    first_name_th = EXCLUDED.first_name_th,\r\n    last_name_th  = EXCLUDED.last_name_th,\r\n    department    = EXCLUDED.department,\r\n    position_th   = EXCLUDED.position_th,\r\n    is_demo       = true,\r\n    updated_at    = now()\r\nRETURNING *;\r\n\r\n\n",
     "params": [
       "employee_code",
       "first_name_th",
@@ -1296,24 +1576,24 @@
     ]
   },
   "platform.GetUserWithRole": {
-    "sql": "SELECT u.*, r.key AS role, r.name AS role_name,\n       ARRAY(SELECT rp.permission FROM platform.role_permissions rp WHERE rp.role_id = r.id ORDER BY rp.permission)::text[] AS permissions\nFROM platform.users u\nLEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code\nJOIN platform.roles r ON r.id = ur.role_id OR (ur.role_id IS NULL AND r.key = 'employee')\nWHERE u.id = $1;",
+    "sql": "SELECT u.*, r.key AS role, r.name AS role_name,\r\n       ARRAY(SELECT rp.permission FROM platform.role_permissions rp WHERE rp.role_id = r.id ORDER BY rp.permission)::text[] AS permissions\r\nFROM platform.users u\r\nLEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code\r\nJOIN platform.roles r ON r.id = ur.role_id OR (ur.role_id IS NULL AND r.key = 'employee')\r\nWHERE u.id = $1;",
     "params": [
       "id"
     ]
   },
   "platform.ListDemoUsers": {
-    "sql": "SELECT u.*, r.key AS role\nFROM platform.users u\nLEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code\nJOIN platform.roles r ON r.id = ur.role_id OR (ur.role_id IS NULL AND r.key = 'employee')\nWHERE u.is_demo\nORDER BY u.employee_code;",
+    "sql": "SELECT u.*, r.key AS role\r\nFROM platform.users u\r\nLEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code\r\nJOIN platform.roles r ON r.id = ur.role_id OR (ur.role_id IS NULL AND r.key = 'employee')\r\nWHERE u.is_demo\r\nORDER BY u.employee_code;",
     "params": []
   },
   "platform.UpsertUserRole": {
-    "sql": "\nINSERT INTO platform.user_roles (employee_code, role_id)\nSELECT $1, r.id FROM platform.roles r WHERE r.key = $2\nON CONFLICT (employee_code) DO UPDATE SET role_id = EXCLUDED.role_id, updated_at = now();",
+    "sql": "\nINSERT INTO platform.user_roles (employee_code, role_id)\r\nSELECT $1, r.id FROM platform.roles r WHERE r.key = $2\r\nON CONFLICT (employee_code) DO UPDATE SET role_id = EXCLUDED.role_id, updated_at = now();",
     "params": [
       "employee_code",
       "role_key"
     ]
   },
   "platform.InsertAuditLog": {
-    "sql": "INSERT INTO platform.audit_log (actor_user_id, action, target_type, target_id, data)\nVALUES ($1, $2, $3, $4, $5);\n\n\n",
+    "sql": "INSERT INTO platform.audit_log (actor_user_id, action, target_type, target_id, data)\r\nVALUES ($1, $2, $3, $4, $5);\r\n\r\n\n",
     "params": [
       "actor_user_id",
       "action",
@@ -1323,7 +1603,7 @@
     ]
   },
   "platform.SearchUsers": {
-    "sql": "\nSELECT u.*, r.id AS role_id, r.key AS role_key, r.name AS role_name\nFROM platform.users u\nLEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code\nJOIN platform.roles r ON r.id = ur.role_id OR (ur.role_id IS NULL AND r.key = 'employee')\nWHERE NOT u.is_demo\n  AND ($1::uuid IS NULL OR r.id = $1::uuid)\n  AND ($2::text IS NULL\n       OR concat_ws(' ', u.first_name_th, u.last_name_th) ILIKE '%' || $2::text || '%'\n       OR concat_ws(' ', u.first_name_en, u.last_name_en) ILIKE '%' || $2::text || '%'\n       OR u.employee_code ILIKE '%' || $2::text || '%'\n       OR u.email ILIKE '%' || $2::text || '%')\nORDER BY concat_ws(' ', u.first_name_th, u.last_name_th) COLLATE \"th-x-icu\", u.employee_code\nLIMIT $3 OFFSET $4;",
+    "sql": "\nSELECT u.*, r.id AS role_id, r.key AS role_key, r.name AS role_name\r\nFROM platform.users u\r\nLEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code\r\nJOIN platform.roles r ON r.id = ur.role_id OR (ur.role_id IS NULL AND r.key = 'employee')\r\nWHERE NOT u.is_demo\r\n  AND ($1::uuid IS NULL OR r.id = $1::uuid)\r\n  AND ($2::text IS NULL\r\n       OR concat_ws(' ', u.first_name_th, u.last_name_th) ILIKE '%' || $2::text || '%'\r\n       OR concat_ws(' ', u.first_name_en, u.last_name_en) ILIKE '%' || $2::text || '%'\r\n       OR u.employee_code ILIKE '%' || $2::text || '%'\r\n       OR u.email ILIKE '%' || $2::text || '%')\r\nORDER BY concat_ws(' ', u.first_name_th, u.last_name_th) COLLATE \"th-x-icu\", u.employee_code\r\nLIMIT $3 OFFSET $4;",
     "params": [
       "role_id",
       "q",
@@ -1332,20 +1612,20 @@
     ]
   },
   "platform.CountUsers": {
-    "sql": "SELECT count(*)::bigint\nFROM platform.users u\nLEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code\nJOIN platform.roles r ON r.id = ur.role_id OR (ur.role_id IS NULL AND r.key = 'employee')\nWHERE NOT u.is_demo\n  AND ($1::uuid IS NULL OR r.id = $1::uuid)\n  AND ($2::text IS NULL\n       OR concat_ws(' ', u.first_name_th, u.last_name_th) ILIKE '%' || $2::text || '%'\n       OR concat_ws(' ', u.first_name_en, u.last_name_en) ILIKE '%' || $2::text || '%'\n       OR u.employee_code ILIKE '%' || $2::text || '%'\n       OR u.email ILIKE '%' || $2::text || '%');",
+    "sql": "SELECT count(*)::bigint\r\nFROM platform.users u\r\nLEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code\r\nJOIN platform.roles r ON r.id = ur.role_id OR (ur.role_id IS NULL AND r.key = 'employee')\r\nWHERE NOT u.is_demo\r\n  AND ($1::uuid IS NULL OR r.id = $1::uuid)\r\n  AND ($2::text IS NULL\r\n       OR concat_ws(' ', u.first_name_th, u.last_name_th) ILIKE '%' || $2::text || '%'\r\n       OR concat_ws(' ', u.first_name_en, u.last_name_en) ILIKE '%' || $2::text || '%'\r\n       OR u.employee_code ILIKE '%' || $2::text || '%'\r\n       OR u.email ILIKE '%' || $2::text || '%');",
     "params": [
       "role_id",
       "q"
     ]
   },
   "platform.GetUserAdmin": {
-    "sql": "\nSELECT u.*, r.id AS role_id, r.key AS role_key, r.name AS role_name\nFROM platform.users u\nLEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code\nJOIN platform.roles r ON r.id = ur.role_id OR (ur.role_id IS NULL AND r.key = 'employee')\nWHERE u.id = $1 AND NOT u.is_demo;",
+    "sql": "\nSELECT u.*, r.id AS role_id, r.key AS role_key, r.name AS role_name\r\nFROM platform.users u\r\nLEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code\r\nJOIN platform.roles r ON r.id = ur.role_id OR (ur.role_id IS NULL AND r.key = 'employee')\r\nWHERE u.id = $1 AND NOT u.is_demo;",
     "params": [
       "id"
     ]
   },
   "platform.SetUserRole": {
-    "sql": "\nINSERT INTO platform.user_roles (employee_code, role_id)\nVALUES ($1, $2)\nON CONFLICT (employee_code) DO UPDATE SET role_id = EXCLUDED.role_id, updated_at = now();",
+    "sql": "\nINSERT INTO platform.user_roles (employee_code, role_id)\r\nVALUES ($1, $2)\r\nON CONFLICT (employee_code) DO UPDATE SET role_id = EXCLUDED.role_id, updated_at = now();",
     "params": [
       "employee_code",
       "role_id"

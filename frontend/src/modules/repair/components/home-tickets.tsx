@@ -27,7 +27,7 @@ export function HomeTicketsStrip({ className }: { className?: string }) {
     Promise.all([
       getMyTickets({ relation: "all", ...page }),
       getMyTickets({ relation: "reported", status: ["resolved"], ...page }),
-      getMyTickets({ relation: "all", status: ["in_progress"], ...page }),
+      getMyTickets({ relation: "all", status: ["in_progress", "team_working"], ...page }), // CR-079: an open team job is in progress too
     ]).then(
       ([all, awaiting, inProgress]) => {
         if (active) setData({ revision, value: { total: all.meta.total, awaiting: awaiting.meta.total, inProgress: inProgress.meta.total } });

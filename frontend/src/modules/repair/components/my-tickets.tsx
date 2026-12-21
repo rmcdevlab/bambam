@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ChevronRight, RotateCcw } from "lucide-react";
@@ -31,8 +30,9 @@ type Option = { value: string; label: string };
 const STATUSES: (Option & { query?: Pick<MyTicketsQuery, "status" | "step"> })[] = [
   { value: "all", label: "ทุกสถานะ" },
   { value: "new", label: "รับเรื่องแล้ว", query: { step: ["awaiting_assessment"] } },
+  { value: "date", label: "รอประเมินงาน", query: { step: ["awaiting_date"] } }, // CR-081
   { value: "doing", label: "กำลังดำเนินการ", query: { step: ["in_repair", "reworking"] } },
-  { value: "review", label: "รอประเมินตรวจงาน", query: { status: ["resolved"] } },
+  { value: "review", label: "รอประเมินความพึงพอใจ", query: { status: ["resolved"] } },
   { value: "closed", label: "ปิดงานแล้ว", query: { status: ["closed"] } },
 ];
 const SORTS: (Option & { sort?: TicketSort })[] = [
@@ -40,14 +40,14 @@ const SORTS: (Option & { sort?: TicketSort })[] = [
   { value: "newest", label: "แจ้งล่าสุดก่อน", sort: "createdAt:desc" },
   { value: "oldest", label: "แจ้งเก่าสุดก่อน", sort: "createdAt:asc" },
 ];
-type Relation = { value: string; label: string; query: Pick<MyTicketsQuery, "relation" | "closedReason"> };
+type Relation = { value: string; label: string; query: Pick<MyTicketsQuery, "relation" | "closedReason" | "team"> };
 const RELATIONS: Relation[] = [
   { value: "all", label: "ทั้งหมด", query: { relation: "all" } },
   { value: "reported", label: "ที่ฉันแจ้ง", query: { relation: "reported" } },
   { value: "following", label: "ที่ฉันติดตาม", query: { relation: "following" } },
 ];
-/** Leads only (CR-021): their records still closed as team handled — a handed-over one moves back to ที่ฉันแจ้ง. */
-const TEAM_RELATION: Relation = { value: "team", label: "ทีมแก้เอง", query: { relation: "reported", closedReason: "team_handled" } };
+/** Leads only (CR-021): their team jobs — CR-079: still open (team_working) or closed by the team; a handed-over one moves back to ที่ฉันแจ้ง. */
+const TEAM_RELATION: Relation = { value: "team", label: "ทีมแก้เอง", query: { relation: "reported", team: true } };
 /** Server-side paging (#35 page / pageSize): one page of slim rows per request, never the whole list. */
 const PAGE_SIZE = 10;
 const FOCUS_REFRESH_MS = 30_000;
@@ -105,13 +105,6 @@ export function MyTicketsScreen() {
   if (!reports) return <ForbiddenState title="ไม่มีสิทธิ์ดูหน้านี้" />;
 
   return <div className="space-y-4 px-4 pt-3 pb-8 lg:space-y-5 lg:px-0 lg:pt-0">
-    <nav aria-label="เส้นทางหน้า">
-      <ol className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
-        <li><Link href="/" className="rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">หน้าแรก</Link></li>
-        <li aria-hidden><ChevronRight className="size-3.5" /></li>
-        <li aria-current="page" className="text-foreground">ติดตามงานซ่อม</li>
-      </ol>
-    </nav>
     {/* CR-047: one hero banner from output/repair-hero/index.html (replaces the CR-035 mascot panel + navy card). */}
     <RepairHero lead={lead} />
     <Board key={`${q}|${scope}|${status}|${sort}|${page}`} filters={filters} relation={relations.find((r) => r.value === scope)!} onReset={reset} toolbar={toolbar} onPage={(p) => change({ page: p > 1 ? String(p) : null })} />
@@ -176,7 +169,7 @@ function Board({ filters, relation, onReset, toolbar, onPage }: BoardProps) {
               : filters.q || filters.status !== "all" ? { hint: filters.q ? `ไม่พบงานที่ตรงกับ "${filters.q}"` : "ไม่พบงานตามตัวกรองนี้", action: <Button variant="outline" onClick={onReset}><RotateCcw aria-hidden />ล้างตัวกรอง</Button> }
               : { hint: relation.value === "following" ? "ยังไม่มีงานที่คุณติดตาม" : "ยังไม่มีงานที่คุณแจ้ง" }}
             rowClassName={(t) => t.awaitingMyConfirmation ? "bg-attention/4 [&>td:first-child]:border-l-3 [&>td:first-child]:border-l-attention" : undefined}
-            card={(t) => { const due = dueText(t); return <TicketCard ticket={t} caption={statusCaption(t)} highlight={t.awaitingMyConfirmation} action={<OpenLink ticket={t} />}
+            card={(t) => { const due = dueText(t); return <TicketCard ticket={t} note={titleNote(t)} caption={statusCaption(t)} highlight={t.awaitingMyConfirmation} action={<OpenLink ticket={t} />}
               meta={<>{due.label} <span className={due.muted ? "" : "font-semibold text-foreground"}>{due.value}</span> · อัปเดต <time dateTime={t.updatedAt}>{listDate(t.updatedAt)}</time></>} />; }} />
           {result.items.length > 0 && <ListFooter page={filters.page} pageSize={PAGE_SIZE} total={total} unit="งาน" onPage={onPage} />}
         </>}
@@ -189,10 +182,12 @@ function Board({ filters, relation, onReset, toolbar, onPage }: BoardProps) {
 /** Second line under the status: what the viewer is waiting for at this step. */
 function statusCaption(ticket: MyTicket): ReactNode {
   switch (ticket.step) {
+    case "team_working": return "แก้เสร็จแล้วกด ปิดงานทีม ในรายละเอียด";
     case "awaiting_assessment": return "รอช่างกำหนดวันเสร็จ";
+    case "awaiting_date": return "ช่างยังไม่ระบุวันที่คาดว่าจะเสร็จ";
     case "in_repair": return "ช่างกำลังดำเนินการ";
     case "reworking": return "ช่างแก้ไขตามที่ส่งกลับ";
-    case "awaiting_rating": return ticket.awaitingMyConfirmation ? (ticket.autoCloseAt ? autoCloseText(ticket.autoCloseAt) : "ตรวจผลซ่อมและให้คะแนน") : "รอผู้แจ้งประเมินตรวจงาน";
+    case "awaiting_rating": return ticket.awaitingMyConfirmation ? (ticket.autoCloseAt ? autoCloseText(ticket.autoCloseAt) : "ตรวจผลซ่อมและให้คะแนน") : "รอผู้แจ้งประเมินความพึงพอใจ";
     default:
       // How it closed; the score itself lives on S07 (owner, 2026-10-19).
       if (ticket.closedReason === "confirmed" && ticket.rating) {
@@ -205,15 +200,17 @@ function statusCaption(ticket: MyTicket): ReactNode {
 /** The date the viewer cares about at this step. A send back keeps the old date on the ticket, so it is not shown here. */
 function dueText(ticket: MyTicket): { label: string; value: string; muted: boolean } {
   switch (ticket.step) {
+    case "team_working": return { label: "สถานะ", value: "รอปิดงานทีม", muted: true };
     case "awaiting_assessment": return { label: "คาดว่าจะเสร็จ", value: "รอช่างกำหนด", muted: true };
-    case "in_repair": return ticket.expectedDoneOn ? { label: "คาดว่าจะเสร็จ", value: dayLabel(ticket.expectedDoneOn, true), muted: false } : { label: "คาดว่าจะเสร็จ", value: "—", muted: true };
+    case "awaiting_date": return { label: "คาดว่าจะเสร็จ", value: "ยังไม่ระบุวัน", muted: true }; // CR-081
+    case "in_repair": return ticket.expectedDoneOn ? { label: "คาดว่าจะเสร็จ", value: dayLabel(ticket.expectedDoneOn, true), muted: false } : { label: "คาดว่าจะเสร็จ", value: "ยังไม่ระบุวัน", muted: true }; // CR-072: in_repair without a date = started undated
     case "reworking": return { label: "คาดว่าจะเสร็จ", value: "ดูวันใหม่ในรายละเอียด", muted: true };
     default: return ticket.resolvedAt ? { label: "ผลซ่อม", value: "ซ่อมเสร็จแล้ว", muted: false } : { label: "สถานะ", value: "ปิดงานแล้ว", muted: false };
   }
 }
 
 /** S06 never shows contractor or staff fields (S06 spec); priority shows since CR-052 (reverses CR-011 for this list). */
-const titleNote = (t: MyTicket) => <>{t.closedReason === "team_handled" && " · ทีมแก้เอง"}{t.viewerRelation === "subscriber" && " · คุณติดตามเคสนี้"}</>;
+const titleNote = (t: MyTicket) => <>{(t.closedReason === "team_handled" || t.status === "team_working") && " · ทีมแก้เอง"}{t.viewerRelation === "subscriber" && " · คุณติดตามเคสนี้"}</>;
 const COLUMNS: Column<MyTicket>[] = [
   { ...ticketColumns.title<MyTicket>(titleNote), className: "w-[30%]" },
   { ...ticketColumns.place<MyTicket>(), className: "w-[17%]" },

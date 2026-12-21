@@ -5,6 +5,8 @@ import { mockMeByRole } from "@/lib/platform/mocks";
 import { canAny, PERM, type PermissionKey } from "@/lib/platform/permissions";
 import {
   mockCategories,
+  mockCategoryAdmins,
+  mockSaveCategoryAdmins,
   mockContractorTypes,
   mockCreateCategory,
   mockCreateContractorType,
@@ -49,6 +51,7 @@ import {
 } from "./mocks";
 import type {
   CategoryAdmin,
+  CategoryAdmins,
   ContractorTypeAdmin,
   CreateCategoryInput,
   CreateSymptomInput,
@@ -87,7 +90,14 @@ import type {
   UserDetail,
   UserQuery,
   UserSummary,
+  RepairOptions,
+  EmailRules,
+  EmailCc,
+  SaveEmailCcInput,
+  EmailPreview,
+  SaveEmailRulesInput,
 } from "./types";
+import { defaultEmailRules, EMAIL_GROUP_SPEC, type EmailGroup, type EmailRelationship } from "@/lib/repair-email-rules";
 
 // Settings API (docs/modules/settings/04-api-contract.md). Every call goes through lib/http; with
 // NEXT_PUBLIC_USE_MOCKS=true it returns mocks/scenarios and applies the same permission as the route.
@@ -322,6 +332,18 @@ export async function updateCategory(id: string, input: UpdateCategoryInput): Pr
   return http.patch<CategoryAdmin>(`${BASE}/categories/${id}`, input);
 }
 
+/** #58 (repair CR-065) GET /settings/categories/{id}/admins. Errors: CATEGORY_NOT_FOUND. */
+export async function getCategoryAdmins(id: string): Promise<CategoryAdmins> {
+  if (env.useMocks) return mockRead(() => mockCategoryAdmins(id), PERM.settingsCategories);
+  return http.get<CategoryAdmins>(`${BASE}/categories/${id}/admins`);
+}
+
+/** #59 (repair CR-065) PUT — replace them; the server mails added / removed Admins. Errors: ADMIN_INVALID, CATEGORY_NOT_FOUND. */
+export async function saveCategoryAdmins(id: string, userIds: string[]): Promise<CategoryAdmins> {
+  if (env.useMocks) return mockWrite(() => mockSaveCategoryAdmins(id, userIds), PERM.settingsCategories);
+  return http.put<CategoryAdmins>(`${BASE}/categories/${id}/admins`, { userIds });
+}
+
 /** #35 DELETE /settings/categories/{id}. Errors: IN_USE, CATEGORY_NOT_FOUND. */
 export async function deleteCategory(id: string): Promise<void> {
   if (env.useMocks) return mockWrite(() => mockDeleteCategory(id, mockActor()), PERM.settingsCategories);
@@ -418,4 +440,74 @@ async function mockWrite<T>(fn: () => T, perm: PermissionKey = PERM.settingsRole
   if (scenario === "forbidden" || !canAny(mockMeByRole[mockRole()], perm)) throw mockErrors.forbidden();
   if (scenario === "error") throw mockErrors.server();
   return fn();
+}
+
+// ---- repair CR-066 #60 / #61 ตั้งค่างานซ่อม (send-back switch) ----
+
+let mockRepairOptions: RepairOptions = { sendBackEnabled: true, updatedAt: "2026-12-07T03:00:00Z", updatedBy: null };
+
+/** #60 GET /settings/repair-options (`settings.repair_options.manage`). */
+export async function getRepairOptions(): Promise<RepairOptions> {
+  if (env.useMocks) return mockRead(() => mockRepairOptions, PERM.settingsRepairOptions);
+  return http.get<RepairOptions>(`${BASE}/repair-options`);
+}
+
+/** #61 PUT /settings/repair-options. Errors: VALIDATION_FAILED, VERSION_CONFLICT. */
+export async function saveRepairOptions(req: { sendBackEnabled: boolean; updatedAt: string | null }): Promise<RepairOptions> {
+  if (env.useMocks) return mockWrite(() => (mockRepairOptions = { sendBackEnabled: req.sendBackEnabled, updatedAt: new Date().toISOString(), updatedBy: mockActor() }), PERM.settingsRepairOptions);
+  return http.put<RepairOptions>(`${BASE}/repair-options`, req);
+}
+
+// ---- repair CR-067 #62 / #63 / #64 อีเมลแจ้งเตือน ----
+
+let mockEmailRules: EmailRules = { ...defaultEmailRules(), sendBackEnabled: true, updatedAt: null, updatedBy: null };
+
+/** #62 GET /settings/email-rules (`settings.repair_options.manage`). */
+export async function getEmailRules(): Promise<EmailRules> {
+  if (env.useMocks) return mockRead(() => ({ ...mockEmailRules, sendBackEnabled: mockRepairOptions.sendBackEnabled }), PERM.settingsRepairOptions);
+  return http.get<EmailRules>(`${BASE}/email-rules`);
+}
+
+/** #63 PUT /settings/email-rules. Errors: VALIDATION_FAILED (`cells.<key>` NOT_CONFIGURABLE), VERSION_CONFLICT. */
+export async function saveEmailRules(req: SaveEmailRulesInput): Promise<EmailRules> {
+  if (env.useMocks) return mockWrite(() => (mockEmailRules = {
+    cells: { ...mockEmailRules.cells, ...req.cells }, noOwnerFallback: req.noOwnerFallback, sendBackEnabled: mockRepairOptions.sendBackEnabled,
+    updatedAt: new Date().toISOString(), updatedBy: mockActor(),
+  }), PERM.settingsRepairOptions);
+  return http.put<EmailRules>(`${BASE}/email-rules`, req);
+}
+
+/** #64 GET /settings/email-rules/preview?group=&relationship= — a sample mail rendered like the real one. */
+export async function getEmailPreview(group: EmailGroup, relationship: EmailRelationship): Promise<EmailPreview> {
+  if (env.useMocks) return mockRead(() => ({
+    subject: `[BAMBAM] RP-2569-000042 · ${EMAIL_GROUP_SPEC[group].label}`,
+    html: `<!doctype html><meta charset="utf-8"><body style="font-family:sans-serif;padding:24px"><h1 style="font-size:20px">${EMAIL_GROUP_SPEC[group].label}</h1><p>ตัวอย่างอีเมล (mock) · ${relationship}</p></body>`,
+  }), PERM.settingsRepairOptions);
+  return http.get<EmailPreview>(`${BASE}/email-rules/preview${query({ group, relationship })}`);
+}
+
+// ---- repair CR-072 #65 / #66 สำเนาอีเมล (CC) ตามหมวดงาน ----
+
+let mockEmailCc: EmailCc = {
+  categories: [
+    { id: "c-air", name: "ระบบปรับอากาศ", icon: "snowflake", isActive: true, emails: ["facility.manager@example.com"], slaEmails: ["facility.manager@example.com", "head.facility@example.com"] },
+    { id: "c-elec", name: "ไฟฟ้าและแสงสว่าง", icon: "zap", isActive: true, emails: [], slaEmails: [] },
+    { id: "c-plumb", name: "ประปาและห้องน้ำ", icon: "droplets", isActive: true, emails: [], slaEmails: [] },
+  ],
+  updatedAt: null, updatedBy: null,
+};
+
+/** #65 GET /settings/email-cc (`settings.repair_options.manage`). */
+export async function getEmailCc(): Promise<EmailCc> {
+  if (env.useMocks) return mockRead(() => mockEmailCc, PERM.settingsRepairOptions);
+  return http.get<EmailCc>(`${BASE}/email-cc`);
+}
+
+/** #66 PUT /settings/email-cc. */
+export async function saveEmailCc(req: SaveEmailCcInput): Promise<EmailCc> {
+  if (env.useMocks) return mockWrite(() => (mockEmailCc = {
+    categories: mockEmailCc.categories.map((c) => ({ ...c, emails: req.byCategory?.[c.id] ?? c.emails, slaEmails: req.slaByCategory?.[c.id] ?? c.slaEmails })),
+    updatedAt: new Date().toISOString(), updatedBy: mockActor(),
+  }), PERM.settingsRepairOptions);
+  return http.put<EmailCc>(`${BASE}/email-cc`, req);
 }

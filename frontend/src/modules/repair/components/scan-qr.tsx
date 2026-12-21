@@ -1,10 +1,11 @@
 "use client";
 
+import { BackButton } from "@/components/shared/back-button";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { AlertCircle, ArrowLeft, ChevronRight, Keyboard, Loader2, QrCode, Search } from "lucide-react";
+import { AlertCircle, ArrowLeft, Keyboard, Loader2, QrCode, Search } from "lucide-react";
 import { MascotPanel } from "@/components/shared/mascot";
 import { useCurrentUser } from "@/components/shared/me-provider";
 import { ForbiddenState } from "@/components/shared/states";
@@ -189,15 +190,7 @@ function DesktopScan() {
 
 function PageHead() {
   return <header>
-    <nav aria-label="เส้นทางหน้า">
-      <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-muted-foreground">
-        <li><Link href="/" className="rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">หน้าแรก</Link></li>
-        <li aria-hidden><ChevronRight className="size-3.5" /></li>
-        <li><Link href="/repair/my" className="rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">แจ้งซ่อม</Link></li>
-        <li aria-hidden><ChevronRight className="size-3.5" /></li>
-        <li aria-current="page" className="text-foreground">สแกน QR แจ้งซ่อม</li>
-      </ol>
-    </nav>
+    <BackButton href="/repair/my" className="-ml-2.5" />
     <h1 className="mt-2 text-2xl leading-9 font-semibold tracking-tight lg:text-[28px] lg:leading-10">สแกน QR แจ้งซ่อม</h1>
   </header>;
 }

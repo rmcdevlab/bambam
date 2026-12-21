@@ -62,7 +62,7 @@ function FloorSheet({ building, floor, onClose }: { building: OverviewBuilding; 
   useEffect(() => {
     if (!floorId) return;
     let alive = true;
-    Promise.all([getFloorPlan(floorId), getTickets({ scope: "all", floorId, status: ["in_progress", "resolved"], pageSize: 100, sort: "createdAt:asc" })])
+    Promise.all([getFloorPlan(floorId), getTickets({ scope: "all", floorId, status: ["in_progress", "team_working", "resolved"], pageSize: 100, sort: "createdAt:asc" })])
       .then(([plan, page]) => { if (alive) setResult({ key, data: { plan, tickets: page.items } }); })
       .catch(() => { if (alive) setResult({ key, failed: true }); });
     return () => { alive = false; };

@@ -58,8 +58,8 @@ test("CR-056 real PostgreSQL migration, session and auth parity", async () => {
       const token = randomBytes(32).toString("base64url");
       await db.query("INSERT INTO platform.sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')", [createHash("sha256").update(token).digest(), employee.id]);
       assert.equal((await resolveSession(token)).user.id, employee.id);
-      await db.query("INSERT INTO platform.user_roles(employee_code,role_id) SELECT $1,id FROM platform.roles WHERE key='technician' ON CONFLICT(employee_code) DO UPDATE SET role_id=EXCLUDED.role_id", ["CR056-EMP"]);
-      assert.equal((await resolveSession(token)).user.role, "technician");
+      await db.query("INSERT INTO platform.user_roles(employee_code,role_id) SELECT $1,id FROM platform.roles WHERE key='housekeeper_lead' ON CONFLICT(employee_code) DO UPDATE SET role_id=EXCLUDED.role_id", ["CR056-EMP"]);
+      assert.equal((await resolveSession(token)).user.role, "housekeeper_lead");
       assert.equal((await currentUser(new NextRequest("http://localhost/api/v1/me", { headers: { Cookie: `bam_session=${token}` } }))).status, 200);
     });
     await test.step("expired, unknown and missing sessions return 401 and clear stale cookies", async () => {
@@ -78,7 +78,7 @@ test("CR-056 real PostgreSQL migration, session and auth parity", async () => {
       await assert.rejects(resolveSession(session.token));
       const audit = await db.query("SELECT * FROM platform.audit_log WHERE actor_user_id=$1 AND action='dev.role_switch'", [employee.id]);
       assert.equal(audit.rows[0].data.fromUserId, employee.id);
-      assert.equal((await getUser(employee.id)).role, "technician");
+      assert.equal((await getUser(employee.id)).role, "housekeeper_lead");
       const invalid = await roleSwitch(new NextRequest("http://localhost/api/v1/dev/role-switch", { method: "POST", headers: { Cookie: `bam_session=${switched.token}`, "Content-Type": "application/json" }, body: JSON.stringify({ role: "unknown" }) }));
       assert.equal(invalid.status, 400);
       assert.equal((await demoUsers(new NextRequest("http://localhost/api/v1/dev/demo-users", { headers: { Cookie: `bam_session=${switched.token}` } }))).status, 200);

@@ -1,0 +1,740 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BAMBAM · แดชบอร์ด (mockup)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<style>
+/* Tokens = frontend/src/app/globals.css (default theme). Components below mirror the app's:
+   AppNavbar · PageHeader · FilterPill · S29 Panel / Metric · STEP badges · PriorityIndicator · MascotPanel · Button. */
+:root {
+  --radius: 12px;
+  --background: #F5F7FA; --foreground: #172033;
+  --card: #FFFFFF; --primary: #2741FA; --primary-foreground: #FFFFFF;
+  --secondary: #EFF2FF; --secondary-foreground: #1B31D6;
+  --muted: #F1F3F7; --muted-foreground: #5B6676;
+  --border: #E5E8EF; --input: #D0D6E2; --ring: #2741FA;
+  --success: #0B7A5E; --warning: #B54708; --attention: #B93D0A; --gold: #E09B0C;
+  --status-new: #8C6600; --status-in-progress: #2741FA; --status-rework: #B42318; --status-resolved: #B93D0A; --status-closed: #0B7A5E;
+  --priority-critical: #B42318; --priority-high: #B54708; --priority-medium: #2741FA; --priority-low: #475467;
+  --svc-repair: #F97316; --svc-car: #0284C7; --svc-room: #0D9488;
+  --shadow-card: 0 1px 2px rgb(24 34 56 / 0.04);
+  --shadow-raised: 0 10px 28px -16px rgb(24 34 56 / 0.25);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; border-color: var(--border); }
+html { font-family: "Anuphan", system-ui, sans-serif; }
+body { background: var(--background); color: var(--foreground); font-size: 15px; line-height: 25px; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 3px solid color-mix(in srgb, var(--ring) 35%, transparent); outline-offset: 2px; }
+svg.lucide { width: 18px; height: 18px; stroke-width: 2; flex: none; }
+.tabular { font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted-foreground); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- AppNavbar (desktop) ---------- */
+.nav { position: sticky; top: 0; z-index: 30; background: var(--card); border-bottom: 1px solid var(--border); }
+.nav-in { height: 80px; display: flex; align-items: center; padding: 0 16px 0 20px; }
+.brand { display: flex; flex-direction: column; gap: 3px; margin-right: 56px; }
+.brand img { height: 30px; width: auto; }
+.brand span { padding-left: 2px; font-size: 9px; line-height: 1; font-weight: 600; letter-spacing: .32em; color: var(--muted-foreground); }
+.nav-links { display: flex; gap: 4px; height: 100%; align-items: center; flex: 1; min-width: 0; }
+.nav-item { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: 14px; font-weight: 500; color: var(--muted-foreground); white-space: nowrap; transition: background .15s, color .15s; }
+.nav-item:hover { background: var(--muted); color: var(--primary); }
+.nav-item[aria-current="page"] { background: var(--secondary); color: var(--primary); font-weight: 600; }
+.nav-right { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.icon-btn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; color: var(--muted-foreground); }
+.icon-btn:hover { background: var(--muted); color: var(--primary); }
+.account { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 8px 4px 4px; border-radius: 12px; }
+.account:hover { background: var(--muted); }
+.avatar { width: 40px; height: 40px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--secondary); color: var(--primary); font-size: 13px; font-weight: 600; box-shadow: 0 0 0 4px color-mix(in srgb, var(--secondary) 50%, transparent); }
+.account b { display: block; font-size: 14px; line-height: 1.25; font-weight: 600; }
+.account small { display: block; font-size: 12px; line-height: 1.25; color: var(--muted-foreground); }
+
+/* ---------- page ---------- */
+.page { max-width: 1280px; margin: 0 auto; padding: 24px 32px 48px; }
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 14px 24px; margin-bottom: 18px; }
+.page-head h1 { font-size: 28px; line-height: 39px; font-weight: 600; }
+.page-head p { font-size: 14px; line-height: 22px; color: var(--muted-foreground); }
+.page-head .grow { flex: 1; min-width: 260px; }
+.updated { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted-foreground); }
+.updated svg { width: 15px; height: 15px; }
+
+/* Button (shadcn, app radius 8px) */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 8px; font-size: 14px; font-weight: 600; white-space: nowrap; transition: background .15s; }
+.btn svg { width: 16px; height: 16px; }
+.btn-outline { background: var(--card); border: 1px solid var(--input); box-shadow: var(--shadow-card); }
+.btn-outline:hover { background: var(--muted); }
+.btn-ghost { color: var(--muted-foreground); }
+.btn-ghost:hover { background: var(--muted); color: var(--foreground); }
+.btn-sm { height: 36px; padding: 0 10px; font-size: 13px; }
+
+/* FilterPill (components/shared/filter-pill.tsx) */
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 20px; }
+.pill { position: relative; display: inline-flex; align-items: center; height: 44px; border: 1px solid var(--input); border-radius: 999px; background: var(--card); transition: border-color .15s, background .15s; }
+.pill > button.trig { display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 12px 0 14px; border-radius: 999px; font-size: 14px; white-space: nowrap; }
+.pill .lbl { color: var(--muted-foreground); }
+.pill .val { font-weight: 600; }
+.pill .trig > svg { width: 16px; height: 16px; color: var(--muted-foreground); }
+.pill .chev { transition: transform .2s; }
+.pill[data-open="true"] { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 20%, transparent); }
+.pill[data-open="true"] .chev { transform: rotate(180deg); color: var(--primary); }
+.pill[data-active="true"] { border-color: color-mix(in srgb, var(--primary) 40%, transparent); background: var(--secondary); color: var(--secondary-foreground); }
+.pill[data-active="true"] .lbl { color: inherit; opacity: .8; }
+.pill[data-active="true"] .trig > svg { color: inherit; }
+.pill[data-active="true"] .chev { display: none; }
+.pill[data-active="true"] .trig { padding-right: 8px; }
+.pill .clear { display: none; width: 24px; height: 24px; margin-right: 8px; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--primary) 15%, transparent); }
+.pill .clear svg { width: 14px; height: 14px; }
+.pill[data-active="true"] .clear { display: grid; }
+.menu { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 224px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: var(--shadow-raised); color: var(--foreground); }
+.menu[hidden] { display: none; }
+.menu button { display: flex; width: 100%; min-height: 40px; align-items: center; justify-content: space-between; gap: 8px; padding: 0 10px; border-radius: 8px; font-size: 14px; text-align: left; }
+.menu button:hover { background: var(--muted); }
+.menu button[aria-selected="true"] { font-weight: 600; color: var(--primary); }
+.menu button svg { width: 16px; height: 16px; }
+.filters .note { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted-foreground); }
+.filters .note a { color: var(--primary); font-weight: 600; }
+.filters .note a:hover { text-decoration: underline; }
+
+/* Panel (S29) */
+.panel { overflow: hidden; border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: var(--shadow-card); min-width: 0; }
+.panel-head { display: flex; align-items: center; gap: 10px; padding: 18px 18px 12px; }
+.panel-head h2 { font-size: 16px; line-height: 24px; font-weight: 600; }
+.panel-head .sub { display: block; font-size: 12px; line-height: 18px; font-weight: 400; color: var(--muted-foreground); }
+.panel-head .end { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.chip { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 600; white-space: nowrap; background: var(--muted); color: var(--muted-foreground); }
+.panel-foot { display: flex; align-items: center; gap: 6px; padding: 12px 18px; border-top: 1px solid var(--border); font-size: 13px; font-weight: 600; color: var(--primary); }
+.panel-foot:hover { background: color-mix(in srgb, var(--muted) 50%, transparent); }
+.panel-foot svg { width: 14px; height: 14px; }
+.panel-foot .muted { margin-right: auto; font-weight: 400; }
+.tile { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 10px; }
+.tile svg { width: 18px; height: 18px; }
+.t-primary { background: color-mix(in srgb, var(--primary) 10%, var(--card)); color: var(--primary); }
+.t-attention { background: color-mix(in srgb, var(--attention) 10%, var(--card)); color: var(--attention); }
+.t-success { background: color-mix(in srgb, var(--success) 10%, var(--card)); color: var(--success); }
+.t-gold { background: color-mix(in srgb, var(--gold) 14%, var(--card)); color: var(--warning); }
+
+/* KPI row — S29 Metric inside a Panel */
+.kpis { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 16px; margin-bottom: 16px; }
+.metrics { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 2px 0 18px; }
+.metric { display: flex; flex-direction: column; min-width: 0; padding: 0 18px; border-right: 1px solid var(--border); }
+.metric:last-child { border-right: 0; }
+.metric .label { display: flex; align-items: center; gap: 6px; font-size: 13px; line-height: 19px; color: var(--muted-foreground); }
+.metric .label svg { width: 14px; height: 14px; }
+.metric .value { font-size: 34px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; margin-top: 4px; }
+.metric .value small { font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--muted-foreground); margin-left: 4px; }
+.metric .foot { font-size: 12px; line-height: 18px; color: var(--muted-foreground); margin-top: 2px; }
+.v-primary { color: var(--primary); } .v-attention { color: var(--attention); } .v-success { color: var(--success); }
+.meter { height: 6px; margin-top: 8px; border-radius: 99px; overflow: hidden; }
+.meter > i { display: block; height: 100%; border-radius: 99px; }
+.m-primary { background: color-mix(in srgb, var(--primary) 14%, var(--card)); } .m-primary > i { background: var(--primary); }
+.m-success { background: color-mix(in srgb, var(--success) 14%, var(--card)); } .m-success > i { background: var(--success); }
+.m-attention { background: color-mix(in srgb, var(--attention) 14%, var(--card)); } .m-attention > i { background: var(--attention); }
+.badge { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.badge svg { width: 13px; height: 13px; }
+.b-attention { background: color-mix(in srgb, var(--attention) 10%, var(--card)); color: var(--attention); }
+.b-soon { background: color-mix(in srgb, var(--status-new) 10%, var(--card)); color: var(--status-new); }
+.b-success { background: color-mix(in srgb, var(--success) 10%, var(--card)); color: var(--success); }
+.b-muted { background: var(--muted); color: var(--muted-foreground); }
+
+/* charts row */
+.charts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.chart-body { padding: 0 18px 16px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 18px 8px; font-size: 12.5px; color: var(--foreground); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; }
+.chart svg text { font-family: inherit; }
+.chart-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.chart-table th, .chart-table td { padding: 7px 4px; border-bottom: 1px solid var(--border); text-align: right; font-variant-numeric: tabular-nums; }
+.chart-table th:first-child, .chart-table td:first-child { text-align: left; }
+.chart-table th { font-weight: 600; color: var(--muted-foreground); font-size: 12px; }
+.view-toggle[aria-pressed="true"] { background: var(--secondary); color: var(--primary); }
+
+/* status (donut) */
+.donut-wrap { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 16px; align-items: center; padding-top: 6px; }
+.donut svg { display: block; width: 148px; height: 148px; }
+.donut path { cursor: default; transition: opacity .15s; }
+.donut svg.hovering path { opacity: .35; } .donut svg.hovering path.on { opacity: 1; }
+.step-rows { min-width: 0; }
+.step-row { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--border); }
+.step-row:first-child { border-top: 0; }
+.step-row .dot { width: 8px; height: 8px; border-radius: 2px; flex: none; align-self: flex-start; margin-top: 8px; }
+.step-row .txt { flex: 1; min-width: 0; font-size: 13px; line-height: 19px; }
+.step-row .txt small { display: block; font-size: 11.5px; line-height: 17px; color: var(--muted-foreground); }
+.step-row .n { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.step-row .num { text-align: right; line-height: 1.2; }
+.step-row .pct { display: block; font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.step-row > svg { width: 14px; height: 14px; color: var(--muted-foreground); }
+a.step-row:hover .txt { color: var(--primary); }
+
+/* bottom row */
+.bottom { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.side { display: grid; gap: 16px; }
+
+/* segmented tabs inside the watchlist (repair-nav look) */
+.seg { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.seg button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--muted-foreground); white-space: nowrap; }
+.seg button:hover { background: var(--muted); color: var(--foreground); }
+.seg button[aria-selected="true"] { background: var(--secondary); color: var(--secondary-foreground); font-weight: 600; }
+.seg .count { min-width: 22px; height: 20px; padding: 0 6px; border-radius: 6px; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: var(--muted); color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.seg button[data-tone="attention"] .count { background: color-mix(in srgb, var(--attention) 10%, var(--card)); color: var(--attention); }
+.seg button[data-tone="soon"] .count { background: color-mix(in srgb, var(--status-new) 10%, var(--card)); color: var(--status-new); }
+
+.table-wrap { overflow-x: auto; }
+table.watch { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+table.watch th { padding: 10px 10px; text-align: left; font-size: 12.5px; font-weight: 600; color: var(--muted-foreground); background: color-mix(in srgb, var(--muted) 60%, var(--card)); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); white-space: nowrap; }
+table.watch td { padding: 12px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+table.watch tbody tr { cursor: pointer; transition: background .12s; }
+table.watch tbody tr:hover { background: color-mix(in srgb, var(--secondary) 55%, var(--card)); }
+table.watch tbody tr:last-child td { border-bottom: 0; }
+table.watch th:first-child, table.watch td:first-child { padding-left: 18px; }
+table.watch th:last-child, table.watch td:last-child { padding-right: 18px; }
+.ticket-no { font-size: 13.5px; font-weight: 600; letter-spacing: .02em; white-space: nowrap; color: var(--primary); }
+.title-cell { display: flex; align-items: center; gap: 10px; min-width: 160px; }
+.cat-tile { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 8px; background: color-mix(in srgb, var(--svc-repair) 10%, var(--card)); color: var(--svc-repair); }
+.cat-tile svg { width: 16px; height: 16px; }
+.title-cell b { display: block; font-weight: 600; line-height: 20px; }
+.title-cell small { display: block; font-size: 12px; line-height: 18px; color: var(--muted-foreground); }
+.person { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.person .av { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--secondary); color: var(--primary); font-size: 11px; font-weight: 600; flex: none; }
+.person .av.ext { background: var(--muted); color: var(--muted-foreground); }
+.person small { display: block; font-size: 11.5px; line-height: 16px; color: var(--muted-foreground); }
+.person span { line-height: 18px; }
+.sla-cell { white-space: nowrap; }
+.due { display: block; margin-top: 4px; font-size: 12px; line-height: 18px; color: var(--muted-foreground); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* PriorityBadge (components/shared/priority-indicator.tsx), as in the ticket table */
+.prio-badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 13.5px; line-height: 20px; font-weight: 600; white-space: nowrap; color: var(--c); background: color-mix(in srgb, var(--c) 10%, var(--card)); }
+.prio-badge i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+/* satisfaction */
+.rating { display: grid; grid-template-columns: auto 1fr; gap: 6px 20px; padding: 0 18px 16px; align-items: center; }
+.rating .big { font-size: 48px; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; }
+.rating .big small { font-size: 18px; font-weight: 500; color: var(--muted-foreground); letter-spacing: 0; }
+.stars { display: flex; gap: 2px; color: var(--gold); margin-top: 4px; }
+.stars svg { width: 18px; height: 18px; fill: currentColor; stroke-width: 1.5; }
+.stars svg.half { fill: url(#halfStar); }
+.dist { display: grid; gap: 5px; }
+.dist-row { display: grid; grid-template-columns: 22px 1fr 34px; align-items: center; gap: 8px; font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.dist-row .track { height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--primary) 12%, var(--card)); overflow: hidden; }
+.dist-row .track i { display: block; height: 100%; border-radius: 99px; background: var(--primary); }
+.dist-row span:last-child { text-align: right; }
+.rate-line { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding-top: 12px; margin-top: 6px; border-top: 1px solid var(--border); }
+.rate-line .txt { flex: 1; font-size: 13px; line-height: 19px; }
+.rate-line .txt small { display: block; font-size: 12px; color: var(--muted-foreground); }
+.rate-line b { font-size: 22px; font-weight: 600; }
+
+/* MascotPanel (CR-035): BAM on a solid primary panel, white copy */
+.mascot-panel { position: relative; overflow: hidden; border-radius: 16px; background: var(--primary); color: var(--primary-foreground); padding: 18px 18px 16px; box-shadow: 0 12px 28px -22px rgb(34 55 191 / 50%); }
+.mascot-panel::before { content: ""; position: absolute; width: 300px; height: 300px; right: -150px; top: -170px; border: 40px solid rgb(255 255 255 / 4%); border-radius: 50%; }
+.mp-head { position: relative; display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.mp-head img { width: 64px; height: 64px; object-fit: contain; object-position: bottom; filter: drop-shadow(0 3px 4px rgb(10 18 60 / 28%)); }
+.mp-head h2 { font-size: 16px; line-height: 24px; font-weight: 600; }
+.mp-head p { font-size: 12px; line-height: 18px; color: #dfe4ff; }
+.insights { position: relative; list-style: none; display: grid; gap: 8px; }
+.insights li { display: flex; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgb(255 255 255 / 9%); border: 1px solid rgb(255 255 255 / 12%); font-size: 13.5px; line-height: 21px; }
+.insights li svg { width: 18px; height: 18px; margin-top: 2px; color: #b4f5df; }
+.insights li b { font-weight: 600; }
+.insights li a { display: inline-flex; align-items: center; gap: 2px; margin-top: 2px; font-size: 12.5px; font-weight: 600; color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.insights li a svg { width: 13px; height: 13px; margin: 0; color: inherit; }
+
+/* tooltip */
+.tip { position: fixed; z-index: 60; pointer-events: none; min-width: 150px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); box-shadow: var(--shadow-raised); font-size: 12.5px; line-height: 19px; opacity: 0; transition: opacity .1s; }
+.tip b { display: block; font-weight: 600; margin-bottom: 2px; }
+.tip .r { display: flex; align-items: center; gap: 6px; } .tip .r i { width: 8px; height: 8px; border-radius: 2px; } .tip .r span:last-child { margin-left: auto; padding-left: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* dev notes — not part of the app */
+.devnotes { margin-top: 40px; padding-top: 24px; border-top: 2px dashed var(--input); }
+.devnotes .tag { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 6px; background: var(--foreground); color: #fff; font-size: 12px; font-weight: 600; letter-spacing: .04em; }
+.devnotes h2 { font-size: 19px; line-height: 28px; font-weight: 600; margin: 10px 0 2px; }
+.devnotes > p { font-size: 14px; color: var(--muted-foreground); margin-bottom: 14px; }
+table.defs { width: 100%; border-collapse: collapse; font-size: 13.5px; line-height: 21px; }
+table.defs th { text-align: left; padding: 10px 14px; font-size: 12.5px; color: var(--muted-foreground); background: color-mix(in srgb, var(--muted) 60%, var(--card)); border-bottom: 1px solid var(--border); }
+table.defs td { padding: 11px 14px; border-bottom: 1px solid var(--border); vertical-align: top; }
+table.defs td:first-child { font-weight: 600; white-space: nowrap; }
+table.defs code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 12px; padding: 1px 5px; border-radius: 4px; background: var(--muted); color: var(--foreground); }
+table.defs .todo { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--attention); }
+.devlist { margin: 16px 0 0 20px; font-size: 14px; line-height: 24px; }
+.devlist li { margin-bottom: 4px; }
+
+@media (max-width: 1180px) {
+  .kpis { grid-template-columns: 1fr 1fr; } .kpis > :last-child { grid-column: 1 / -1; }
+  .charts { grid-template-columns: 1fr 1fr; } .charts > :first-child { grid-column: 1 / -1; }
+  .bottom { grid-template-columns: 1fr; } .side { grid-template-columns: 1fr 1fr; }
+  .nav-item { padding: 0 10px; } .brand { margin-right: 24px; } .account .who { display: none; }
+}
+@media (max-width: 1023px) {
+  .nav-links { display: none; }
+  .page { padding: 16px 16px 40px; }
+  .page-head h1 { font-size: 24px; line-height: 34px; }
+  .filters { flex-wrap: nowrap; overflow-x: auto; margin-inline: -16px; padding: 2px 16px 6px; }
+  .filters .note { display: none; }
+}
+@media (max-width: 720px) {
+  .kpis, .charts, .side { grid-template-columns: 1fr; } .kpis > :last-child, .charts > :first-child { grid-column: auto; }
+  .metric { padding: 0 14px; } .metric .value { font-size: 28px; }
+  .menu { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; }
+  .metrics { grid-auto-flow: row; grid-template-columns: 1fr 1fr; row-gap: 16px; }
+  .metric:nth-child(2n) { border-right: 0; }
+  /* watchlist → stacked cards */
+  table.watch thead { display: none; }
+  table.watch, table.watch tbody, table.watch tr { display: block; }
+  table.watch tr { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; padding: 14px 16px; border-top: 1px solid var(--border); }
+  table.watch td { display: block; padding: 0 !important; border: 0; }
+  table.watch td:first-child { grid-column: 1; } table.watch td.sla-cell { grid-column: 2; grid-row: 1 / span 2; text-align: right; }
+  table.watch td.place, table.watch td.who-cell { grid-column: 1 / -1; font-size: 12.5px; }
+  table.watch td.prio-cell { grid-column: 1 / -1; }
+  table.watch td.place br { display: none; } table.watch td.place small::before { content: " · "; }
+  .title-cell { min-width: 0; }
+  .seg { width: 100%; overflow-x: auto; } .panel-head .end.seg { margin-left: 0; }
+}
+@media (max-width: 480px) { .donut-wrap { grid-template-columns: 1fr; } .donut { justify-self: center; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="halfStar"><stop offset="80%" stop-color="currentColor"/><stop offset="80%" stop-color="transparent"/></linearGradient></defs></svg>
+
+<!-- AppNavbar -->
+<header class="nav">
+  <div class="nav-in">
+    <a class="brand" href="#" aria-label="BAMBAM หน้าแรก">
+      <img src="../../../../../frontend/public/brand/bam-logo.webp" alt="BAMBAM">
+      <span>WORKPLACE</span>
+    </a>
+    <nav class="nav-links" aria-label="บริการหลัก">
+      <a class="nav-item" href="#"><i data-lucide="home"></i>หน้าแรก</a>
+      <a class="nav-item" href="#" aria-current="page"><i data-lucide="chart-column"></i>แดชบอร์ด</a>
+      <a class="nav-item" href="#"><i data-lucide="wrench"></i>แจ้งซ่อม</a>
+      <a class="nav-item" href="#"><i data-lucide="car"></i>จองรถ</a>
+      <a class="nav-item" href="#"><i data-lucide="presentation"></i>จองห้องประชุม</a>
+    </nav>
+    <div class="nav-right">
+      <button class="icon-btn" aria-label="คำขอโอนงาน"><i data-lucide="bell"></i></button>
+      <button class="icon-btn" aria-label="ตั้งค่าระบบ"><i data-lucide="settings"></i></button>
+      <button class="account" aria-label="เมนูบัญชี">
+        <span class="avatar">นก</span>
+        <span class="who" style="text-align:left"><b>นกน้อย ใจดี</b><small>ผู้ดูแลระบบ</small></span>
+        <i data-lucide="chevron-down" style="width:16px;height:16px;color:var(--muted-foreground)"></i>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <!-- PageHeader -->
+  <div class="page-head">
+    <div class="grow">
+      <h1>แดชบอร์ด</h1>
+      <p>ภาพรวมงานบริการพื้นที่สำนักงาน และประสิทธิภาพการให้บริการ (SLA)</p>
+    </div>
+    <span class="updated"><i data-lucide="clock-3"></i>อัปเดตล่าสุด 8 ธ.ค. 2569 · 14:30 น.</span>
+    <button class="btn btn-outline"><i data-lucide="rotate-cw"></i>รีเฟรช</button>
+    <button class="btn btn-outline"><i data-lucide="download"></i>ส่งออก</button>
+  </div>
+
+  <!-- FilterPill row -->
+  <div class="filters" id="filters"></div>
+
+  <!-- KPI row -->
+  <section class="kpis" aria-label="ตัวชี้วัดหลัก">
+    <article class="panel">
+      <div class="panel-head">
+        <span class="tile t-primary"><i data-lucide="clipboard-list"></i></span>
+        <h2>งานแจ้งทั้งหมด<span class="sub">งานที่สร้างในช่วงเวลาที่เลือก</span></h2>
+        <a class="end btn btn-ghost btn-sm" href="#" aria-label="ดูรายการงานแจ้งทั้งหมด"><i data-lucide="arrow-right"></i></a>
+      </div>
+      <div class="metrics">
+        <div class="metric">
+          <span class="label">จำนวนงาน</span>
+          <span class="value">312<small>งาน</small></span>
+          <span class="foot">เพิ่มขึ้น 6% จาก 30 วันก่อนหน้า</span>
+        </div>
+        <div class="metric">
+          <span class="label"><i data-lucide="timer"></i>รับงานทันกำหนด</span>
+          <span class="value v-primary">98.5%</span>
+          <div class="meter m-primary" role="img" aria-label="98.5 เปอร์เซ็นต์"><i style="width:98.5%"></i></div>
+          <span class="foot">Response SLA · 307 จาก 312 งาน</span>
+        </div>
+      </div>
+    </article>
+
+    <article class="panel">
+      <div class="panel-head">
+        <span class="tile t-attention"><i data-lucide="hourglass"></i></span>
+        <h2>งานคงค้าง<span class="sub">ยังไม่ปิดงาน ณ วันนี้</span></h2>
+        <a class="end btn btn-ghost btn-sm" href="#" aria-label="ดูงานคงค้าง"><i data-lucide="arrow-right"></i></a>
+      </div>
+      <div class="metrics">
+        <div class="metric">
+          <span class="label">จำนวนงาน</span>
+          <span class="value">90<small>งาน</small></span>
+          <span class="foot">เก่าสุด 21 วัน</span>
+        </div>
+        <div class="metric">
+          <span class="label"><i data-lucide="triangle-alert"></i>เลยกำหนด (ยังไม่ปิด)</span>
+          <span class="value v-attention">12<small>งาน</small></span>
+          <span class="foot"><span class="badge b-attention" style="height:22px">13.3% ของงานคงค้าง</span></span>
+        </div>
+      </div>
+    </article>
+
+    <article class="panel">
+      <div class="panel-head">
+        <span class="tile t-success"><i data-lucide="circle-check"></i></span>
+        <h2>งานปิดแล้ว<span class="sub">งานในช่วงเวลาที่เลือกที่ปิดงานแล้ว</span></h2>
+        <a class="end btn btn-ghost btn-sm" href="#" aria-label="ดูงานปิดแล้ว"><i data-lucide="arrow-right"></i></a>
+      </div>
+      <div class="metrics">
+        <div class="metric">
+          <span class="label">จำนวนงาน</span>
+          <span class="value">222<small>งาน</small></span>
+          <span class="foot">ปิดอัตโนมัติ 18 งาน</span>
+        </div>
+        <div class="metric">
+          <span class="label"><i data-lucide="target"></i>อัตราการปิดงาน</span>
+          <span class="value v-success">71.2%</span>
+          <div class="meter m-success" role="img" aria-label="71.2 เปอร์เซ็นต์"><i style="width:71.2%"></i></div>
+          <span class="foot">222 จาก 312 งาน</span>
+        </div>
+        <div class="metric">
+          <span class="label"><i data-lucide="calendar-check"></i>ปิดงานทันแผน</span>
+          <span class="value v-success">96.7%</span>
+          <div class="meter m-success" role="img" aria-label="96.7 เปอร์เซ็นต์"><i style="width:96.7%"></i></div>
+          <span class="foot">Resolution SLA · 205 จาก 212 งาน</span>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <!-- charts row -->
+  <section class="charts" aria-label="แนวโน้มและงานคงค้าง">
+    <article class="panel chart" id="trend">
+      <div class="panel-head">
+        <span class="tile t-primary"><i data-lucide="trending-up"></i></span>
+        <h2>แนวโน้มงานแจ้งซ่อมและปิดงาน<span class="sub">6 เดือนล่าสุด · ธ.ค. นับถึงวันนี้</span></h2>
+        <span class="end"><button class="icon-btn view-toggle" aria-pressed="false" aria-label="ดูเป็นตาราง" title="ดูเป็นตาราง"><i data-lucide="table-2"></i></button></span>
+      </div>
+      <div class="legend">
+        <span><i style="background:var(--primary)"></i>รับแจ้ง</span>
+        <span><i style="background:var(--success)"></i>ปิดงาน</span>
+        <span class="muted">ตัวเลขใต้เดือน = % ปิดงาน</span>
+      </div>
+      <div class="chart-body"><div class="plot"></div></div>
+    </article>
+
+    <article class="panel chart" id="status">
+      <div class="panel-head">
+        <span class="tile t-primary"><i data-lucide="chart-pie"></i></span>
+        <h2>สถานะงานคงค้าง<span class="sub">แยกตามขั้นตอนงาน</span></h2>
+      </div>
+      <div class="chart-body">
+        <div class="donut-wrap">
+          <div class="donut" role="img" aria-label="งานคงค้าง 90 งาน: รับเรื่อง 28 งาน 31.1%, กำลังดำเนินการ 42 งาน 46.7%, รอประเมินตรวจงาน 20 งาน 22.2%"></div>
+          <div class="step-rows"></div>
+        </div>
+      </div>
+    </article>
+
+    <article class="panel chart" id="aging">
+      <div class="panel-head">
+        <span class="tile t-attention"><i data-lucide="calendar-clock"></i></span>
+        <h2>อายุงานคงค้าง<span class="sub">นับจากวันที่แจ้งถึงวันนี้</span></h2>
+        <span class="end"><button class="icon-btn view-toggle" aria-pressed="false" aria-label="ดูเป็นตาราง" title="ดูเป็นตาราง"><i data-lucide="table-2"></i></button></span>
+      </div>
+      <div class="chart-body"><div class="plot"></div></div>
+    </article>
+  </section>
+
+  <!-- watchlist + side -->
+  <section class="bottom">
+    <article class="panel" id="watch">
+      <div class="panel-head" style="flex-wrap:wrap">
+        <span class="tile t-attention"><i data-lucide="list-checks"></i></span>
+        <h2>SLA Watchlist<span class="sub">งานที่ต้องติดตาม เรียงจากเร่งด่วนที่สุด</span></h2>
+        <div class="end seg" role="tablist" aria-label="กรองงานที่ต้องติดตาม">
+          <button role="tab" aria-selected="true" data-f="all">ทั้งหมด <span class="count">18</span></button>
+          <button role="tab" aria-selected="false" data-f="late" data-tone="attention">เลยกำหนด <span class="count">12</span></button>
+          <button role="tab" aria-selected="false" data-f="soon" data-tone="soon">ใกล้ครบกำหนด <span class="count">6</span></button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="watch">
+          <thead><tr><th>เลขที่งาน</th><th>เรื่อง / ประเภทงาน</th><th>พื้นที่</th><th>ผู้รับผิดชอบ</th><th>ความเร่งด่วน</th><th>สถานะ SLA</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <a class="panel-foot" href="#"><span class="muted" id="watch-count"></span>ดูรายการทั้งหมด<i data-lucide="arrow-right"></i></a>
+    </article>
+
+    <div class="side">
+      <article class="panel">
+        <div class="panel-head">
+          <span class="tile t-gold"><i data-lucide="star"></i></span>
+          <h2>ความพึงพอใจของผู้ใช้งาน<span class="sub">คะแนนที่ผู้แจ้งให้หลังปิดงาน</span></h2>
+        </div>
+        <div class="rating">
+          <div>
+            <div class="big">4.8<small> / 5</small></div>
+            <div class="stars" aria-hidden="true">
+              <i data-lucide="star"></i><i data-lucide="star"></i><i data-lucide="star"></i><i data-lucide="star"></i><i data-lucide="star" class="half"></i>
+            </div>
+          </div>
+          <div class="dist" id="dist" aria-label="การกระจายคะแนน"></div>
+          <div class="rate-line">
+            <span class="txt">อัตราการประเมิน<small>212 จาก 222 งานที่ปิดแล้ว</small></span>
+            <b>95.5%</b>
+          </div>
+        </div>
+      </article>
+
+      <article class="mascot-panel" aria-labelledby="ins-title">
+        <div class="mp-head">
+          <img src="../../../../../frontend/public/brand/bam-leopard-guide.webp" alt="">
+          <div><h2 id="ins-title">BAM Smart Insights</h2><p>สรุปประเด็นสำคัญจากข้อมูลช่วงนี้</p></div>
+        </div>
+        <ul class="insights">
+          <li><i data-lucide="triangle-alert"></i><span>มี<b>งานเลยกำหนด 12 งาน</b> แนะนำให้ติดตามเร่งด่วน<br><a href="#">ดูงานเลยกำหนด<i data-lucide="arrow-right"></i></a></span></li>
+          <li><i data-lucide="clock-3"></i><span><b>ใกล้ครบกำหนด 6 งาน</b> ภายในวันนี้และพรุ่งนี้</span></li>
+          <li><i data-lucide="snowflake"></i><span>ประเภทที่แจ้งมากที่สุดคือ<b> ปรับอากาศ</b> 104 งาน (33.3%)</span></li>
+          <li><i data-lucide="building-2"></i><span><b>อาคาร 1 ชั้น 5</b> มีงานคงค้างมากที่สุด 9 งาน</span></li>
+        </ul>
+      </article>
+    </div>
+  </section>
+
+  <!-- ===================== not part of the app ===================== -->
+  <section class="devnotes" aria-labelledby="dev-title">
+    <span class="tag"><i data-lucide="code-xml" style="width:14px;height:14px"></i>สำหรับทีมพัฒนา · ไม่แสดงในแอป</span>
+    <h2 id="dev-title">คำนิยามตัวชี้วัดและแหล่งข้อมูล</h2>
+    <p>อิงฟิลด์ของ <code>TicketSummary</code> ที่มีอยู่แล้ว (frontend/src/modules/repair/types.ts) · ตัวกรองทุกตัวด้านบนใช้กับทุกส่วนของหน้า</p>
+    <div class="panel">
+      <div class="table-wrap">
+        <table class="defs">
+          <thead><tr><th>ส่วนที่แสดง</th><th>คำอธิบาย / เกณฑ์การคำนวณ</th><th>แหล่งข้อมูล / ฟิลด์</th></tr></thead>
+          <tbody>
+            <tr><td>งานแจ้งทั้งหมด</td><td>จำนวนงานที่สร้างในช่วงเวลาที่เลือก (ทุกสถานะ)</td><td><code>createdAt</code> อยู่ในช่วงเวลา</td></tr>
+            <tr><td>รับงานทันกำหนด<br><span class="muted" style="font-weight:400">Response SLA</span></td><td>% งานที่ช่างรับเรื่อง/ประเมินภายในเวลามาตรฐาน (ตาม SLA ของประเภทงานและความเร่งด่วน) เทียบกับงานที่รับเรื่องแล้ว</td><td><code>assessedAt − createdAt ≤ sla.responseHours</code><br><span class="todo">รอหน้าตั้งค่า SLA</span></td></tr>
+            <tr><td>งานคงค้าง</td><td>งานที่ยังไม่ปิด ณ วันนี้</td><td><code>status ≠ closed</code></td></tr>
+            <tr><td>เลยกำหนด (ยังไม่ปิด)</td><td>งานที่ยังไม่ปิดและเลยวันที่คาดว่าจะเสร็จแล้ว (คำเดียวกับ “เลยกำหนด” ในหน้าแรก Admin)</td><td><code>status ≠ closed</code> และ <code>expectedDoneOn &lt; วันนี้</code></td></tr>
+            <tr><td>งานปิดแล้ว</td><td>งานในช่วงเวลาที่ปิดงานแล้ว รวมปิดอัตโนมัติ</td><td><code>status = closed</code> (<code>closedReason</code> แยกปิดอัตโนมัติ)</td></tr>
+            <tr><td>อัตราการปิดงาน</td><td>งานปิดแล้ว ÷ งานแจ้งทั้งหมด × 100</td><td>นับจากสองแถวบน</td></tr>
+            <tr><td>ปิดงานทันแผน<br><span class="muted" style="font-weight:400">Resolution SLA</span></td><td>% งานที่ซ่อมเสร็จภายในวันกำหนดเสร็จ นับเฉพาะงานปิดแล้วที่มีวันกำหนด</td><td><code>resolvedAt (วันที่, Asia/Bangkok) ≤ expectedDoneOn</code></td></tr>
+            <tr><td>แนวโน้มรายเดือน</td><td>จำนวนรับแจ้ง / ปิดงาน รายเดือน และ % ปิดงานของงานที่แจ้งในเดือนนั้น</td><td><code>createdAt</code>, <code>closedAt</code> group by เดือน</td></tr>
+            <tr><td>สถานะงานคงค้าง</td><td>3 ขั้นตอนเดียวกับหน้าแรก Admin: รับเรื่อง · กำลังดำเนินการ (รวมส่งกลับให้แก้) · รอประเมินตรวจงาน</td><td><code>step</code> → <code>modelStep()</code> ใน dashboard-ui.tsx</td></tr>
+            <tr><td>อายุงานคงค้าง</td><td>วันนี้ − วันที่แจ้ง แบ่งเป็น 0–1 · 2–3 · 4–7 · 8–15 · มากกว่า 15 วัน</td><td><code>status ≠ closed</code>, <code>createdAt</code></td></tr>
+            <tr><td>SLA Watchlist</td><td>เลยกำหนด = <code>expectedDoneOn &lt; วันนี้</code> · ใกล้ครบกำหนด = ครบกำหนดวันนี้หรือพรุ่งนี้ · เรียงตามจำนวนวันที่เลยกำหนด แล้วตามความเร่งด่วน</td><td><code>status ≠ closed</code>, <code>expectedDoneOn</code>, <code>priority</code>, <code>assignee</code> / <code>contractor</code></td></tr>
+            <tr><td>ความพึงพอใจ</td><td>คะแนนเฉลี่ย (1–5) และอัตราการประเมิน = งานที่มีคะแนน ÷ งานปิดแล้ว</td><td><code>rating</code> (ไม่นับ <code>null</code>)</td></tr>
+            <tr><td>BAM Smart Insights</td><td>ข้อความสรุปจากกฎตายตัว (ไม่ใช่ AI): งานเลยกำหนด · ใกล้ครบกำหนด · ประเภทงานที่แจ้งมากที่สุด · พื้นที่ที่งานค้างมากที่สุด</td><td>คำนวณจากตัวเลขชุดเดียวกับด้านบน</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <ul class="devlist">
+      <li><b>รับงานทันกำหนด</b> เป็นตัวเดียวที่ต้องรอหน้าตั้งค่า SLA (ชั่วโมงตอบรับตามประเภทงาน × ความเร่งด่วน) · ระหว่างนี้แสดง “ยังไม่ตั้งค่า SLA” แทนตัวเลขได้ ส่วน “ปิดงานทันแผน” ใช้ <code>expectedDoneOn</code> ที่มีอยู่แล้ว</li>
+      <li>สถานะ “รออะไหล่ / รอตรวจสอบ” ในภาพตั้งต้นไม่มีในระบบ จึงใช้ขั้นตอนงานจริงของแอป · ส่งกลับให้แก้ไม่แยกเป็นชิ้นในกราฟวงกลม เพราะสีแดงกับสีส้มของ “รอประเมินตรวจงาน” แยกไม่ออก (แสดงเป็นบรรทัดย่อยแทน) · ในกราฟวงกลมสีเหลืองกับสีส้มอยู่ติดกัน ผู้ที่ตาบอดสีแดง-เขียวแยกได้ยาก จึงมีรายการพร้อมจำนวนและ % ข้างกราฟเสมอ</li>
+      <li>กราฟแนวโน้มไม่ใช้แกน Y สองแกน: % ปิดงานแสดงเป็นตัวเลขใต้แต่ละเดือน · ทุกกราฟกดปุ่มตารางเพื่อดูตัวเลขได้</li>
+      <li>สิทธิ์ที่เสนอ: ผู้ที่เห็นคิวงานทั้งหมด (<code>seesRepairQueue</code>) · ข้อมูลรีเฟรชเมื่อเปิดหน้าและกดรีเฟรช</li>
+    </ul>
+  </section>
+</main>
+
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+/* ---------------- sample data (ตัวอย่าง) ---------------- */
+const TREND = [
+  { m: "ก.ค.", rec: 268, done: 257 }, { m: "ส.ค.", rec: 290, done: 276 }, { m: "ก.ย.", rec: 275, done: 259 },
+  { m: "ต.ค.", rec: 301, done: 280 }, { m: "พ.ย.", rec: 318, done: 261 }, { m: "ธ.ค.", rec: 86, done: 49 },
+];
+const STEPS = [
+  { label: "รับเรื่อง", sub: "รอช่างเริ่มดำเนินการ · เก่าสุด 3 วัน", n: 28, color: "var(--status-new)" },
+  { label: "กำลังดำเนินการ", sub: "รวมส่งกลับให้แก้ 5 งาน", n: 42, color: "var(--status-in-progress)" },
+  { label: "รอประเมินตรวจงาน", sub: "ปิดอัตโนมัติเร็วสุดพรุ่งนี้", n: 20, color: "var(--status-resolved)" },
+];
+const AGING = [ { b: "0–1 วัน", n: 21 }, { b: "2–3 วัน", n: 27 }, { b: "4–7 วัน", n: 18 }, { b: "8–15 วัน", n: 16 }, { b: "> 15 วัน", n: 8 } ];
+const DIST = [ [5, 178], [4, 28], [3, 4], [2, 1], [1, 1] ];
+const PRIO = { critical: ["ฉุกเฉิน", 4, "var(--priority-critical)"], high: ["สูง", 3, "var(--priority-high)"], medium: ["ปกติ", 2, "var(--priority-medium)"], low: ["ต่ำ", 1, "var(--priority-low)"] };
+const WATCH = [
+  { no: "RP-2569-001458", title: "แอร์ไม่เย็น", cat: "ปรับอากาศ", icon: "snowflake", place: "อาคาร 1 ชั้น 5 · ห้องประชุม 501", who: "สมชาย ช่างแอร์", role: "ช่างในบริษัท", prio: "high", type: "late", days: 7, due: "1 ธ.ค. 2569" },
+  { no: "RP-2569-001461", title: "ไฟในห้องประชุมไม่ติด", cat: "แสงสว่าง", icon: "lightbulb", place: "อาคาร 2 ชั้น 3 · ห้อง 302", who: "บจก. ไฟฟ้าดี", role: "ช่างภายนอก", ext: true, prio: "medium", type: "late", days: 5, due: "3 ธ.ค. 2569" },
+  { no: "RP-2569-001449", title: "ปลั๊กไฟช็อต มีกลิ่นไหม้", cat: "ไฟฟ้า", icon: "zap", place: "อาคาร 3 ชั้น 2 · แพนทรี", who: "วิชัย ช่างไฟ", role: "ช่างในบริษัท", prio: "critical", type: "late", days: 4, due: "4 ธ.ค. 2569" },
+  { no: "RP-2569-001466", title: "น้ำรั่วจากฝ้า", cat: "น้ำ", icon: "droplets", place: "อาคาร 1 ชั้น 2 · โถงทางเดิน", who: "ประเสริฐ ช่างประปา", role: "ช่างในบริษัท", prio: "high", type: "late", days: 3, due: "5 ธ.ค. 2569" },
+  { no: "RP-2569-001470", title: "ประตูห้องปิดไม่สนิท", cat: "ประตู / อาคาร", icon: "door-open", place: "อาคาร 2 ชั้น 1 · ห้อง 105", who: "สมศักดิ์ ช่างทั่วไป", role: "ช่างในบริษัท", prio: "low", type: "late", days: 2, due: "6 ธ.ค. 2569" },
+  { no: "RP-2569-001474", title: "โปรเจกเตอร์ไม่มีภาพ", cat: "ห้องประชุมและโสตฯ", icon: "presentation", place: "อาคาร 1 ชั้น 4 · ห้องประชุม 402", who: "บจก. ออดิโอวิชวล", role: "ช่างภายนอก", ext: true, prio: "medium", type: "late", days: 1, due: "7 ธ.ค. 2569" },
+  { no: "RP-2569-001475", title: "เก้าอี้ชำรุด ขาโยก", cat: "เฟอร์นิเจอร์", icon: "armchair", place: "อาคาร 3 ชั้น 4 · โซนทำงาน B", who: "สมศักดิ์ ช่างทั่วไป", role: "ช่างในบริษัท", prio: "low", type: "late", days: 1, due: "7 ธ.ค. 2569" },
+  { no: "RP-2569-001472", title: "ชักโครกน้ำไหลไม่หยุด", cat: "สุขภัณฑ์", icon: "shower-head", place: "อาคาร 3 ชั้น 1 · ห้องน้ำชาย", who: "ประเสริฐ ช่างประปา", role: "ช่างในบริษัท", prio: "high", type: "soon", left: "วันนี้", due: "8 ธ.ค. 2569" },
+  { no: "RP-2569-001473", title: "ปลั๊กไฟใช้งานไม่ได้", cat: "ปลั๊ก", icon: "plug", place: "อาคาร 2 ชั้น 4 · ห้อง 410", who: "วิชัย ช่างไฟ", role: "ช่างในบริษัท", prio: "medium", type: "soon", left: "วันนี้", due: "8 ธ.ค. 2569" },
+  { no: "RP-2569-001477", title: "แอร์มีน้ำหยด", cat: "ปรับอากาศ", icon: "snowflake", place: "อาคาร 1 ชั้น 3 · ห้อง 305", who: "สมชาย ช่างแอร์", role: "ช่างในบริษัท", prio: "medium", type: "soon", left: "พรุ่งนี้", due: "9 ธ.ค. 2569" },
+  { no: "RP-2569-001479", title: "ไฟทางเดินกะพริบ", cat: "แสงสว่าง", icon: "lightbulb", place: "อาคาร 2 ชั้น 2 · โถงลิฟต์", who: "วิชัย ช่างไฟ", role: "ช่างในบริษัท", prio: "low", type: "soon", left: "พรุ่งนี้", due: "9 ธ.ค. 2569" },
+  { no: "RP-2569-001480", title: "ถังขยะเต็ม ไม่มีการเก็บ", cat: "ขยะ", icon: "trash-2", place: "อาคาร 1 ชั้น 1 · ลานจอดรถ", who: "ทีมแม่บ้าน", role: "ช่างภายนอก", ext: true, prio: "low", type: "soon", left: "พรุ่งนี้", due: "9 ธ.ค. 2569" },
+  { no: "RP-2569-001481", title: "ลำโพงห้องประชุมมีเสียงรบกวน", cat: "ห้องประชุมและโสตฯ", icon: "presentation", place: "อาคาร 3 ชั้น 5 · ห้องประชุมใหญ่", who: "บจก. ออดิโอวิชวล", role: "ช่างภายนอก", ext: true, prio: "medium", type: "soon", left: "พรุ่งนี้", due: "9 ธ.ค. 2569" },
+];
+const FILTERS = [
+  { key: "period", label: "ช่วงเวลา", icon: "calendar", def: "30d", opts: [["30d", "30 วันล่าสุด"], ["month", "ธ.ค. 2569"], ["prev", "พ.ย. 2569"], ["q4", "ไตรมาส 4/2569"], ["year", "ปี 2569"]] },
+  { key: "building", label: "อาคาร", icon: "building-2", def: "all", opts: [["all", "ทุกอาคาร"], ["b1", "อาคาร 1"], ["b2", "อาคาร 2"], ["b3", "อาคาร 3"]] },
+  { key: "floor", label: "ชั้น", icon: "layers", def: "all", opts: [["all", "ทุกชั้น"], ["1", "ชั้น 1"], ["2", "ชั้น 2"], ["3", "ชั้น 3"], ["4", "ชั้น 4"], ["5", "ชั้น 5"]] },
+  { key: "cat", label: "ประเภทงาน", icon: "layout-grid", def: "all", opts: [["all", "ทั้งหมด"], ["air", "ปรับอากาศ"], ["light", "แสงสว่าง"], ["elec", "ไฟฟ้า"], ["water", "น้ำ"], ["av", "ห้องประชุมและโสตฯ"]] },
+  { key: "who", label: "ผู้รับผิดชอบ", icon: "user-round", def: "all", opts: [["all", "ทั้งหมด"], ["in", "ช่างในบริษัท"], ["ext", "ช่างภายนอก"], ["somchai", "สมชาย ช่างแอร์"], ["wichai", "วิชัย ช่างไฟ"]] },
+];
+
+const icons = () => window.lucide && lucide.createIcons();
+const el = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v.replace(/^var\((.*)\)$/, "$1")).trim();
+
+/* ---------------- FilterPill ---------------- */
+const filterBox = document.getElementById("filters");
+const state = {};
+FILTERS.forEach((f) => {
+  state[f.key] = f.def;
+  const pill = el(`<div class="pill" data-active="false" data-open="false">
+    <button class="trig" type="button" aria-haspopup="listbox" aria-expanded="false"><i data-lucide="${f.icon}"></i><span class="lbl">${f.label}:</span><span class="val"></span><i data-lucide="chevron-down" class="chev"></i></button>
+    <button class="clear" type="button" aria-label="ล้างตัวกรอง${f.label}"><i data-lucide="x"></i></button>
+    <div class="menu" role="listbox" hidden></div></div>`);
+  const menu = pill.querySelector(".menu"), trig = pill.querySelector(".trig");
+  const render = () => {
+    pill.querySelector(".val").textContent = f.opts.find((o) => o[0] === state[f.key])[1];
+    pill.dataset.active = String(state[f.key] !== f.def);
+    menu.innerHTML = f.opts.map(([v, l]) => `<button role="option" type="button" data-v="${v}" aria-selected="${v === state[f.key]}">${l}${v === state[f.key] ? '<i data-lucide="check"></i>' : ""}</button>`).join("");
+    icons();
+  };
+  const close = () => { menu.hidden = true; pill.dataset.open = "false"; trig.setAttribute("aria-expanded", "false"); };
+  trig.addEventListener("click", (e) => { e.stopPropagation(); const open = menu.hidden; document.querySelectorAll(".pill").forEach((p) => { p.querySelector(".menu").hidden = true; p.dataset.open = "false"; }); if (open) { menu.hidden = false; pill.dataset.open = "true"; trig.setAttribute("aria-expanded", "true"); menu.querySelector('[aria-selected="true"]')?.focus(); } });
+  menu.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; state[f.key] = b.dataset.v; render(); close(); trig.focus(); });
+  pill.querySelector(".clear").addEventListener("click", () => { state[f.key] = f.def; render(); trig.focus(); });
+  pill.addEventListener("keydown", (e) => { if (e.key === "Escape") { close(); trig.focus(); } });
+  filterBox.append(pill); render();
+});
+filterBox.append(el(`<span class="note"><i data-lucide="info" style="width:15px;height:15px"></i>เกณฑ์ SLA: ค่าเริ่มต้น · <a href="#">ตั้งค่า SLA</a></span>`));
+document.addEventListener("click", () => document.querySelectorAll(".pill").forEach((p) => { p.querySelector(".menu").hidden = true; p.dataset.open = "false"; p.querySelector(".trig").setAttribute("aria-expanded", "false"); }));
+
+/* ---------------- tooltip ---------------- */
+const tip = document.getElementById("tip");
+const showTip = (e, html) => { tip.innerHTML = html; tip.style.opacity = 1; const r = tip.getBoundingClientRect(); let x = e.clientX + 14, y = e.clientY - r.height - 10; if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 14; if (y < 8) y = e.clientY + 16; tip.style.left = x + "px"; tip.style.top = y + "px"; };
+const hideTip = () => { tip.style.opacity = 0; };
+const row = (c, l, v) => `<div class="r"><i style="background:${c}"></i><span>${l}</span><span>${v}</span></div>`;
+const NS = "http://www.w3.org/2000/svg";
+const svgEl = (tag, attrs, parent) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent && parent.append(n); return n; };
+/* column with 4px rounded top, square base */
+const colPath = (x, y, w, h) => { const r = Math.min(4, h, w / 2); return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`; };
+
+/* ---------------- trend chart (grouped columns, one axis) ---------------- */
+function drawTrend() {
+  const box = document.querySelector("#trend .plot"); box.innerHTML = "";
+  const W = box.clientWidth, H = 236, L = 34, R = 4, T = 14, B = 52;
+  const pw = W - L - R, ph = H - T - B, max = 350, ticks = [0, 100, 200, 300];
+  const s = svgEl("svg", { width: W, height: H, role: "img", "aria-label": "กราฟแนวโน้มงานรับแจ้งและปิดงาน 6 เดือน" }, box);
+  const y = (v) => T + ph - (v / max) * ph;
+  ticks.forEach((t) => { svgEl("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), stroke: t ? css("--border") : css("--input"), "stroke-width": 1 }, s);
+    const tx = svgEl("text", { x: L - 8, y: y(t) + 4, "text-anchor": "end", "font-size": 11.5, fill: css("--muted-foreground") }, s); tx.textContent = t; });
+  const slot = pw / TREND.length, bw = Math.min(18, (slot - 18) / 2);
+  const pctLabel = svgEl("text", { x: L - 8, y: H - 10, "text-anchor": "end", "font-size": 11, fill: css("--muted-foreground") }, s); pctLabel.textContent = "%ปิด";
+  TREND.forEach((d, i) => {
+    const cx = L + slot * i + slot / 2, pct = (d.done / d.rec) * 100;
+    const g = svgEl("g", {}, s);
+    svgEl("path", { d: colPath(cx - bw - 1, y(d.rec), bw, y(0) - y(d.rec)), fill: css("--primary") }, g);
+    svgEl("path", { d: colPath(cx + 1, y(d.done), bw, y(0) - y(d.done)), fill: css("--success") }, g);
+    const m = svgEl("text", { x: cx, y: H - B + 18, "text-anchor": "middle", "font-size": 12, fill: css("--muted-foreground") }, s); m.textContent = d.m;
+    const p = svgEl("text", { x: cx, y: H - 10, "text-anchor": "middle", "font-size": 12, "font-weight": 600, fill: css("--foreground") }, s); p.textContent = pct.toFixed(0) + "%";
+    const hit = svgEl("rect", { x: L + slot * i, y: T, width: slot, height: ph + 22, fill: "transparent", tabindex: 0, "aria-label": `${d.m} รับแจ้ง ${d.rec} ปิดงาน ${d.done} ปิดงาน ${pct.toFixed(1)}%` }, s);
+    const on = (e) => { hit.setAttribute("fill", css("--muted")); hit.setAttribute("fill-opacity", .6); s.insertBefore(hit, s.firstChild.nextSibling); showTip(e, `<b>${d.m} 2569${i === 5 ? " (ถึง 8 ธ.ค.)" : ""}</b>${row(css("--primary"), "รับแจ้ง", d.rec)}${row(css("--success"), "ปิดงาน", d.done)}${row("transparent", "% ปิดงาน", pct.toFixed(1) + "%")}`); };
+    hit.addEventListener("mousemove", on); hit.addEventListener("mouseleave", () => { hit.setAttribute("fill", "transparent"); hideTip(); });
+    hit.addEventListener("focus", () => { const r = hit.getBoundingClientRect(); on({ clientX: r.left + r.width / 2, clientY: r.top + 40 }); }); hit.addEventListener("blur", () => { hit.setAttribute("fill", "transparent"); hideTip(); });
+  });
+}
+const trendTable = () => `<table class="chart-table"><thead><tr><th>เดือน</th><th>รับแจ้ง</th><th>ปิดงาน</th><th>% ปิดงาน</th></tr></thead><tbody>${TREND.map((d) => `<tr><td>${d.m}</td><td>${d.rec}</td><td>${d.done}</td><td>${((d.done / d.rec) * 100).toFixed(1)}%</td></tr>`).join("")}</tbody></table>`;
+
+/* ---------------- aging chart (single series, value on cap) ---------------- */
+function drawAging() {
+  const box = document.querySelector("#aging .plot"); box.innerHTML = "";
+  const W = box.clientWidth, H = 236, L = 28, R = 4, T = 22, B = 30;
+  const pw = W - L - R, ph = H - T - B, max = 30;
+  const s = svgEl("svg", { width: W, height: H, role: "img", "aria-label": "อายุงานคงค้าง" }, box);
+  const y = (v) => T + ph - (v / max) * ph;
+  [0, 10, 20, 30].forEach((t) => { svgEl("line", { x1: L, x2: W - R, y1: y(t), y2: y(t), stroke: t ? css("--border") : css("--input") }, s);
+    const tx = svgEl("text", { x: L - 8, y: y(t) + 4, "text-anchor": "end", "font-size": 11.5, fill: css("--muted-foreground") }, s); tx.textContent = t; });
+  const slot = pw / AGING.length, bw = Math.min(24, slot - 16);
+  AGING.forEach((d, i) => {
+    const cx = L + slot * i + slot / 2;
+    svgEl("path", { d: colPath(cx - bw / 2, y(d.n), bw, y(0) - y(d.n)), fill: css("--primary") }, s);
+    const v = svgEl("text", { x: cx, y: y(d.n) - 6, "text-anchor": "middle", "font-size": 12.5, "font-weight": 600, fill: css("--foreground") }, s); v.textContent = d.n;
+    const m = svgEl("text", { x: cx, y: H - 10, "text-anchor": "middle", "font-size": 11.5, fill: css("--muted-foreground") }, s); m.textContent = d.b;
+    const hit = svgEl("rect", { x: L + slot * i, y: T - 16, width: slot, height: ph + 16, fill: "transparent", tabindex: 0, "aria-label": `${d.b} ${d.n} งาน` }, s);
+    const on = (e) => showTip(e, `<b>อายุ ${d.b}</b>${row(css("--primary"), "งานคงค้าง", d.n + " งาน")}${row("transparent", "สัดส่วน", ((d.n / 90) * 100).toFixed(1) + "%")}`);
+    hit.addEventListener("mousemove", on); hit.addEventListener("mouseleave", hideTip);
+    hit.addEventListener("focus", () => { const r = hit.getBoundingClientRect(); on({ clientX: r.left + r.width / 2, clientY: r.top + 40 }); }); hit.addEventListener("blur", hideTip);
+  });
+}
+const agingTable = () => `<table class="chart-table"><thead><tr><th>อายุงาน</th><th>จำนวน</th><th>สัดส่วน</th></tr></thead><tbody>${AGING.map((d) => `<tr><td>${d.b}</td><td>${d.n}</td><td>${((d.n / 90) * 100).toFixed(1)}%</td></tr>`).join("")}</tbody></table>`;
+
+/* chart ↔ table toggle */
+function setupToggle(id, draw, table) {
+  const card = document.getElementById(id), btn = card.querySelector(".view-toggle"), box = card.querySelector(".plot"), legend = card.querySelector(".legend");
+  let asTable = false;
+  const render = () => { if (asTable) { box.innerHTML = table(); } else draw(); if (legend) legend.style.display = asTable ? "none" : ""; };
+  btn.addEventListener("click", () => { asTable = !asTable; btn.setAttribute("aria-pressed", asTable); btn.setAttribute("aria-label", asTable ? "ดูเป็นกราฟ" : "ดูเป็นตาราง"); btn.innerHTML = `<i data-lucide="${asTable ? "chart-column" : "table-2"}"></i>`; icons(); render(); });
+  new ResizeObserver(() => !asTable && draw()).observe(box);
+  render();
+}
+
+/* ---------------- status: donut + rows ---------------- */
+function drawStatus() {
+  const total = STEPS.reduce((a, st) => a + st.n, 0);
+  const box = document.querySelector("#status .donut"), rows = document.querySelector("#status .step-rows");
+  box.innerHTML = ""; rows.innerHTML = "";
+  const S = 148, c = S / 2, R = 72, r = 50, gap = 2 / ((R + r) / 2); /* 2px surface gap between parts */
+  const svg = svgEl("svg", { viewBox: `0 0 ${S} ${S}` }, box);
+  const pt = (rad, a) => [c + rad * Math.cos(a), c + rad * Math.sin(a)];
+  let a = -Math.PI / 2;
+  STEPS.forEach((st) => {
+    const sweep = (st.n / total) * Math.PI * 2, a0 = a + gap / 2, a1 = a + sweep - gap / 2; a += sweep;
+    const big = a1 - a0 > Math.PI ? 1 : 0, [x0, y0] = pt(R, a0), [x1, y1] = pt(R, a1), [x2, y2] = pt(r, a1), [x3, y3] = pt(r, a0);
+    const path = svgEl("path", { d: `M${x0},${y0}A${R},${R} 0 ${big} 1 ${x1},${y1}L${x2},${y2}A${r},${r} 0 ${big} 0 ${x3},${y3}Z`, fill: css(st.color) }, svg);
+    const pct = (st.n / total) * 100;
+    path.addEventListener("mousemove", (e) => { svg.classList.add("hovering"); path.classList.add("on"); showTip(e, `<b>${st.label}</b>${row(css(st.color), "งาน", st.n)}${row("transparent", "สัดส่วน", pct.toFixed(1) + "%")}`); });
+    path.addEventListener("mouseleave", () => { svg.classList.remove("hovering"); path.classList.remove("on"); hideTip(); });
+    rows.append(el(`<a class="step-row" href="#"><span class="dot" style="background:${st.color}"></span><span class="txt">${st.label}<small>${st.sub}</small></span><span class="num"><span class="n">${st.n}</span><span class="pct">${pct.toFixed(1)}%</span></span><i data-lucide="chevron-right"></i></a>`));
+  });
+  const t1 = svgEl("text", { x: c, y: c + 4, "text-anchor": "middle", "font-size": 30, "font-weight": 600, fill: css("--foreground") }, svg); t1.textContent = total;
+  const t2 = svgEl("text", { x: c, y: c + 24, "text-anchor": "middle", "font-size": 12, fill: css("--muted-foreground") }, svg); t2.textContent = "งานคงค้าง";
+}
+
+/* ---------------- watchlist ---------------- */
+let watchFilter = "all";
+function drawWatch() {
+  const list = WATCH.filter((w) => watchFilter === "all" || w.type === watchFilter).slice(0, 6);
+  const total = { all: 18, late: 12, soon: 6 }[watchFilter];
+  document.querySelector("#watch tbody").innerHTML = list.map((w) => {
+    const [pl, , pc] = PRIO[w.prio];
+    const initials = w.who.trim().split(/\s+/).slice(0, 2).map((p) => Array.from(p)[0] ?? "").join(""); // = lib/platform/roles.ts initials()
+    const sla = w.type === "late" ? `<span class="badge b-attention"><i data-lucide="triangle-alert"></i>เลยกำหนด ${w.days} วัน</span>` : `<span class="badge b-soon"><i data-lucide="clock-3"></i>ครบกำหนด${w.left}</span>`;
+    return `<tr tabindex="0" aria-label="${w.no} ${w.title}">
+      <td><span class="ticket-no">${w.no}</span></td>
+      <td><div class="title-cell"><span class="cat-tile"><i data-lucide="${w.icon}"></i></span><span><b>${w.title}</b><small>${w.cat}</small></span></div></td>
+      <td class="place" style="min-width:118px">${w.place.replace(" · ", "<br><small class='muted' style='font-size:12px'>") + "</small>"}</td>
+      <td class="who-cell"><div class="person"><span class="av ${w.ext ? "ext" : ""}">${w.ext ? '<i data-lucide="hard-hat" style="width:14px;height:14px"></i>' : initials}</span><span>${w.who}<small>${w.role}</small></span></div></td>
+      <td class="prio-cell"><span class="prio-badge" style="--c:${pc}"><i></i>${pl}</span></td>
+      <td class="sla-cell">${sla}<span class="due">กำหนด ${w.due}</span></td></tr>`;
+  }).join("");
+  document.getElementById("watch-count").textContent = `แสดง ${list.length} จาก ${total} งาน`;
+  icons();
+}
+document.querySelectorAll("#watch [role=tab]").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("#watch [role=tab]").forEach((x) => x.setAttribute("aria-selected", x === b));
+  watchFilter = b.dataset.f; drawWatch();
+}));
+
+/* ---------------- rating distribution ---------------- */
+document.getElementById("dist").innerHTML = DIST.map(([s, n]) => `<div class="dist-row"><span>${s}★</span><span class="track"><i style="width:${(n / 212) * 100}%"></i></span><span>${n}</span></div>`).join("");
+
+setupToggle("trend", drawTrend, trendTable);
+setupToggle("aging", drawAging, agingTable);
+drawStatus(); drawWatch(); icons();
+document.fonts && document.fonts.ready.then(() => { drawTrend(); drawAging(); });
+</script>
+</body>
+</html>

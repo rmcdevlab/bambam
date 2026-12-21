@@ -5,7 +5,8 @@
  * key (custom roles get `r_` + 8 hex). Never branch UI on the key — use `can()` from `./permissions`.
  * repair CR-024: no `executive`.
  */
-export const SEEDED_ROLES = ["super_admin", "employee", "housekeeper_lead", "security_lead", "technician", "admin"] as const;
+// repair CR-066: no technician role — technicians are Admins.
+export const SEEDED_ROLES = ["super_admin", "employee", "housekeeper_lead", "security_lead", "admin"] as const;
 
 export type SeededRole = (typeof SEEDED_ROLES)[number];
 
@@ -24,6 +25,8 @@ export type Me = {
   department: string | null;
   division: string | null;
   email: string | null;
+  /** SSO picture (https URL or small data:image URI); null / absent → initials. Owner 2026-12-11. */
+  pictureUrl?: string | null;
   /** Role key (UI never shows it). */
   role: Role;
   /** Role name to show everywhere a role is shown (navbar, profile, role switcher). */
@@ -34,6 +37,11 @@ export type Me = {
   isDemoUser: boolean;
   /** "DEV" | "UAT", null in production */
   environment: "DEV" | "UAT" | null;
+  /**
+   * Present only in local API mode (is_aok, CR-088): the profile menu then offers viewing as พนักงานทั่วไป.
+   * `viewing` = a lower role is active; `realRoleName` labels the way back.
+   */
+  aokRoleSwitch?: { viewing: boolean; realRoleName: string };
 };
 
 /** P2 GET /api/v1/dev/demo-users item — one per role in role order. */

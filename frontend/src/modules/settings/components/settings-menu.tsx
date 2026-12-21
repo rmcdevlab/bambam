@@ -7,6 +7,7 @@ import { Check, ChevronLeft, ChevronRight, Info, Settings, type LucideIcon } fro
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { SERVICES, type Service } from "@/components/shared/service-icon";
 import type { Me } from "@/lib/platform/types";
 import { cn } from "@/lib/utils";
 import { settingsMenu, settingsMenuCurrent, type SettingsMenuGroup, type SettingsMenuItem } from "../nav";
@@ -60,6 +61,32 @@ function SubItem({ item, current, onNavigate }: { item: SettingsMenuItem; curren
       {active && <Check className="size-4 shrink-0" aria-hidden />}
     </Link>
   );
+}
+
+const SECTION_TINT: Record<Service, string> = { repair: "text-svc-repair", car: "text-svc-car", room: "text-svc-room" };
+
+/** A group's sub-menus; items tagged with a service sit under that service's heading (แจ้งซ่อม · จองรถ · จองห้องประชุม). */
+function SubItems({ items, current, onNavigate }: { items: SettingsMenuItem[]; current: string | null; onNavigate: () => void }) {
+  const runs: { section?: Service; items: SettingsMenuItem[] }[] = [];
+  for (const item of items) {
+    const last = runs.at(-1);
+    if (last && last.section === item.section) last.items.push(item);
+    else runs.push({ section: item.section, items: [item] });
+  }
+  return runs.map((run, i) => {
+    const list = run.items.map((item) => <SubItem key={item.label} item={item} current={current} onNavigate={onNavigate} />);
+    if (!run.section) return list;
+    const { label, icon: Icon } = SERVICES[run.section];
+    return (
+      <div key={run.section} role="group" aria-label={label} className={cn("flex flex-col gap-0.5", i > 0 && "mt-2 border-t pt-2")}>
+        <span className="mx-3 mb-0.5 mt-1 flex items-center gap-1.5 text-xs font-semibold text-foreground">
+          <Icon className={cn("size-3.5 shrink-0", SECTION_TINT[run.section])} aria-hidden />
+          {label}
+        </span>
+        {list}
+      </div>
+    );
+  });
 }
 
 /** Desktop (≥ 1024px) gear trigger + dropdown, opening below the gear towards the left. */
@@ -133,9 +160,7 @@ export function SettingsMenuDesktop({ me }: { me: Me }) {
           </div>
           <nav aria-label={group.name} className="flex flex-col gap-0.5 px-3 py-4">
             <span className="mx-3 mb-2 text-xs font-medium text-muted-foreground">{group.name}</span>
-            {group.items.map((item) => (
-              <SubItem key={item.label} item={item} current={current} onNavigate={() => setOpen(false)} />
-            ))}
+            <SubItems items={group.items} current={current} onNavigate={() => setOpen(false)} />
             <p className="mx-3 mt-auto flex items-center gap-1.5 pt-5 text-xs text-muted-foreground">
               <Info className="size-3.5 shrink-0" aria-hidden />
               จัดการทุกอย่างได้ในที่เดียว
@@ -196,9 +221,7 @@ export function SettingsMenuMobile({ me }: { me: Me }) {
                 กลุ่มทั้งหมด
               </button>
               <span className="mx-3 mb-1 text-xs font-medium text-muted-foreground">{group.name}</span>
-              {group.items.map((item) => (
-                <SubItem key={item.label} item={item} current={current} onNavigate={() => setOpen(false)} />
-              ))}
+              <SubItems items={group.items} current={current} onNavigate={() => setOpen(false)} />
             </nav>
           ) : (
             <div role="group" aria-label="กลุ่มการตั้งค่า" className="space-y-0.5 p-3">

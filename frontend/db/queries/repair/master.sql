@@ -30,8 +30,9 @@ WHERE f.is_active AND b.is_active
 ORDER BY f.level;
 
 -- name: ListActiveRooms :many
--- Rooms of active floors (CR-014); the common area comes last by its sort order.
-SELECT r.id, r.floor_id, r.name, r.area_type FROM platform.rooms r
+-- Rooms of active floors (CR-014); the common area comes last by its sort order. CR-084: `is_other` = the reporter
+-- types the place (พื้นที่ภายนอกอาคาร → อื่น ๆ).
+SELECT r.id, r.floor_id, r.name, r.area_type, r.is_other FROM platform.rooms r
 WHERE r.is_active
 ORDER BY r.sort_order, r.name;
 
@@ -60,6 +61,10 @@ SELECT EXISTS (
     SELECT 1 FROM platform.rooms r
     WHERE r.id = @room_id AND r.floor_id = @floor_id AND r.is_active
 );
+
+-- name: RoomIsOther :one
+-- CR-084: a spot whose place the reporter types (บอกจุดเพิ่มเติม required).
+SELECT is_other FROM platform.rooms WHERE id = @id;
 
 -- name: CategoryUsedInBuilding :one
 -- CR-025 (BR-F02-8): the category is used in the building's type. The caller skips "อื่น ๆ".

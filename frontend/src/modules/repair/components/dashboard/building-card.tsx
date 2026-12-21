@@ -183,7 +183,7 @@ export default function BuildingCard({ buildings, site, buildingId, side, onOpen
     getFloorPlan(floorId)
       .then((p) => { if (alive) setPlanResult({ key: planKey, floorId, plan: p }); })
       .catch(() => { if (alive) setPlanResult({ key: planKey, floorId, failed: true }); });
-    getTickets({ scope: "all", floorId, status: ["in_progress", "resolved"], pageSize: 100, sort: "createdAt:asc" })
+    getTickets({ scope: "all", floorId, status: ["in_progress", "team_working", "resolved"], pageSize: 100, sort: "createdAt:asc" })
       .then((page) => { if (alive) setTicketResult({ key: planKey, items: page.items }); })
       .catch(() => { if (alive) setTicketResult({ key: planKey, items: [] }); });
     return () => { alive = false; };

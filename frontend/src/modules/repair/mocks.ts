@@ -5,6 +5,7 @@ import { roomAt } from "./plan-geometry";
 import { ticketPriority } from "./priority";
 import type { Role } from "@/lib/platform/types";
 import type {
+  TransferTarget,
   AssetLookup,
   AreaType,
   Asset,
@@ -37,6 +38,7 @@ import type {
   TicketDetail,
   MyTicketPage,
   MyTicketsQuery,
+  TeamCloseRequest,
   TicketListQuery,
   TicketPage,
   TicketStatus,
@@ -44,6 +46,7 @@ import type {
   TicketSummary,
   TimelineEvent,
   UpdateAssetRequest,
+  OwnerAdmin,
 } from "./types";
 import { categoryUsedIn } from "./types";
 
@@ -210,8 +213,9 @@ const B1_ROOMS: Record<number, [string, AreaType, number, PlanShape][]> = {
   2: [
     ["Call center 1", "office", 1, [[0, 0], [12, 0], [12, 9], [0, 9]]],
     ["RMC METRO - ท่าหลวง", "office", 2, [[20, 0], [32, 0], [32, 9], [20, 9]]],
-    ["Call center 2", "office", 3, [[0, 9], [24, 9], [24, 15], [0, 15]]],
+    ["Call center 2", "office", 3, [[0, 9], [20, 9], [20, 15], [0, 15]]],
     ["RRC METRO - ท่าหลวง", "office", 4, [[24, 9], [32, 9], [32, 15], [24, 15]]],
+    ["ห้องประชุม อ.1 ห้อง 201", "meeting_room", 6, [[20, 9], [24, 9], [24, 15], [20, 15]]], // CR-069
     ["ห้องน้ำ", "restroom", 5, [[12, 0], [16, 0], [16, 6], [12, 6]]],
     ["พื้นที่ส่วนกลางชั้น 2", "common_area", 99, [[12, 0], [20, 0], [20, 9], [12, 9]]],
   ],
@@ -234,16 +238,13 @@ const B1_ROOMS: Record<number, [string, AreaType, number, PlanShape][]> = {
     ["พื้นที่ส่วนกลางชั้น 4", "common_area", 99, [[12, 0], [20, 0], [20, 6], [32, 6], [32, 9], [8, 9], [8, 6], [12, 6]]],
   ],
   5: [
-    ["RMC Network 1", "office", 1, [[0, 0], [6, 0], [6, 6], [0, 6]]],
-    ["ห้องย่อย", "other", 2, [[6, 0], [8, 0], [8, 6], [6, 6]]],
-    ["บัญชี", "office", 3, [[8, 0], [12, 0], [12, 6], [8, 6]]],
+    ["Safety and Environment", "office", 1, [[0, 0], [12, 0], [12, 6], [0, 6]]], // CR-082: RMC Network 1 + ห้องย่อย + บัญชี
     ["Legal & GRC ห้องเอกสาร", "office", 4, [[20, 0], [24, 0], [24, 6], [20, 6]]],
     ["License", "office", 5, [[24, 0], [28, 0], [28, 3], [24, 3]]],
     ["UMO", "office", 6, [[24, 3], [28, 3], [28, 6], [24, 6]]],
     ["BSSD พี่โอ", "office", 7, [[28, 0], [32, 0], [32, 6], [28, 6]]],
     ["RMC Network Director พี่เอ็ม", "office", 8, [[0, 9], [4, 9], [4, 15], [0, 15]]],
-    ["RMC Network 2", "office", 9, [[4, 9], [12, 9], [12, 15], [4, 15]]],
-    ["Franchise", "office", 10, [[12, 9], [16, 9], [16, 15], [12, 15]]],
+    ["Franchise Management", "office", 10, [[4, 9], [16, 9], [16, 15], [4, 15]]], // CR-069: RMC Network 2 + Franchise
     ["Legal & GRC", "office", 11, [[16, 9], [22, 9], [22, 15], [16, 15]]],
     ["CCM", "office", 12, [[22, 9], [28, 9], [28, 15], [22, 15]]],
     ["BAM", "office", 13, [[28, 9], [32, 9], [32, 15], [28, 15]]],
@@ -289,6 +290,10 @@ export const mockBuildings: Building[] = [
     floors: [{
       id: "c014f100-0000-4000-8000-000000000001", name: "ลานจอดรถ", level: 1,
       rooms: [{ id: "c014e000-0000-4000-8000-000000000001", name: "ลานจอดรถ", areaType: "parking" }],
+    }, {
+      // CR-084: the reporter types where it is.
+      id: "c084f100-0000-4000-8000-000000000001", name: "อื่น ๆ", level: 2,
+      rooms: [{ id: "c084e000-0000-4000-8000-000000000001", name: "อื่น ๆ", areaType: "other", isOther: true }],
     }],
   },
   {
@@ -349,7 +354,8 @@ export const mockPeople = {
   kittipat: { id: "a3d9e2b4-0000-4000-8000-000000000012", name: "กิตติพัฒน์ แสงทอง", department: "ฝ่ายจัดซื้อ" },
   malee: person("housekeeper_lead"),
   somsak: person("security_lead"),
-  thanakorn: person("technician"),
+  // CR-066: technicians are Admins; ธนากร stays as sample data (no demo login of their own)
+  thanakorn: { id: "d2e8a1b0-0000-4000-8000-000000000004", name: "ธนากร พึ่งบุญ", department: "ฝ่ายอาคารสถานที่" },
   weera: { id: "d2e8a1b0-0000-4000-8000-000000000014", name: "วีระ มั่นคง", department: "ฝ่ายอาคารสถานที่" },
   suriya: { id: "d2e8a1b0-0000-4000-8000-000000000024", name: "สุริยา ทองมา", department: "ฝ่ายอาคารสถานที่" },
   anucha: { id: "d2e8a1b0-0000-4000-8000-000000000034", name: "อนุชา ใจกล้า", department: "ฝ่ายอาคารสถานที่" },
@@ -499,7 +505,7 @@ function build(s: Seed): TicketDetail {
     id: ticketId(s.n),
     ticketNo: s.ticketNo ?? `RP-2569-000${s.n}`,
     status: s.status,
-    step: stepOf(s.status, !!assessedAt, s.sendBackCount ?? 0),
+    step: stepOf(s.status, !!assessedAt, s.sendBackCount ?? 0, !!expectedDoneOn),
     closedReason: s.closedReason ?? null,
     priority: s.priority,
     prioritySource: s.prioritySource ?? (s.categoryOther ? "default" : "symptom"),
@@ -520,7 +526,7 @@ function build(s: Seed): TicketDetail {
     workBy: assessedAt ? workBy : null,
     contractor: s.contractor ? { id: s.contractor.id, name: s.contractor.name } : null,
     contractorTypes: s.contractor?.types ?? [],
-    assignee: assessedAt && !s.contractor && s.technician ? { id: s.technician.id, name: s.technician.name, roleName: "ช่างเทคนิค" } : null,
+    assignee: assessedAt && !s.contractor && s.technician ? { id: s.technician.id, name: s.technician.name, roleName: "Admin" } : null,
     autoCloseAt: s.status === "resolved" && s.resolvedAgo !== undefined ? later(3 * DAY - s.resolvedAgo) : null,
     sendBackCount: s.sendBackCount ?? 0,
     rating: s.rating ?? null,
@@ -534,7 +540,8 @@ function build(s: Seed): TicketDetail {
     asset: null,
     subscriberCount: s.subscribers?.length ?? 0,
     result: s.result
-      ? { note: s.result.note, photos: s.result.photos, by: s.technician ?? null, at: resolvedAt, contractorRating: s.contractor?.rating ?? null, contractorRatingComment: null }
+      ? { note: s.result.note, photos: s.result.photos, by: s.technician ?? null, at: resolvedAt, contractorRating: s.contractor?.rating ?? null, contractorRatingComment: null,
+        cost: s.contractor ? { type: "ga", budget: 3500, poNo: null } : { type: "none", budget: null, poNo: null } } // CR-062 (staff view)
       : null,
     ratingComment: s.ratingComment ?? null,
     timeline,
@@ -543,10 +550,11 @@ function build(s: Seed): TicketDetail {
   };
 }
 
-function stepOf(status: TicketStatus, assessed: boolean, sendBacks: number): TicketStep {
+function stepOf(status: TicketStatus, assessed: boolean, sendBacks: number, dated = true): TicketStep {
   if (status === "closed") return "closed";
   if (status === "resolved") return "awaiting_rating";
   if (!assessed) return "awaiting_assessment";
+  if (!dated) return "awaiting_date"; // CR-081
   return sendBacks > 0 ? "reworking" : "in_repair";
 }
 
@@ -561,8 +569,8 @@ const seeds: Seed[] = [
   },
   {
     n: 161, status: "in_progress", priority: "medium", category: 1, symptoms: [1], building: 4, floor: 5,
-    room: "บัญชี", reporter: P.wanna, technician: P.thanakorn, sendBackCount: 1,
-    createdAgo: 3 * DAY, assessedAgo: 2 * DAY + 20 * HOUR, photos: [mockPhoto(HUE.electric, "ไฟฝ่ายบัญชี")],
+    room: "Safety and Environment", reporter: P.wanna, technician: P.thanakorn, sendBackCount: 1,
+    createdAgo: 3 * DAY, assessedAgo: 2 * DAY + 20 * HOUR, photos: [mockPhoto(HUE.electric, "ไฟห้อง Safety and Environment")],
     extraEvents: [
       ev("resolved", P.thanakorn, ago(2 * DAY)),
       ev("sent_back", P.wanna, ago(DAY + 20 * HOUR), { note: "ยังกะพริบอยู่ 1 ดวงค่ะ", photos: [] }),
@@ -612,6 +620,11 @@ const seeds: Seed[] = [
     room: "พื้นที่ส่วนกลางชั้น 3", location: "ทางเดินหน้าลิฟต์", reporter: P.wanna, technician: P.thanakorn,
     createdAgo: DAY + 3 * HOUR, assessedAgo: DAY, dateChange: { ago: 2 * HOUR, days: 1, reason: "รออะไหล่บัลลาสต์" },
     photos: [mockPhoto(HUE.electric, "ไฟทางเดิน")],
+    // CR-059: progress updates while in repair
+    extraEvents: [
+      ev("progress_updated", P.thanakorn, ago(DAY - 2 * HOUR), { note: "ตรวจแล้ว บัลลาสต์เสีย 2 ตัว ถอดออกแล้ว ปิดไฟจุดนั้นไว้ก่อนเพื่อความปลอดภัย", photos: [mockPhoto(HUE.electric, "บัลลาสต์ที่ถอดออก")] }),
+      ev("progress_updated", P.thanakorn, ago(90 * 60 * 1000), { note: "สั่งบัลลาสต์ใหม่แล้ว ร้านแจ้งว่าของถึงพรุ่งนี้เช้า จะเข้าเปลี่ยนให้ทันทีที่ของมา" }),
+    ],
   },
   {
     n: 148, status: "resolved", priority: "high", category: 3, symptoms: [2], building: 1, floor: 2,
@@ -722,12 +735,22 @@ function canView(t: TicketSummary, v: Viewer) {
   return seesAll(v) || relation(t, v) !== "none";
 }
 
+/** CR-065 / CR-083 mock `Admin ผู้ดูแล`: ระบบปรับอากาศ = the viewer (as the CR-075 filter mock), อาคารและเฟอร์นิเจอร์ =
+ * another Admin (so S07 shows the NOT_ADMIN_OWNER band), the rest nobody set (every Admin). */
+function mockOwnerAdmin(t: TicketSummary, v: Viewer): OwnerAdmin {
+  const me = mockMeByRole[v.role];
+  if (t.category?.name === "ระบบปรับอากาศ") return { kind: "category", admins: [{ id: v.id, name: me?.name ?? "คุณ", department: me?.department ?? null }] };
+  if (t.category?.name === "อาคารและเฟอร์นิเจอร์") return { kind: "category", admins: [mockTransferTargets[0]].map(({ id, name, department }) => ({ id, name, department })) };
+  return { kind: "all", admins: [] };
+}
+
 function decorate<T extends TicketSummary>(t: T, v: Viewer): T {
   return {
     ...t,
     viewerRelation: relation(t, v),
     awaitingMyConfirmation: t.status === "resolved" && t.reporter.id === v.id,
     contractor: seesAll(v) ? t.contractor : null,
+    ownerAdmin: seesAll(v) || can(v, PERM.ticketWork) ? mockOwnerAdmin(t, v) : null,
   };
 }
 
@@ -766,13 +789,21 @@ function assetLine(id: string): TicketDetail["asset"] {
 function withActions(t: TicketDetail, v: Viewer): TicketDetail {
   const allowedActions: TicketDetail["allowedActions"] = [];
   const blockedActions: TicketDetail["blockedActions"] = {};
-  if (t.status === "in_progress" && can(v, PERM.ticketWork)) {
+  // CR-083: only the job's Admin ผู้ดูแล (or Superadmin; anyone while nobody is set) does the technician steps.
+  const owner = t.ownerAdmin;
+  const looksAfter = v.role === "super_admin" || !owner || owner.kind === "all" || owner.admins.some((a) => a.id === v.id);
+  if (t.status === "in_progress" && can(v, PERM.ticketWork) && !looksAfter) blockedActions.assess = "NOT_ADMIN_OWNER";
+  else if (t.status === "in_progress" && can(v, PERM.ticketWork)) {
     allowedActions.push("assess");
-    if (t.expectedDoneOn && t.workBy) allowedActions.push("resolve");
-    else blockedActions.resolve = "ASSESSMENT_REQUIRED";
+    // CR-064: change_repairer once assessed; a CPO job records no result until the repairer is named.
+    if (!t.workBy) blockedActions.resolve = "ASSESSMENT_REQUIRED";
+    else if (!t.expectedDoneOn) blockedActions.resolve = "DATE_REQUIRED"; // CR-072: started without a date
+    else { allowedActions.push("change_repairer"); if (t.workBy === "cpo") blockedActions.resolve = "REPAIRER_REQUIRED"; else allowedActions.push("resolve"); }
   }
+  if (t.status === "in_progress" && t.expectedDoneOn && can(v, PERM.ticketUpdateProgress)) allowedActions.push("update_progress"); // CR-059
   if (t.status === "resolved" && t.reporter.id === v.id) allowedActions.push("confirm", "send_back");
   if (can(v, PERM.ticketCloseAny) && t.status !== "closed") allowedActions.push("close");
+  if (t.status === "team_working" && ownsTeamJob(t, v)) allowedActions.push("team_close");
   if (canHandOver(t, v)) allowedActions.push("handover");
   return { ...t, allowedActions, blockedActions };
 }
@@ -780,9 +811,12 @@ function withActions(t: TicketDetail, v: Viewer): TicketDetail {
 const isLead = (v: Viewer) => can(v, PERM.ticketTeamHandle);
 const handsOverAny = (v: Viewer) => can(v, PERM.ticketHandoverAny);
 
-/** BR-F05-1/2: a team-handled ticket, by the lead who recorded it or by `handover_any` (admin). */
+/** BR-F05-2 / CR-079: the lead who recorded the team job, or `handover_any` (admin). */
+const ownsTeamJob = (t: TicketSummary, v: Viewer) => handsOverAny(v) || (isLead(v) && t.reporter.id === v.id);
+
+/** BR-F05-1/2 (CR-079: also while the team job is open). */
 function canHandOver(t: TicketSummary, v: Viewer) {
-  return t.status === "closed" && t.closedReason === "team_handled" && (handsOverAny(v) || (isLead(v) && t.reporter.id === v.id));
+  return (t.status === "team_working" || (t.status === "closed" && t.closedReason === "team_handled")) && ownsTeamJob(t, v);
 }
 
 function actorOf(v: Viewer): PersonRef {
@@ -816,6 +850,7 @@ function matches(t: TicketSummary, q: TicketCountsQuery, v: Viewer): boolean {
     if (rel === "reported" ? !reported : rel === "following" ? !following : !(reported || following)) return false;
   }
   if (q.closedReason && t.closedReason !== q.closedReason) return false;
+  if (q.team && t.status !== "team_working" && t.closedReason !== "team_handled") return false;
   if (q.q) {
     const needle = q.q.toLowerCase();
     const texts = [t.ticketNo, t.locationDetail ?? "", t.room?.name ?? ""];
@@ -827,6 +862,8 @@ function matches(t: TicketSummary, q: TicketCountsQuery, v: Viewer): boolean {
   if (q.buildingId && !q.buildingId.split(",").includes(t.building.id)) return false; // CR-048: comma list
   if (q.floorId && t.floor.id !== q.floorId) return false;
   if (q.priority && t.priority !== q.priority) return false;
+  // CR-075: the mock viewer looks after ระบบปรับอากาศ.
+  if (q.adminOwner === "me" && t.category?.name !== "ระบบปรับอากาศ") return false;
   return true;
 }
 
@@ -859,6 +896,12 @@ export const mockTechnicians: StaffRef[] = [
   { ...pick(mockPeople.anucha), roleName: "ช่างเทคนิค" },
 ].sort((a, b) => a.name.localeCompare(b.name, "th"));
 
+/** #39 (CR-065): Admins a ticket can be moved to. */
+export const mockTransferTargets: TransferTarget[] = [
+  { id: "b736a006-0000-4000-8000-000000000122", name: "ชไมพร รัตนพันธ์", department: "ศูนย์จัดการงานอาคาร", categories: [{ id: "6f1c2a90-4d1e-4b7a-9c55-0e2b7f3a1d01", name: "ระบบปรับอากาศ" }] },
+  { id: "b736a006-0000-4000-8000-000000000130", name: "ประวิทย์ ใจดี", department: "ศูนย์จัดการงานอาคาร", categories: [] },
+];
+
 function pick(p: PersonRef) {
   return { id: p.id, name: p.name };
 }
@@ -887,7 +930,9 @@ export function mockTicketCounts(q: TicketCountsQuery, v: Viewer): TicketCounts 
     inProgress: count("in_progress"),
     resolved: count("resolved"),
     closed: count("closed"),
+    teamWorking: count("team_working"),
     awaitingAssessment: list.filter((t) => t.step === "awaiting_assessment").length,
+    awaitingDate: list.filter((t) => t.step === "awaiting_date").length,
     inRepair: list.filter((t) => t.step === "in_repair" || t.step === "reworking").length,
     awaitingMyConfirmation: list.filter((t) => t.status === "resolved" && t.reporter.id === v.id).length,
   };
@@ -977,10 +1022,29 @@ export function mockHandoverTicket(id: string, reason: string, v: Viewer): Ticke
   const t = store.tickets.find((x) => x.id === id);
   if (!t) throw mockErrors.notFound();
   if (!handsOverAny(v) && t.reporter.id !== v.id) throw mockErrors.forbidden();
-  if (t.status !== "closed" || t.closedReason !== "team_handled") throw new ApiError(422, "NOT_TEAM_HANDLED", "mock: not team handled");
+  if (t.status !== "team_working" && (t.status !== "closed" || t.closedReason !== "team_handled")) throw new ApiError(422, "NOT_TEAM_HANDLED", "mock: not team handled");
   const now = new Date().toISOString();
   Object.assign(t, { status: "in_progress", step: "awaiting_assessment", closedReason: null, closedAt: null, updatedAt: now });
   t.timeline = [ev("handed_over", actorOf(v), now, { note: text }), ...t.timeline];
+  return mockTicketDetail(id, v);
+}
+
+/** #44 (CR-079): same rules as the server — the lead who opened it or admin, note 1–500 + 1–5 after photos. */
+export function mockTeamCloseTicket(id: string, req: TeamCloseRequest, v: Viewer): TicketDetail {
+  if (!handsOverAny(v) && !isLead(v)) throw mockErrors.forbidden();
+  const t = store.tickets.find((x) => x.id === id);
+  if (!t) throw mockErrors.notFound();
+  if (!ownsTeamJob(t, v)) throw mockErrors.forbidden();
+  if (t.status !== "team_working") throw new ApiError(409, t.status === "closed" ? "TICKET_CLOSED" : "NOT_TEAM_WORKING", "mock: not an open team job");
+  const note = req.note.trim(), fields: Record<string, string> = {};
+  if (!note) fields.note = "REQUIRED"; else if (note.length > 500) fields.note = "TOO_LONG";
+  if (req.photoIds.length === 0) fields.photoIds = "MIN_ITEMS"; else if (req.photoIds.length > 5) fields.photoIds = "MAX_ITEMS";
+  if (Object.keys(fields).length) throw new ApiError(400, "VALIDATION_FAILED", "mock: team close", fields);
+  const photos = req.photoIds.map((pid) => store.photos.get(pid));
+  if (photos.some((p) => !p)) throw new ApiError(422, "PHOTO_NOT_FOUND", "mock: photo not uploaded in this session");
+  const now = new Date().toISOString();
+  Object.assign(t, { status: "closed", step: "closed", closedReason: "team_handled", closedAt: now, updatedAt: now });
+  t.timeline = [ev("team_handled", actorOf(v), now, { note, photos: photos as Photo[] }), ...t.timeline];
   return mockTicketDetail(id, v);
 }
 
@@ -990,9 +1054,12 @@ export function mockHandoverTicket(id: string, reason: string, v: Viewer): Ticke
  * Refused like #5 when an open ticket matches (CR-009).
  */
 export function mockCreateTicket(req: CreateTicketRequest, reporter: PersonRef, v: Viewer): TicketDetail {
-  const team = req.teamHandled ?? null;
+  const teamReq = req.teamHandled ?? null;
+  if (teamReq && !isLead(v)) throw new ApiError(403, "TEAM_HANDLED_NOT_ALLOWED", "mock: team handled is for leads");
+  // CR-079: `mode: "open"` → team_working (no note / after photos yet).
+  const opening = teamReq?.mode === "open";
+  const team = teamReq && teamReq.mode !== "open" ? teamReq : null;
   if (team) {
-    if (!isLead(v)) throw new ApiError(403, "TEAM_HANDLED_NOT_ALLOWED", "mock: team handled is for leads");
     const note = team.note.trim();
     const fields: Record<string, string> = {};
     if (!note) fields["teamHandled.note"] = "REQUIRED";
@@ -1032,8 +1099,8 @@ export function mockCreateTicket(req: CreateTicketRequest, reporter: PersonRef, 
   const detail: TicketDetail = {
     id: crypto.randomUUID(),
     ticketNo: `RP-2569-${n.toString().padStart(6, "0")}`,
-    status: team ? "closed" : "in_progress",
-    step: team ? "closed" : "awaiting_assessment",
+    status: team ? "closed" : opening ? "team_working" : "in_progress",
+    step: team ? "closed" : opening ? "team_working" : "awaiting_assessment",
     closedReason: team ? "team_handled" : null,
     priority,
     prioritySource: source,
@@ -1149,6 +1216,7 @@ export function mockOverview(v: Viewer): Overview {
   const counts: OverviewCounts = {
     open: all.filter(isOpen).length,
     awaitingAssessment: step("awaiting_assessment").length,
+    awaitingDate: step("awaiting_date").length,
     inRepair: step("in_repair").length + step("reworking").length,
     reworking: step("reworking").length,
     awaitingRating: step("awaiting_rating").length,
@@ -1173,7 +1241,7 @@ export function mockOverview(v: Viewer): Overview {
       const n = (...steps: TicketStep[]) => open.filter((t) => steps.includes(t.step)).length;
       return {
         id: f.id, name: f.name, level: f.level, openCount: open.length, highestPriority: highest(open),
-        steps: { awaitingAssessment: n("awaiting_assessment"), inRepair: n("in_repair", "reworking"), awaitingRating: n("awaiting_rating") },
+        steps: { awaitingAssessment: n("awaiting_assessment"), awaitingDate: n("awaiting_date"), inRepair: n("in_repair", "reworking"), awaitingRating: n("awaiting_rating") },
         criticalCount: open.filter((t) => t.priority === "critical").length,
       };
     }),
@@ -1414,4 +1482,57 @@ export function mockSuggestAssetCode(assetTypeId: string, floorId: string, v: Vi
     const code = `${type.codePrefix}-${found.floor.name}-${n.toString().padStart(3, "0")}`;
     if (!taken.has(code.toLowerCase())) return code;
   }
+}
+
+// ---- CR-074: แดชบอร์ด sample (the numbers of `ui/mockups/dashboard-sla.html`) ----
+
+export function mockSlaDashboard(q: import("./types").DashboardQuery = {}): import("./types").SlaDashboard {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date());
+  const day = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+  const month = (n: number) => { const [y, m] = today.split("-").map(Number); return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7); };
+  const w = (no: number, title: string, cat: string, icon: string, building: string, floor: string, room: string, who: string, kind: "in_house" | "outside" | "none",
+    priority: "critical" | "high" | "medium" | "low", late: number) => ({
+    id: `00000000-0000-4000-8000-${String(no).padStart(12, "0")}`, ticketNo: `RP-2569-00${no}`, title, category: { name: cat, icon }, building, floor, room,
+    priority, expectedDoneOn: day(-late), status: late >= 1 ? "overdue" as const : "soon" as const, daysLate: late, responsible: { name: who, kind },
+  });
+  const items = [
+    w(1458, "แอร์ไม่เย็น", "ระบบปรับอากาศ", "snowflake", "อาคาร 1", "5", "ห้องประชุม 501", "สมชาย ช่างแอร์", "in_house", "high", 7),
+    w(1461, "ไฟในห้องประชุมไม่ติด", "ไฟฟ้าและแสงสว่าง", "zap", "อาคาร 2", "3", "ห้อง 302", "บจก. ไฟฟ้าดี", "outside", "medium", 5),
+    w(1449, "ปลั๊กไฟช็อต มีกลิ่นไหม้", "ไฟฟ้าและแสงสว่าง", "zap", "อาคาร 3", "2", "แพนทรี", "วิชัย ช่างไฟ", "in_house", "critical", 4),
+    w(1466, "น้ำรั่วจากฝ้า", "ประปาและห้องน้ำ", "droplets", "อาคาร 1", "2", "โถงทางเดิน", "ยังไม่มีผู้ดำเนินการ", "none", "high", 3),
+    w(1470, "ประตูห้องปิดไม่สนิท", "อาคารและโครงสร้าง", "door-open", "อาคาร 2", "1", "ห้อง 105", "สมศักดิ์ ช่างทั่วไป", "in_house", "low", 2),
+    w(1474, "โปรเจกเตอร์ไม่มีภาพ", "ห้องประชุมและโสตฯ", "presentation", "อาคาร 1", "4", "ห้องประชุม 402", "บจก. ออดิโอวิชวล", "outside", "medium", 1),
+    w(1472, "ชักโครกน้ำไหลไม่หยุด", "ประปาและห้องน้ำ", "droplets", "อาคาร 3", "1", "ห้องน้ำชาย", "ประเสริฐ ช่างประปา", "in_house", "high", 0),
+    w(1473, "ปลั๊กไฟใช้งานไม่ได้", "ไฟฟ้าและแสงสว่าง", "zap", "อาคาร 2", "4", "ห้อง 410", "วิชัย ช่างไฟ", "in_house", "medium", 0),
+    w(1477, "แอร์มีน้ำหยด", "ระบบปรับอากาศ", "snowflake", "อาคาร 1", "3", "ห้อง 305", "สมชาย ช่างแอร์", "in_house", "medium", -1),
+  ];
+  const labels: Record<string, string> = { "30d": "30 วันล่าสุด", month: "เดือนนี้", prev: "เดือนก่อน", quarter: "ไตรมาสนี้", year: "ปีนี้" };
+  return {
+    generatedAt: new Date().toISOString(), today,
+    period: { key: q.period ?? "30d", from: day(-29), to: today, label: labels[q.period ?? "30d"] },
+    canSeeEmailRules: true,
+    kpis: { reported: q.source === "team" ? 41 : 312, reportedPrev: 294, teamHandled: q.source === "technician" ? 0 : 41, response: { met: 251, measured: 271, averageHours: 6.4 }, open: 90, oldestOpenDays: 21, overdueOpen: 6,
+      closed: 222, autoClosed: 18, resolution: { met: 205, measured: 212 } },
+    trend: [[268, 257], [290, 276], [275, 259], [301, 280], [318, 261], [86, 49]].map(([reported, closed], i) => ({ month: month(i - 5), reported, closed })),
+    steps: { awaitingAssessment: 28, awaitingDate: 4, inRepair: 30, reworking: 5, teamWorking: 3, awaitingRating: 20, oldestAwaitingAssessmentAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), nextAutoCloseAt: new Date(Date.now() + 86_400_000).toISOString() },
+    aging: [["0–1 วัน", 21], ["2–3 วัน", 27], ["4–7 วัน", 18], ["8–15 วัน", 16], ["มากกว่า 15 วัน", 8]].map(([label, count]) => ({ label: label as string, count: count as number })),
+    watch: { overdue: 6, soon: 3, items },
+    rating: { average: 4.8, distribution: [[5, 178], [4, 28], [3, 4], [2, 1], [1, 1]].map(([stars, count]) => ({ stars, count })), rated: 212, closed: 222 },
+    breakdown: {
+      zones: ([["อาคาร 1", "5", 38, "ห้องประชุม 501", 9], ["อาคาร 1", "2", 31, "โถงทางเดิน", 7], ["อาคาร 2", "3", 27, "ห้อง 302", 6], ["อาคาร 3", "1", 22, "ห้องน้ำชาย", 8], ["อาคาร 2", "4", 18, "ห้อง 410", 4], ["อาคาร 1", "4", 15, "ห้องประชุม 402", 5]] as const)
+        .map(([building, floor, count, room, rc]) => ({ building, floor, count, share: Math.round((count / 312) * 1000) / 10, topRoom: { name: room, count: rc } })),
+      categories: ([["ระบบปรับอากาศ", "snowflake", 104, "แอร์ไม่เย็น", 52], ["ไฟฟ้าและแสงสว่าง", "zap", 71, "ไฟไม่ติด", 30], ["ประปาและห้องน้ำ", "droplets", 58, "ชักโครกน้ำไหลไม่หยุด", 19], ["อาคารและโครงสร้าง", "door-open", 39, "ประตูปิดไม่สนิท", 14], ["ห้องประชุมและโสตฯ", "presentation", 25, "โปรเจกเตอร์ไม่มีภาพ", 11]] as const)
+        .map(([name, icon, count, sym, sc]) => ({ name, icon, count, share: Math.round((count / 312) * 1000) / 10, topSymptom: { name: sym, count: sc } })),
+      symptoms: ([["แอร์ไม่เย็น", "ระบบปรับอากาศ", 52], ["ไฟไม่ติด", "ไฟฟ้าและแสงสว่าง", 30], ["น้ำหยด/รั่วซึม", "ระบบปรับอากาศ", 27], ["ชักโครกน้ำไหลไม่หยุด", "ประปาและห้องน้ำ", 19], ["มีเสียงดัง", "ระบบปรับอากาศ", 16], ["ปลั๊กไฟใช้งานไม่ได้", "ไฟฟ้าและแสงสว่าง", 15], ["ประตูปิดไม่สนิท", "อาคารและโครงสร้าง", 14], ["โปรเจกเตอร์ไม่มีภาพ", "ห้องประชุมและโสตฯ", 11]] as const)
+        .map(([name, category, count]) => ({ name, category, count, share: Math.round((count / 312) * 1000) / 10 })),
+    },
+    insights: { topCategory: { name: "ระบบปรับอากาศ", count: 104, share: 33.3 }, topPlace: { name: "อาคาร 1 ชั้น 5", count: 9 },
+      topZone: { name: "อาคาร 1 ชั้น 5", count: 38 }, topSymptom: { name: "แอร์ไม่เย็น", category: "ระบบปรับอากาศ", count: 52 } },
+    filters: {
+      buildings: [{ id: "b1", name: "อาคาร 1" }, { id: "b2", name: "อาคาร 2" }, { id: "b3", name: "อาคาร 3" }],
+      floors: ["1", "2", "3", "4", "5"].map((f) => ({ id: `b1-f${f}`, name: f, buildingId: "b1" })),
+      categories: [{ id: "c-air", name: "ระบบปรับอากาศ" }, { id: "c-elec", name: "ไฟฟ้าและแสงสว่าง" }, { id: "c-plumb", name: "ประปาและห้องน้ำ" }],
+      technicians: [{ id: "t-somchai", name: "สมชาย ช่างแอร์" }, { id: "t-wichai", name: "วิชัย ช่างไฟ" }],
+    },
+  };
 }

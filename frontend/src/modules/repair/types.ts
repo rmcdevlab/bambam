@@ -10,11 +10,13 @@ export type { Ref };
 
 // ---- enums ----
 
-export const TICKET_STATUSES = ["in_progress", "resolved", "closed"] as const;
+/** CR-079: `team_working` = a team job (F04) opened to close later; never reaches the technician. */
+export const TICKET_STATUSES = ["in_progress", "team_working", "resolved", "closed"] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 
 /** Progress shown to people (CR-005), derived by the server from status + assessment + send backs. */
-export const TICKET_STEPS = ["awaiting_assessment", "in_repair", "reworking", "awaiting_rating", "closed"] as const;
+/** CR-081: `awaiting_date` = รอประเมินงาน — started without an expected date, until the technician sets one. */
+export const TICKET_STEPS = ["team_working", "awaiting_assessment", "awaiting_date", "in_repair", "reworking", "awaiting_rating", "closed"] as const;
 export type TicketStep = (typeof TICKET_STEPS)[number];
 
 export const CLOSED_REASONS = ["confirmed", "auto_closed", "team_handled", "admin_closed"] as const;
@@ -31,19 +33,37 @@ export type Priority = (typeof PRIORITIES)[number];
  */
 export type PrioritySource = "symptom" | "category" | "default" | "reporter";
 
-/** Who did the work, recorded when the technician resolves the ticket. */
-export type WorkBy = "in_house" | "contractor";
+/**
+ * Who does the work (S17). CR-064: `cpo` = จัดหาผ่าน CPO — nobody named yet; the technician names the real repairer
+ * (#38) before recording the result.
+ */
+export type WorkBy = "in_house" | "contractor" | "cpo";
+
+/** CR-062: the cost recorded with the result — GA · CAPEX · ไม่มีค่าใช้จ่าย. */
+export type CostType = "ga" | "capex" | "none";
 
 /** How the viewer relates to the ticket. `none` = staff (view_all) viewing. */
 export type ViewerRelation = "reporter" | "subscriber" | "technician" | "none";
 
 /**
  * `close` = admin (#21, Stage 3); `handover` = the lead who recorded a team-handled ticket, or admin
- * (#24, Stage 4, BR-F05-2). CR-015: no `change_priority`.
+ * (#24, Stage 4, BR-F05-2). CR-015: no `change_priority`. CR-059: `update_progress` = post a progress update
+ * (#37) while the job is in repair or reworking — technician / Admin (`repair.ticket.update_progress`).
  */
-export type TicketAction = "assess" | "resolve" | "confirm" | "send_back" | "handover" | "close";
+export type TicketAction = "assess" | "resolve" | "confirm" | "send_back" | "handover" | "close" | "update_progress"
+  /** CR-079: close an open team job (#44) — the lead who opened it, or Admin (same people as `handover`). */
+  | "team_close"
+  /** CR-064: change who does the work (#38) on an assessed open job — technician (`repair.ticket.work`). */
+  | "change_repairer"
+  /** CR-065 (F32): move to another Admin (#40) · accept / decline a move to me (#41 / #42) · cancel my move (#43). */
+  | "transfer" | "accept_transfer" | "decline_transfer" | "cancel_transfer"
+  /** CR-084: make myself the job's Admin ผู้ดูแล at once (#43a) — not when I already am its only one. */
+  | "take_transfer";
 
-export type BlockedReason = "ASSESSMENT_REQUIRED";
+/** CR-064: `REPAIRER_REQUIRED` = a CPO job; name the repairer (#38) first. */
+/** CR-072: `DATE_REQUIRED` — started without a date ("ยังไม่สามารถระบุวันที่ได้"); set the date first. */
+/** CR-083: `NOT_ADMIN_OWNER` (on `assess`) — the job has its own Admin ผู้ดูแล; only they start / date / re-assign / resolve it. */
+export type BlockedReason = "ASSESSMENT_REQUIRED" | "REPAIRER_REQUIRED" | "DATE_REQUIRED" | "NOT_ADMIN_OWNER";
 
 export type TimelineEventType =
   | "created"
@@ -58,7 +78,15 @@ export type TimelineEventType =
   | "handed_over"
   | "admin_closed"
   /** CR-015: no longer written; kept so old rows stay readable. */
-  | "priority_changed";
+  | "priority_changed"
+  /** CR-059: a progress update — `note` = the message, `photos` = its photos; everyone who sees the ticket reads it. */
+  | "progress_updated"
+  /** CR-064: who does the work changed — `data.fromRepairer` → `data.toRepairer`, `note` = optional reason. */
+  | "repairer_changed"
+  /** CR-065 (staff only): โยกงาน — requested (`note` = reason) · accepted · declined (`note` = reason) · cancelled (`data.auto` = closed). */
+  | "transfer_requested" | "transfer_accepted" | "transfer_declined" | "transfer_cancelled"
+  /** CR-084 (staff only): an Admin took the job (`data.to`) from `data.from` (the previous Admin ผู้ดูแล, may be empty); `note` = optional. */
+  | "transfer_taken";
 
 // ---- shared objects ----
 
@@ -119,7 +147,16 @@ export type TicketSummary = {
   resolvedAt: string | null;
   closedAt: string | null;
   updatedAt: string;
+  /** CR-065: staff only (`view_all`); null when nothing waits (absent in older mocks). */
+  pendingTransfer?: TicketTransfer | null;  /** CR-083: S11 list rows only (`view_all`) — the S11 column `Admin ผู้ดูแล`; the detail (#8) carries its own below. */
+  ownerAdmin?: OwnerAdmin | null;
 };
+
+/** CR-065: a move waiting for the receiver. */
+export type TicketTransfer = { id: string; from: PersonRef; to: PersonRef; reason: string; at: string };
+
+/** CR-065: S07 `Admin ผู้ดูแล` — the owner Admin · the category's Admins · every Admin (nobody set). */
+export type OwnerAdmin = { kind: "owner" | "category" | "all"; admins: PersonRef[] };
 
 export type TicketResult = {
   note: string;
@@ -129,17 +166,37 @@ export type TicketResult = {
   /** Staff only. */
   contractorRating: number | null;
   contractorRatingComment: string | null;
+  /** CR-062: staff only (technician / Admin); null for others and for results recorded before CR-062. */
+  cost: TicketCost | null;
 };
+
+/** CR-062: `budget` in baht for GA / CAPEX (else null), `poNo` (เลขที่ IO, CR-066) for CAPEX (else null). */
+export type TicketCost = { type: CostType; budget: number | null; poNo: string | null };
+
+/** CR-064: one side of `repairer_changed`. `contractor` is staff-only (`view_all`), like `TicketSummary.contractor`. */
+export type RepairerSnapshot = { workBy: WorkBy; contractor?: Ref; assignee?: Ref };
 
 /** Type-specific fields of a timeline event. */
 export type TimelineEventData = {
   rating?: number;
-  expectedDoneOn?: string;
+  /** `assessed` / `assessment_changed`; CR-072: null = started without a date (see `undatedReason`). */
+  expectedDoneOn?: string | null;
   workBy?: WorkBy;
-  from?: Priority;
-  to?: Priority;
+  /** CR-072: `assessed` with no date — why the date cannot be given yet (the reporter sees it). */
+  undatedReason?: string;
+  /** `priority_changed` (old rows): Priority; CR-065 transfer events: the Admins (PersonRef). */
+  from?: Priority | PersonRef | PersonRef[];
+  to?: Priority | PersonRef;
   /** `assessment_changed`: why the date moved, shown to the reporter (CR-008). */
   reason?: string;
+  /** CR-064: `assessment_changed` that also changed the repairer — a `repairer_changed` event follows it. */
+  repairerChanged?: boolean;
+  /** CR-064: `repairer_changed`. */
+  fromRepairer?: RepairerSnapshot;
+  toRepairer?: RepairerSnapshot;
+  /** CR-065: transfer events. `auto` = cancelled because the ticket closed (no actor). */
+  transferId?: string;
+  auto?: boolean;
 };
 
 export type TimelineEvent = {
@@ -152,7 +209,7 @@ export type TimelineEvent = {
   data: TimelineEventData;
 };
 
-export type BlockedActions = Partial<Record<"resolve", BlockedReason>>;
+export type BlockedActions = Partial<Record<"resolve" | "assess", BlockedReason>>;
 
 export type TicketDetail = TicketSummary & {
   details: string | null;
@@ -166,6 +223,8 @@ export type TicketDetail = TicketSummary & {
   /** The server decides; the UI only renders these. */
   allowedActions: TicketAction[];
   blockedActions: BlockedActions;
+  /** CR-065: staff only (null for others; absent in older mocks). */
+  ownerAdmin?: OwnerAdmin | null;
 };
 
 // ---- #1 GET /repair/categories ----
@@ -197,7 +256,8 @@ export type Category = {
 // ---- #2 GET /repair/buildings ----
 
 /** A place on a floor (CR-014, `platform.rooms`). */
-export type Room = { id: string; name: string; areaType: AreaType };
+/** CR-084: `isOther` = the reporter types the place (บอกจุดเพิ่มเติม required), e.g. พื้นที่ภายนอกอาคาร → อื่น ๆ. */
+export type Room = { id: string; name: string; areaType: AreaType; isOther?: boolean };
 
 /** `rooms`: active rooms by sort order; every floor has `พื้นที่ส่วนกลางชั้น {n}` (CR-014). */
 export type Floor = { id: string; name: string; level: number; rooms: Room[] };
@@ -231,7 +291,8 @@ export type CreateTicketRequest = {
   assetCode?: string;
   /**
    * F04 (Stage 4): `housekeeper_lead` / `security_lead` only (others → 403 `TEAM_HANDLED_NOT_ALLOWED`);
-   * the ticket is created `closed` / `team_handled`. `null` = a normal report.
+   * the ticket is created `closed` / `team_handled` (`mode: "close"`), or `team_working` to close later (`mode: "open"`, CR-079).
+   * `null` = a normal report.
    */
   teamHandled: TeamHandledRequest | null;
 };
@@ -240,12 +301,20 @@ export type CreateTicketRequest = {
  * #5 `teamHandled` (BR-F04-2): what the team did (1–500) + 1–5 after photos, never the same ids as
  * `photoIds` (→ `teamHandled.photoIds` INVALID).
  */
-export type TeamHandledRequest = { note: string; photoIds: string[] };
+export type TeamHandledRequest =
+  | { mode?: "close"; note: string; photoIds: string[] }
+  /** CR-079: open the case now; what the team did + after photos come with #44 `team-close` (sending them here → 422 `OPEN_HAS_RESULT`). */
+  | { mode: "open" };
+
+/** #44 POST /repair/tickets/{id}/team-close (CR-079): what the team did (1–500) + 1–5 after photos (BR-F04-2). */
+export type TeamCloseRequest = { note: string; photoIds: string[] };
 
 // ---- #6 GET /repair/tickets, #7 GET /repair/tickets/counts ----
 
 /** CR-015: no priority ordering — work lists use `createdAt:asc` (oldest report first). */
-export type TicketSort = "updatedAt:desc" | "createdAt:desc" | "createdAt:asc" | "closedAt:desc";
+export type TicketSort = "updatedAt:desc" | "createdAt:desc" | "createdAt:asc" | "closedAt:desc"
+  /** CR-065: the S11 รอคุณรับ tab — oldest move first. */
+  | "transferAt:asc";
 
 export type TicketListQuery = {
   /** `all`: `repair.ticket.view_all` (technician, admin, super_admin). */
@@ -253,6 +322,8 @@ export type TicketListQuery = {
   status?: TicketStatus[];
   step?: TicketStep[];
   closedReason?: ClosedReason;
+  /** CR-079: team jobs only — open (`team_working`) or closed by the team (the lead tab ทีมแก้เอง). */
+  team?: boolean;
   /** Ticket number, room name (CR-014) or location text. */
   q?: string;
   /** RFC 3339 */
@@ -269,14 +340,18 @@ export type TicketListQuery = {
   pageSize?: number;
   /** Default: closed → closedAt:desc, otherwise latest update first; awaiting my rating first (BR-F06-2). */
   sort?: TicketSort;
+  /** CR-065: `to_me` = open tickets moved to the caller, waiting for them (`repair.ticket.transfer`). */
+  transfer?: "to_me";
+  /** CR-075: `me` = tickets the caller looks after (owner Admin of a moved job, else an Admin of its category). */
+  adminOwner?: "me";
 };
 
 export type TicketCountsQuery = Omit<TicketListQuery, "status" | "step" | "page" | "pageSize" | "sort">;
 
 // ---- #35 GET /repair/tickets/mine (S06 table, CR-019) ----
 
-/** `closedReason` (CR-021): the lead tab `ทีมแก้เอง` = `relation=reported` + `team_handled`. */
-export type MyTicketsQuery = Pick<TicketListQuery, "relation" | "status" | "step" | "closedReason" | "q" | "page" | "pageSize" | "sort">;
+/** CR-021 / CR-079: the lead tab `ทีมแก้เอง` = `relation=reported` + `team=true` (open and closed team jobs). */
+export type MyTicketsQuery = Pick<TicketListQuery, "relation" | "status" | "step" | "closedReason" | "team" | "q" | "page" | "pageSize" | "sort">;
 
 /** One S06 row: only what the table shows (title joined by the API). `priority` since CR-052. */
 export type MyTicket = Pick<TicketSummary,
@@ -302,11 +377,23 @@ export type TicketCounts = {
   inProgress: number;
   resolved: number;
   closed: number;
-  /** inProgress split: not assessed yet / assessed (incl. reworking). */
+  /** CR-079: open team jobs (`team_working`; absent in older mocks). */
+  teamWorking?: number;
+  /** inProgress split: not started yet / started without a date (CR-081) / dated (incl. reworking). */
   awaitingAssessment: number;
+  awaitingDate: number;
   inRepair: number;
   awaitingMyConfirmation: number;
+  /** CR-065: S11 รอคุณรับ (0 for callers without `repair.ticket.transfer`; absent in older mocks). */
+  transferToMe?: number;
 };
+
+// ---- #39–#43 โยกงาน (CR-065) ----
+
+/** #39: an Admin a ticket can be moved to, with the categories they look after. */
+export type TransferTarget = PersonRef & { categories: Ref[] };
+export type TransferRequest = { toUserId: string; reason: string };
+export type TransferDeclineRequest = { reason: string };
 
 // ---- #9–#12 ticket actions ----
 
@@ -314,24 +401,41 @@ export type TicketCounts = {
  * The assessment (CR-006): expected finish date + who does the work. CR-034: `assigneeId` required for `in_house`;
  * `reason` (≤ 100) required when the date moves on an assessed ticket that is not reworking, else optional (CR-008).
  */
-export type AssessRequest = { expectedDoneOn: string; workBy: WorkBy; contractorId?: string; assigneeId?: string; reason?: string };
+/** CR-072: `expectedDoneOn: null` + `undatedReason` = start without a date (first assessment only); the next one must give a date. */
+export type AssessRequest = { expectedDoneOn: string | null; workBy: WorkBy; contractorId?: string; assigneeId?: string; reason?: string; undatedReason?: string };
 
 // ---- #28 GET /repair/me/recent-places (CR-008) ----
 
 /** "ที่เคยแจ้ง" on S03: max 3 distinct rooms, newest first, never preselected (CR-014: + room). */
 export type RecentPlace = { building: Ref; floor: Ref; room: Ref; locationDetail: string | null; lastReportedAt: string };
 
-/** `contractorRating` is required for a contractor job that has no rating yet. */
+/**
+ * `contractorRating` is required for a contractor job that has no rating yet. CR-062: `costType` required;
+ * `costBudget` (baht, > 0, 2 decimals) for GA / CAPEX; `costPoNo` (1–30) for CAPEX.
+ */
 export type ResolveRequest = {
   note: string;
   photoIds: string[];
   contractorRating?: number;
   contractorRatingComment?: string;
+  costType: CostType;
+  costBudget?: number;
+  costPoNo?: string;
 };
+
+// ---- #38 POST /repair/tickets/{id}/repairer (CR-064) ----
+
+/** Same repairer fields as #9 (`assigneeId` for in_house, `contractorId` for contractor, none for cpo); `reason` ≤ 200, optional. */
+export type ChangeRepairerRequest = { workBy: WorkBy; contractorId?: string; assigneeId?: string; reason?: string };
 
 export type ConfirmRequest = { rating: number; comment?: string };
 
 export type SendBackRequest = { reason: string; photoIds: string[] };
+
+// ---- #37 POST /repair/tickets/{id}/progress (CR-059) ----
+
+/** `note` 1–500 (required), `photoIds` 0–5 uploaded photos. */
+export type ProgressRequest = { note: string; photoIds: string[] };
 
 // ---- #21 POST /repair/tickets/{id}/close (admin, F08-B) ----
 
@@ -390,6 +494,8 @@ export type ContractorJobPage = { items: ContractorJob[]; meta: { page: number; 
 export type OverviewCounts = {
   open: number;
   awaitingAssessment: number;
+  /** CR-081: started without an expected date (not in `inRepair`). */
+  awaitingDate: number;
   inRepair: number;
   reworking: number;
   awaitingRating: number;
@@ -406,7 +512,7 @@ export type OverviewCounts = {
 };
 
 /** Open tickets per step on a floor (S11 rules; `inRepair` includes reworking, CR-017). */
-export type StepCounts = { awaitingAssessment: number; inRepair: number; awaitingRating: number };
+export type StepCounts = { awaitingAssessment: number; awaitingDate: number; inRepair: number; awaitingRating: number }; // CR-081 awaitingDate
 
 /** `highestPriority` = information only (CR-015), null when `openCount` is 0; `steps` colour the model (CR-017). */
 export type OverviewFloor = {
@@ -570,6 +676,10 @@ export type AssetLookup = {
 
 export type RepairErrorCode =
   | "UNAUTHENTICATED"
+  // CR-065 (#39–#43)
+  | "TRANSFER_PENDING" | "TRANSFER_NOT_PENDING" | "TRANSFER_TARGET_INVALID" | "NOT_TRANSFER_TARGET" | "NOT_TRANSFER_SENDER" | "ALREADY_ADMIN_OWNER"
+  /** CR-066: #12 while the send-back switch is off. */
+  | "SEND_BACK_DISABLED"
   | "VALIDATION_FAILED"
   | "FORBIDDEN"
   | "TICKET_NOT_FOUND"
@@ -583,15 +693,20 @@ export type RepairErrorCode =
   | "OWN_TICKET_AWAITING_RATING"
   | "CONTRACTOR_NAME_TAKEN"
   | "NOT_TECHNICIAN"
+  | "NOT_ADMIN_OWNER" // CR-083
   | "NOT_REPORTER"
   | "TICKET_CLOSED"
   | "INVALID_STATE"
   | "ASSESSMENT_REQUIRED"
+  | "REPAIRER_REQUIRED" // CR-064
+  | "DATE_REQUIRED" // CR-072
   | "CONTRACTOR_NOT_FOUND"
   | "ASSIGNEE_INVALID"
   | "CONTRACTOR_TYPE_NOT_FOUND"
   | "ALREADY_FOLLOWING"
   | "NOT_TEAM_HANDLED"
+  /** CR-079: #44 on a ticket that is no longer an open team job. */
+  | "NOT_TEAM_WORKING"
   | "ASSET_NOT_FOUND"
   | "ASSET_CODE_TAKEN"
   | "ASSET_CODE_LOCKED"
@@ -600,4 +715,73 @@ export type RepairErrorCode =
   | "NETWORK";
 
 /** Field codes in `VALIDATION_FAILED.fields`. */
-export type FieldCode = "REQUIRED" | "TOO_LONG" | "MIN_ITEMS" | "MAX_ITEMS" | "INVALID" | "PAST" | "NOT_ALLOWED";
+export type FieldCode = "REQUIRED" | "TOO_LONG" | "MIN_ITEMS" | "MAX_ITEMS" | "INVALID" | "PAST" | "NOT_ALLOWED" | "UNCHANGED" | "DATE_REQUIRED"; // CR-072: DATE_REQUIRED
+
+// ---- CR-074: แดชบอร์ด (GET /repair/dashboard) ----
+
+export type DashboardPeriod = "30d" | "month" | "prev" | "quarter" | "year";
+/** Query of #44: '' / undefined = all. `responsible`: 'in_house' · 'outside' (contractor / CPO) · a technician's user id. CR-076 `source`: 'technician' · 'team' (team-handled, F04). */
+export type DashboardSource = "technician" | "team";
+export type DashboardQuery = { period?: DashboardPeriod; buildingId?: string; floorId?: string; categoryId?: string; responsible?: string; source?: DashboardSource };
+export type DashboardRank = { count: number; share: number };
+export type DashboardWatchItem = {
+  id: string; ticketNo: string; title: string;
+  category: { name: string; icon: string } | null;
+  building: string; floor: string; room: string | null;
+  priority: Priority;
+  /** CR-076: SLA = the expected date the technician set (YYYY-MM-DD). */
+  expectedDoneOn: string;
+  status: "overdue" | "soon";
+  /** Days after the due date: ≥ 1 overdue, 0 due today, −1 due tomorrow. */
+  daysLate: number;
+  responsible: { name: string; kind: "in_house" | "outside" | "none" };
+};
+export type SlaDashboard = {
+  generatedAt: string;
+  /** Bangkok today (YYYY-MM-DD). */
+  today: string;
+  period: { key: DashboardPeriod; from: string; to: string; label: string };
+  /** CR-076: may open settings อีเมลแจ้งเตือน (the SLA e-mail conditions). */
+  canSeeEmailRules: boolean;
+  kpis: {
+    /** Reported in the period / in the window of the same length before it. */
+    reported: number; reportedPrev: number;
+    /** CR-076: team-handled records among `reported`. */
+    teamHandled: number;
+    /** CR-076: เริ่มดำเนินการภายใน 24 ชม. of the report; average hours to start. */
+    response: { met: number; measured: number; averageHours: number | null };
+    /** Not closed, now. */
+    open: number; oldestOpenDays: number | null;
+    /** Not ซ่อมเสร็จ and past the expected date (SLA). */
+    overdueOpen: number;
+    /** Reported in the period and closed. */
+    closed: number; autoClosed: number;
+    /** ปิดงานตามแผน: ซ่อมเสร็จ on or before the expected date. */
+    resolution: { met: number; measured: number };
+  };
+  /** Last 6 months (YYYY-MM), tickets reported that month and how many of them are closed. */
+  trend: { month: string; reported: number; closed: number }[];
+  /** `teamWorking` (owner 2026-12-11): open team jobs (CR-079 `team_working`), part of the open total. */
+  steps: { awaitingAssessment: number; awaitingDate: number; inRepair: number; reworking: number; teamWorking: number; awaitingRating: number; oldestAwaitingAssessmentAt: string | null; nextAutoCloseAt: string | null };
+  /** Open tickets by age: 0–1 · 2–3 · 4–7 · 8–15 · > 15 days. */
+  aging: { label: string; count: number }[];
+  /** Overdue first (most days late, then priority), then due today / tomorrow; at most 50. */
+  watch: { overdue: number; soon: number; items: DashboardWatchItem[] };
+  rating: { average: number | null; distribution: { stars: number; count: number }[]; rated: number; closed: number };
+  /** CR-076, reported in the period: zones (building · floor) with their top room, categories with their top symptom, symptoms. */
+  breakdown: {
+    zones: (DashboardRank & { building: string; floor: string; topRoom: { name: string; count: number } | null })[];
+    categories: (DashboardRank & { name: string; icon: string | null; topSymptom: { name: string; count: number } | null })[];
+    symptoms: (DashboardRank & { name: string; category: string })[];
+  };
+  insights: {
+    topCategory: { name: string; count: number; share: number } | null; topPlace: { name: string; count: number } | null;
+    topZone: { name: string; count: number } | null; topSymptom: { name: string; category: string; count: number } | null;
+  };
+  filters: {
+    buildings: { id: string; name: string }[];
+    floors: { id: string; name: string; buildingId: string }[];
+    categories: { id: string; name: string }[];
+    technicians: { id: string; name: string }[];
+  };
+};

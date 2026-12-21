@@ -11,14 +11,14 @@ const progress = (page: Page) => page.getByRole("region", { name: "ความ�
 test.describe("reporter", () => {
   test.use({ storageState: auth("employee") });
 
-  test("AC4 + AC8: the star tapped opens S08 with that score; no score = no submit; 4 stars closes as ประเมินตรวจงานแล้ว", async ({ page, baseURL }, info) => {
+  test("AC4 + AC8: the star tapped opens S08 with that score; no score = no submit; 4 stars closes as ประเมินความพึงพอใจแล้ว", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
     const ticket = await resolvedTicket(baseURL, tag(info));
 
     await page.goto(`/repair/tickets/${ticket.id}`);
     await expect(page.getByRole("tab", { name: "ผลการซ่อม" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByText("ล้างแผงคอยล์เย็น เปลี่ยนท่อน้ำทิ้ง").first()).toBeVisible();
-    await expect(progress(page).locator('[aria-current="step"]')).toContainText("รอคุณประเมินตรวจงาน");
+    await expect(progress(page).locator('[aria-current="step"]')).toContainText("รอคุณประเมินความพึงพอใจ");
 
     // ประเมินพร้อมความคิดเห็น opens with no score; the button waits for a star (BR-F07-2 / BR-F07-7)
     await page.getByRole("button", { name: /ประเมินพร้อมความคิดเห็น/ }).click();
@@ -39,7 +39,7 @@ test.describe("reporter", () => {
     await dialog.getByLabel(/มีอะไรอยากบอกเราเพิ่มเติม/).fill("ช่างมาไว อธิบายสิ่งที่ทำ");
     await dialog.getByRole("button", { name: "ยืนยันผลประเมิน" }).click();
     await confirmPopup(page, "ยืนยันผลประเมิน"); // CR-044
-    await expect(page.getByText("ขอบคุณที่ประเมินตรวจงาน งานนี้ปิดแล้ว")).toBeVisible();
+    await expect(page.getByText("ขอบคุณที่ประเมินความพึงพอใจ งานนี้ปิดแล้ว")).toBeVisible();
     await expect(progress(page)).toContainText("คุณให้ 4 ดาว · ดีมาก");
     await expect(page.getByRole("group", { name: "เลือกคะแนนเพื่อเปิดแบบประเมิน" })).toHaveCount(0);
 
@@ -49,7 +49,7 @@ test.describe("reporter", () => {
 
     // S06 shows how it closed
     await page.goto(`/repair/my?q=${ticket.ticketNo}`);
-    await expect(page.getByText("ประเมินตรวจงานแล้ว · 4/5").filter({ visible: true })).toBeVisible();
+    await expect(page.getByText("ประเมินความพึงพอใจแล้ว · 4/5").filter({ visible: true })).toBeVisible();
   });
 
   test("AC5: ส่งกลับให้แก้ needs a reason → ส่งกลับให้แก้ step with the same technician", async ({ page, baseURL }, info) => {
@@ -74,15 +74,15 @@ test.describe("reporter", () => {
     expect(d).toMatchObject({ status: "in_progress", step: "reworking", sendBackCount: 1, allowedActions: [] });
     expect(d.timeline[0]).toMatchObject({ type: "sent_back", note: "ยังมีน้ำหยดเมื่อเปิดแอร์เกิน 1 ชั่วโมง" });
     expect(d.timeline[0].photos).toHaveLength(1);
-    const queue = (await (await (await as("technician", baseURL)).get(`${API}/tickets?scope=all&step=reworking&q=${ticket.ticketNo}`)).json()).data;
+    const queue = (await (await (await as("admin", baseURL)).get(`${API}/tickets?scope=all&step=reworking&q=${ticket.ticketNo}`)).json()).data;
     expect(queue.map((t: { ticketNo: string }) => t.ticketNo)).toEqual([ticket.ticketNo]);
-    await resolve(await as("technician", baseURL), ticket.id);
+    await resolve(await as("admin", baseURL), ticket.id);
     await confirm(await as("employee", baseURL), ticket.id);
   });
 });
 
-test.describe("technician", () => {
-  test.use({ storageState: auth("technician") });
+test.describe("admin working tickets (CR-066: technicians are Admins)", () => {
+  test.use({ storageState: auth("admin") });
 
   test("AC5: after a send back the technician sees the reason, records the fix again; the reporter closes it", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
@@ -96,6 +96,7 @@ test.describe("technician", () => {
     const sheet = page.getByRole("dialog", { name: "บันทึกผลการแก้ไข" });
     await attachVia(page, sheet.locator("input[type=file]"));
     await sheet.getByLabel("รายละเอียดการซ่อม").fill("ขันน็อตยึดคอยล์ร้อน เสียงหายแล้ว");
+    await sheet.getByRole("radio", { name: "ไม่มีค่าใช้จ่าย" }).click(); // CR-062
     await sheet.getByRole("button", { name: "ส่งผลการซ่อม" }).click();
     await confirmPopup(page, "ส่งผลการซ่อม"); // CR-044
     await expect(page.getByText("ส่งผลแล้ว รอผู้แจ้งตรวจรับ")).toBeVisible();
@@ -119,7 +120,7 @@ test("API: only the reporter rates or sends back; stars 1–5 required; a reason
     return [res.status(), (await res.json()).error] as const;
   };
 
-  for (const role of ["technician", "admin", "security_lead"]) {
+  for (const role of ["admin", "security_lead"]) { // CR-066: no technician role
     expect((await post(role, "confirm", { rating: 5 }))[1].code, role).toBe("NOT_REPORTER");
     expect((await post(role, "send-back", { reason: "ยังไม่ดี", photoIds: [] }))[1].code, role).toBe("NOT_REPORTER");
   }

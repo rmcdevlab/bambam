@@ -34,9 +34,21 @@
             "requires": null
           },
           {
+            "key": "repair.ticket.update_progress",
+            "label": "อัปเดตความคืบหน้างาน",
+            "description": "ส่งข้อความและรูปความคืบหน้าระหว่างซ่อม ผู้แจ้งและผู้ติดตามเห็นในหน้างาน",
+            "requires": null
+          },
+          {
             "key": "repair.ticket.close_any",
             "label": "ปิดงานใดก็ได้",
             "description": "ปิดงานได้โดยไม่ต้องรอผู้แจ้งตรวจรับ",
+            "requires": null
+          },
+          {
+            "key": "repair.ticket.transfer",
+            "label": "โยกงาน",
+            "description": "โยกงานให้ Admin คนอื่น และรับหรือไม่รับงานที่ถูกโยกมา",
             "requires": null
           }
         ]
@@ -136,6 +148,12 @@
             "key": "settings.contractor_types.manage",
             "label": "ประเภทผู้รับเหมา",
             "description": "ตั้งค่าประเภทผู้รับเหมา",
+            "requires": null
+          },
+          {
+            "key": "settings.repair_options.manage",
+            "label": "ตั้งค่างานซ่อม",
+            "description": "เปิดหรือปิดให้ผู้แจ้งส่งกลับให้แก้ได้",
             "requires": null
           },
           {

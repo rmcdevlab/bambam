@@ -10,7 +10,7 @@ Status: APPROVED (2026-10-14) · pickers / filters updated by CR-002 (repair, ap
 
 - **Clean workplace app**: light gray canvas, white panels with thin borders, blue `#2741FA` as the one action colour, violet for highlights, strong solid colours only where a status needs attention. Calm, readable, no decoration that repeats information.
 - **Read from top to bottom.** One column of content per screen on phones, and on desktop for forms and detail pages (max 800–1040px). Sections are stacked; no "left column then right column" reading order inside a form or a detail page. Dashboards and lists may use grids.
-- Light mode only. No gradient headers, no 3D service icons. The BAMBAM logo and the mascot stay. Mascot = the BAM tiger, 5 poses (D-094, CR-019): page headings of S06 / S03 / S29, the S07 review band, login / signed-out, Home / S05 cards, empty / error / forbidden states; never in the navbar. **Repair CR-035:** wherever it appears, the white tiger sits on a solid primary panel beside white copy (`MascotPanel`, the S06 tracking treatment) — no blob backdrops, no eyebrow labels; buttons inside the panel turn white.
+- Light mode only. No gradient headers, no 3D service icons. The BAMBAM logo and the mascot stay. Mascot = the BAM snow leopard in the deep-navy / royal-blue #2741FA techwear suit with the "AI" headset (D-181, replaces the D-094 tiger; masters `docs/shared/style/references/mascot-leopard/`, tiger archived in `mascot-tiger-archive/`), 6 poses + role, sprite and QR-board art: page headings of S06 / S03 / S29, the S07 review band, login / signed-out, Home / S05 cards, empty / error / forbidden states; never in the navbar. **Repair CR-035:** wherever it appears, the mascot sits on a solid primary panel beside white copy (`MascotPanel`, the S06 tracking treatment) — no blob backdrops, no eyebrow labels; buttons inside the panel turn white.
 - Navigation (CR-010, D-064): one white top navbar (floating on desktop), three services with equal weight, no sidebar, no bottom nav — `docs/modules/repair/ui/screens/_common.md` §1.
 - Never ship third-party images, icons or logos from the references.
 
@@ -51,6 +51,7 @@ Secondary text uses `text-muted-foreground` (`#667085`); never lighter grey for 
   --success: #117653;  --warning: #B54708;  --violet: #7543C5;
   /* step colours (S07 header band, action card, badges) */
   --status-new: #B54708;          /* รอช่างรับเรื่อง */
+  --status-awaiting-date: #6941C6; /* รอประเมินงาน (CR-081): violet, 6.0:1 on white */
   --status-in-progress: #2741FA;  /* กำลังซ่อม */
   --status-rework: #C4320A;       /* กำลังแก้ไขตามที่ส่งกลับ */
   --status-resolved: #6A3FD3;     /* ซ่อมเสร็จ รอให้คะแนน */
@@ -64,7 +65,7 @@ Secondary text uses `text-muted-foreground` (`#667085`); never lighter grey for 
 
 Shadows: `--shadow-card: 0 1px 2px rgb(24 34 56 / .04)` (panels), `--shadow-raised: 0 10px 28px -16px rgb(24 34 56 / .25)` (review card, success card, dialogs). Contrast: every text / background pair ≥ 4.5:1 (white on each step colour ≥ 5:1).
 
-## Colour themes (D-069, default recoloured by D-070, 2026-10-19)
+## Colour themes (D-069, default recoloured by D-070, 2026-10-19) — ~~theme choice~~ removed by repair CR-066: one theme, `default`; the `calm` column below is history only
 
 Two themes, chosen per browser in the account menu → `ธีมสี` (stored in `localStorage` `bambam.theme`, applied before paint by `lib/theme.ts`). A theme only remaps the tokens above under `:root[data-theme="…"]`; components never branch on the theme, so never hard-code a hex in a component.
 
@@ -104,7 +105,7 @@ Two themes, chosen per browser in the account menu → `ธีมสี` (stored
 | Floor | row of number buttons (wraps), selected = solid primary | |
 | Step wizard (S03) | progress strip (`ขั้นตอน n จาก m` + segments) + one step panel + sticky footer (ย้อนกลับ · ถัดไป) | Back never loses data |
 | Review | report card: header (icon + category + title) + rows (label · value · แก้ไข) | Always visible before submit |
-| Timeline (S07, CR-009) | 5 stages แจ้งงาน · รับเรื่อง · กำลังดำเนินการ · (ส่งกลับให้แก้) · เสร็จ · ประเมินตรวจงาน; 20px markers (done green check, current violet ring, later grey); `สิ่งที่ต้องทำต่อ` box; full history in a dialog | Sticky right column on desktop |
+| Timeline (S07, CR-009) | 5 stages แจ้งงาน · รับเรื่อง · กำลังดำเนินการ · (ส่งกลับให้แก้) · เสร็จ · ประเมินความพึงพอใจ; 20px markers (done green check, current violet ring, later grey); `สิ่งที่ต้องทำต่อ` box; full history in a dialog | Sticky right column on desktop |
 | Dialog / sheet | `Dialog` desktop, bottom `Sheet` look on phones, `rounded-xl` | |
 | Stars | 5 buttons, empty by default, filled `#E09B0C`-like warning tone via token `--warning`/gold utility | Never preselect a score |
 | Pickers / filters (CR-002) | `ChoiceField`, `Picker`, `FilterPill`, segmented control | Rules below, radius now 8px |

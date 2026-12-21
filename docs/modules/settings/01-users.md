@@ -65,6 +65,8 @@ Status: APPROVED (2026-10-16) · CR-001 applied 2026-10-26 (Admin persona, fixed
 |---|---|---|---|---|---|---|---|
 | `repair.ticket.view_all` | ดูงานซ่อมทุกงาน รวมชื่อและคะแนนช่างภายนอก (F06, F22, F24 ดู) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ 🔒 |
 | `repair.ticket.work` | ประเมินงานและบันทึกผลซ่อม (F21) | ❌ | ❌ | ❌ | ✅ | ❌ | ✅ 🔒 |
+| `repair.ticket.update_progress` | อัปเดตความคืบหน้างาน: ข้อความ + รูประหว่างซ่อม (repair CR-059, BR-F21-9) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ 🔒 |
+| `repair.ticket.transfer` | โยกงานให้ Admin คนอื่น และรับ / ไม่รับงานที่โยกมา (repair CR-065, F32) | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ 🔒 |
 | `repair.contractor.manage` | เพิ่ม/แก้ช่างภายนอก (F24) | ❌ | ❌ | ❌ | ✅ | ❌ | ✅ 🔒 |
 | `repair.ticket.team_handle` | บันทึกงานที่ทีมทำเอง และส่งต่องานที่ตัวเองบันทึก (F04, F05) | ❌ | ✅ | ✅ | ❌ | ❌ | ✅ 🔒 |
 | `repair.ticket.handover_any` | ส่งต่องานทีมทุกงานให้ช่าง (F05) | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ 🔒 |
@@ -73,6 +75,8 @@ Status: APPROVED (2026-10-16) · CR-001 applied 2026-10-26 (Admin persona, fixed
 | `repair.overview.view` | ภาพรวมอาคาร (F23) | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ 🔒 |
 
 (repair CR-024) The `executive` column was removed from both tables.
+
+(repair CR-066) The `technician` column is gone: every technician became `admin`, and `admin` gained `repair.ticket.work` and `repair.contractor.manage`. New settings key `settings.repair_options.manage` ตั้งค่างานซ่อม (send-back switch) — default `admin`, `super_admin`.
 
 🔒 = แก้ไม่ได้ ระบบจองรถ / จองห้องจะเพิ่มกลุ่มสิทธิ์ของตัวเองเมื่อถึง discovery ของระบบนั้น
 

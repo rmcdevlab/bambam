@@ -1,11 +1,13 @@
 "use client";
 
+import { appPath } from "@/lib/app-path";
+
 /* eslint-disable @next/next/no-img-element -- print report: plain images keep their mm size; photo paths are authenticated API URLs (HANDOFF). */
 import { useEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { QrSvg } from "@/components/shared/qr-svg";
 import type { Photo, TicketDetail } from "../types";
-import { categoryName, dateTime, dayLabel, placeLine, PRIORITY_LABELS, RATING_LABELS, stepLabel, ticketHref, ticketTitle, workByText } from "./ticket-presentation";
+import { categoryName, costText, dateTime, dayLabel, placeLine, PRIORITY_LABELS, RATING_LABELS, stepLabel, ticketHref, ticketTitle, workByText } from "./ticket-presentation";
 import type { Stage, Story, StoryViewer } from "./ticket-story";
 
 // S07 PDF report (CR-039, D-144): what the page prints / saves as PDF, laid out like the owner's sample
@@ -51,7 +53,7 @@ export function workDuration(ticket: Pick<TicketDetail, "createdAt" | "closedAt"
 }
 
 const STEP_PILL: Record<TicketDetail["step"], string> = {
-  awaiting_assessment: "--status-new", in_repair: "--status-in-progress", reworking: "--status-rework", awaiting_rating: "--status-resolved", closed: "--status-closed",
+  team_working: "--status-in-progress", awaiting_assessment: "--status-new", awaiting_date: "--status-awaiting-date", in_repair: "--status-in-progress", reworking: "--status-rework", awaiting_rating: "--status-resolved", closed: "--status-closed",
 };
 
 type Row = [string, ReactNode] | [string, ReactNode, string, ReactNode];
@@ -79,7 +81,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section className="tr-sec"><h2>{title}</h2>{children}</section>;
 }
 
-const subRows = (s: Stage): Row[] => s.sub.map((e) => [`${e.title}\n${dateTime(e.at, true)}`, e.detail]);
+const subRows = (s: Stage): Row[] => s.sub.map((e) => [`${e.title}\n${dateTime(e.at, true)}`, e.kind === "progress" ? `${e.detail}\nโดย ${e.by}` : e.detail]);
+/** CR-059: the photos of the stage's progress updates, printed under its table. */
+const progressPhotos = (s: Stage) => s.sub.filter((e) => e.kind === "progress").flatMap((e) => e.photos ?? []);
 
 export function TicketReport({ ticket, viewer, story }: { ticket: TicketDetail; viewer: StoryViewer; story: Story }) {
   const staff = viewer === "technician" || viewer === "staff";
@@ -111,6 +115,7 @@ export function TicketReport({ ticket, viewer, story }: { ticket: TicketDetail; 
           ...(ticket.expectedDoneOn && ticket.status === "in_progress" ? [["คาดว่าจะเสร็จ", dayLabel(ticket.expectedDoneOn, true)] as Row] : []),
           ["รายละเอียด", s.desc], ...subRows(s)]} />
         <Photos title="รูปประกอบ" photos={s.photos ?? []} />
+        <Photos title="ภาพความคืบหน้า" photos={progressPhotos(s)} />
       </Section>;
       case "done": {
         const r = ticket.result;
@@ -118,7 +123,8 @@ export function TicketReport({ ticket, viewer, story }: { ticket: TicketDetail; 
           <Table rows={[["วันที่และเวลา", s.time ?? "", "ผู้บันทึก", r?.by?.name ?? ticket.technician?.name ?? ""],
             ["ประเภทผู้ดำเนินการซ่อม", workByText(ticket)],
             ["สิ่งที่ช่างดำเนินการ", r?.note ?? ""],
-            ...(staff && r?.contractorRating ? [["คะแนนช่างภายนอก", [`${r.contractorRating}/5 · ${RATING_LABELS[r.contractorRating]}`, r.contractorRatingComment].filter(Boolean).join(" · ")] as Row] : [])]} />
+            ...(staff && r?.contractorRating ? [["คะแนนช่างภายนอก", [`${r.contractorRating}/5 · ${RATING_LABELS[r.contractorRating]}`, r.contractorRatingComment].filter(Boolean).join(" · ")] as Row] : []),
+            ...(staff && r?.cost ? [["ค่าใช้จ่าย", costText(r.cost)] as Row] : [])]} />
           <Photos title="หลังซ่อม" photos={r?.photos ?? []} />
         </Section>;
       }
@@ -131,6 +137,7 @@ export function TicketReport({ ticket, viewer, story }: { ticket: TicketDetail; 
       }
       default: return <Section key={s.key} title={s.title}>
         <Table rows={[["วันที่และเวลา", s.time ?? "", "สถานะขั้นตอน", state], ["รายละเอียด", s.desc], ...subRows(s)]} />
+        <Photos title="ภาพความคืบหน้า" photos={progressPhotos(s)} />
       </Section>;
     }
   });
@@ -139,12 +146,12 @@ export function TicketReport({ ticket, viewer, story }: { ticket: TicketDetail; 
   return <div className="tr hidden print:block" data-testid="ticket-report">
     <style>{REPORT_CSS}{footer}</style>
     <header className="tr-head">
-      <img src="/brand/bam-logo.webp" alt="BAMBAM" className="tr-logo" />
+      <img src={appPath("/brand/bam-logo.webp")} alt="BAMBAM" className="tr-logo" />
       <div className="tr-title">
         <h1>รายงานการดำเนินงาน</h1>
         <p>หมายเลขรายการ: <b>{ticket.ticketNo}</b></p>
       </div>
-      {origin && <div className="tr-qr"><QrSvg text={`${origin}${ticketHref(ticket.id)}`} /></div>}
+      {origin && <div className="tr-qr"><QrSvg text={`${origin}${appPath(ticketHref(ticket.id))}`} /></div>}
     </header>
 
     <Section title="ข้อมูลทั่วไป">

@@ -12,9 +12,18 @@ Approved 2026-11-19. One Next.js 16.4.6 application now serves the UI, auth, rep
 - `frontend/db/queries/` contains the named SQL sources; `npm run db:generate` emits the static query catalog. `frontend/db/migrations/` retains existing SQL Up/Down files; `npm run db:migrate` uses `public.goose_db_version`, an advisory lock and a transaction per migration. No Go/Goose binary is required. (CR-056)
 - Server startup validates configuration, assigns configured Superadmins and initializes dev/UAT demo users. `proxy.ts` is only a UI gate; each native API resolves the session and reloads effective permissions. (CR-056)
 - Photos use `PHOTO_STORAGE_DIR` (development default `frontend/data/photos`, explicit persistent directory required in UAT/production). Existing files stay accessible when this points to their original directory. Do not store uploads in `public/`. (CR-056)
-- The Node server's instrumentation runs maintenance every minute by default; a PostgreSQL advisory lock prevents overlapping processes. `MAINTENANCE_SCHEDULER=external` instead requires a scheduled `POST /api/internal/maintenance` every minute with a server-only bearer secret. Due tickets close after the existing 72-hour window, expired sessions are removed, and unattached uploads expire after 24 hours. Hosting has not been selected; deployment must provide reliable scheduling and persistent/shared photo storage. (CR-056)
+- The Node server's instrumentation runs maintenance every `MAINTENANCE_INTERVAL` (default 10 minutes; dev `.env` uses 1 minute); a PostgreSQL advisory lock prevents overlapping processes. `MAINTENANCE_SCHEDULER=external` instead requires a scheduled `POST /api/internal/maintenance` (every 10 minutes is enough) with a server-only bearer secret. Due tickets close after the existing 72-hour window (`REPAIR_AUTO_CLOSE_AFTER` can shorten it outside production for testing; the window is fixed when the technician resolves), expired sessions are removed, and unattached uploads expire after 24 hours. Hosting has not been selected; deployment must provide reliable scheduling and persistent/shared photo storage. (CR-056)
+- E-mail (repair CR-063): services queue messages in `platform.email_outbox` inside the transaction of the change they report (`server/platform/mailer.ts` `queueEmails`, behind a savepoint so a mail problem never undoes the change). The sender (`nodemailer`, SMTP from env) runs right after each commit and every `EMAIL_SEND_INTERVAL` in every instance with `SMTP_HOST`; claims are leased with `FOR UPDATE SKIP LOCKED`; failures retry after 1 / 5 / 15 / 60 min, then `failed`; anything older than `EMAIL_EXPIRE_AFTER` becomes `expired` (also swept by maintenance). (CR-078) Maintenance deletes sent / failed / expired rows older than `EMAIL_RETENTION` (90 days). Logs carry counts and error codes only.
 
 ## API conventions
+
+### Local API mode (CR-061)
+
+`is_aok=true` uses local SSO and production data. The local callback exchanges the code directly with SSO using private SSO_TOKEN_URL / SSO_CLIENT_SECRET, verifies the ID token and UserInfo, and creates an opaque process-local session. Provider tokens stay in server memory; restart or expiry requires login again. Expiry is bounded by APP_SESSION_TTL, ID-token expiry and access expiry when supplied by the provider. Logout deletes the local session and redirects directly to the configured SSO End Session URL. No local DB or BAMBAM production auth endpoints are involved. (CR-086, owner correction 2026-12-11)
+
+Approved data GETs carry X-Bambam-Api-Key plus X-Bambam-Sso-Id-Token / X-Bambam-Sso-Access-Token from the local session. Production verifies the signed ID token and the access token's UserInfo subject, performs the existing SSO user synchronization, and reloads current BAMBAM permissions and visibility. It never trusts a browser employee-code/role header or falls back to AOK_EMPLOYEE_CODE. Profile synchronization is an authentication operation; all business writes, other auth routes, dev and maintenance remain excluded from keyed access. Normal database-backed browser auth is preserved. No schema migration is needed. (CR-086)
+
+Missing/expired sessions return 401 UNAUTHENTICATED; rejected production keys map locally to 502 AOK_CREDENTIAL_REJECTED. Reads have a 15-second timeout; unavailable/redirected upstream responses fail closed. Successful production reads must declare X-Bambam-Aok-Protocol: 3; legacy responses fail with 502 AOK_UPGRADE_REQUIRED instead of another user's data. No upstream cookies or API key are returned to the browser. Production read authorization needs rollout; local login/token exchange/logout do not depend on it. Provisioning and configuration: deploy/AOK.md. (CR-086)
 
 - Base path: `/api/v1/<module>/<resource>` (shared: `/api/v1/health`, `/api/v1/me`)
 - JSON field names: `camelCase`
@@ -76,7 +85,16 @@ How dev → production switching works: **code is identical; only env vars diffe
 | `SUPER_ADMIN_EMPLOYEE_CODES` | server | optional comma-separated employee codes | initial Superadmin codes for that environment |
 | `ROLE_SWITCHER_ENABLED` | server | `true` for dev/UAT | ignored in production |
 | `MAINTENANCE_SCHEDULER` | server | `interval` | `interval` for a persistent Node process; `external` for a managed scheduler |
+| `MAINTENANCE_INTERVAL` | server | `1m` in dev `.env` (default `10m`) | `10m`; Go duration, 10 s – 24 h; interval mode only |
 | `MAINTENANCE_JOB_SECRET` | server secret | optional | optional separate secret, at least 32 chars; otherwise session secret is used for the internal job endpoint |
+| `REPAIR_AUTO_CLOSE_AFTER` | server | `72h`; may be shortened (e.g. `5m`) to test auto-close | ignored, always `72h` |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | server | unset = e-mail queued, not sent (repair CR-063) | company SMTP relay; port default 587, `SMTP_SECURE=true` for TLS on connect (465) |
+| `SMTP_USER` / `SMTP_PASSWORD` | server secret | optional | relay account if the relay needs one |
+| `MAIL_FROM` | server | — | required with `SMTP_HOST` (or `MAIL_FROM_ADDRESS`); only the address is used — the sender name is always `BAMBAM` (owner 2026-12-11), so `MAIL_FROM_NAME` is ignored |
+| `MAIL_MAILER` / `MAIL_HOST` / `MAIL_PORT` / `MAIL_USERNAME` / `MAIL_PASSWORD` / `MAIL_ENCRYPTION` / `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME` | server (password secret) | Laravel-style aliases used when `SMTP_*` is unset (dev `.env` uses them: Hostinger, 465 SSL) | same; `MAIL_ENCRYPTION=ssl` = TLS on connect; `MAIL_MAILER` other than `smtp` turns the aliases off |
+| `EMAIL_SEND_INTERVAL` / `EMAIL_EXPIRE_AFTER` | server | `30s` / `24h` | retry sweep interval (5 s – 1 h) / queued mail older than this is never sent |
+| `EMAIL_RETENTION` | server | `2160h` (90 days) | (CR-078) sent / failed / expired outbox rows older than this are deleted by maintenance (min 1 h) |
+| `APP_PUBLIC_URL` | server | default `https://rmc.cipcloud.net/bambam` (owner 2026-12-01: mail links always open production) | base URL of links in e-mails, incl. base path |
 | `NEXT_PUBLIC_API_BASE_URL` | browser build | `/api/v1` | `/api/v1` |
 | `NEXT_PUBLIC_USE_MOCKS` | browser build | `false` for the real app | `false` |
 | `NEXT_PUBLIC_ROLE_SWITCHER` | browser build | `true` | `false` |

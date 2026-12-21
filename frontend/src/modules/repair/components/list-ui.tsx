@@ -38,7 +38,8 @@ export function ListCard({ title, count, meta, children, className }: {
 
 // ---- tabs ----
 
-export type ListTab = { value: string; label: string; short?: string; count?: number };
+/** `alert` (CR-065): the count chip uses the primary colour (something waits for the viewer). */
+export type ListTab = { value: string; label: string; short?: string; count?: number; alert?: boolean };
 
 /**
  * Underline tabs. `fill`: equal-width grid on phones with the count above the label (S09 / S11 steps), so every
@@ -53,10 +54,66 @@ export function ListTabs({ label, value, tabs, onChange, fill = false }: { label
           className={cn("flex min-h-12 shrink-0 items-center justify-center gap-1.5 border-b-2 px-1.5 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/30 sm:px-3",
             fill && "flex-col gap-0.5 py-2 text-[13px] leading-5 sm:flex-row sm:gap-1.5 sm:py-0 sm:text-sm",
             on ? "border-primary font-semibold text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
-          {t.count !== undefined && <span className={cn("rounded-[5px] px-1.5 text-xs leading-5 font-semibold tabular-nums", on ? "bg-secondary text-secondary-foreground" : "bg-muted text-muted-foreground", !fill && "order-last")}>{t.count}</span>}
+          {t.count !== undefined && <span className={cn("rounded-[5px] px-1.5 text-xs leading-5 font-semibold tabular-nums", t.alert ? "bg-primary text-primary-foreground" : on ? "bg-secondary text-secondary-foreground" : "bg-muted text-muted-foreground", !fill && "order-last")}>{t.count}</span>}
           <span className={cn(fill && "text-center text-balance")}>{t.short ? <><span className="sm:hidden">{t.short}</span><span className="hidden sm:inline">{t.label}</span></> : t.label}</span>
         </button>;
       })}
+    </div>
+  </div>;
+}
+
+// ---- status chips (CR-085) ----
+
+/** `dot`: the step colour class (e.g. `bg-status-new`). */
+export type ListChip = { value: string; label: string; count?: number; dot?: string };
+
+/**
+ * CR-085 (S11 สถานะ): a multi-select chip row in place of tabs. `ทั้งหมด` first = nothing picked; picking every
+ * chip folds back to ทั้งหมด. The picked chips get a check mark (not colour alone). Phones get a tile board (below).
+ */
+export function ListChips({ label, all, chips, value, onChange }: {
+  label: string; all: { label: string; count?: number }; chips: ListChip[]; value: string[]; onChange: (v: string[]) => void;
+}) {
+  const toggle = (v: string) => {
+    const next = value.includes(v) ? value.filter((x) => x !== v) : [...value, v];
+    onChange(next.length === chips.length ? [] : chips.map((c) => c.value).filter((c) => next.includes(c)));
+  };
+  const chip = (key: string, text: string, on: boolean, onClick: () => void, count?: number, dot?: string) =>
+    <button key={key} type="button" aria-pressed={on} onClick={onClick}
+      className={cn("inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border px-3 text-sm font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/30 sm:min-h-10",
+        on ? "border-primary bg-primary/8 text-primary" : "bg-card text-foreground hover:border-primary/40 hover:bg-muted/60")}>
+      {on ? <Check className="size-4 shrink-0" aria-hidden /> : dot ? <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dot)} /> : null}
+      {text}
+      {count !== undefined && <span className={cn("rounded-md px-1.5 text-xs leading-5 font-semibold tabular-nums", on ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{count}</span>}
+    </button>;
+  // Owner 2026-12-11: on phones every status is in view at once — ทั้งหมด as a full row, then a 3-column board of
+  // tiles (count on top, label under it) instead of a sideways-scrolling strip. DOM order stays label → count so the
+  // accessible name reads "รับเรื่อง 5" as on wider screens.
+  const tile = (key: string, text: string, on: boolean, onClick: () => void, count?: number, dot?: string) =>
+    <button key={key} type="button" aria-pressed={on} onClick={onClick}
+      className={cn("relative grid min-h-16 grid-rows-[auto_auto] content-start gap-0.5 rounded-xl border px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/30",
+        on ? "border-primary bg-primary/8" : "bg-card active:bg-muted/60")}>
+      <span className={cn("row-start-2 line-clamp-2 text-xs leading-4 font-medium", on ? "text-primary" : "text-muted-foreground")}>{text}</span>
+      <span className="row-start-1 flex items-center gap-1.5">
+        {dot && <span aria-hidden className={cn("size-2 shrink-0 rounded-full", dot)} />}
+        <span className={cn("text-lg leading-6 font-semibold tabular-nums", on ? "text-primary" : "text-foreground")}>{count ?? "–"}</span>
+      </span>
+      {on && <Check className="absolute top-2 right-2 size-4 text-primary" aria-hidden />}
+    </button>;
+  const allOn = value.length === 0;
+  return <div className="px-3 pt-3 sm:px-4 lg:px-6">
+    <div role="group" aria-label={label} className="grid grid-cols-3 gap-2 sm:hidden">
+      <button type="button" aria-pressed={allOn} onClick={() => onChange([])}
+        className={cn("col-span-3 flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/30",
+          allOn ? "border-primary bg-primary/8 text-primary" : "bg-card text-foreground active:bg-muted/60")}>
+        {allOn && <Check className="size-4 shrink-0" aria-hidden />}{all.label}
+        {all.count !== undefined && <span className={cn("ml-auto rounded-md px-1.5 text-xs leading-5 font-semibold tabular-nums", allOn ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}>{all.count}</span>}
+      </button>
+      {chips.map((c) => tile(c.value, c.label, value.includes(c.value), () => toggle(c.value), c.count, c.dot))}
+    </div>
+    <div role="group" aria-label={label} className="flex flex-wrap gap-2 max-sm:hidden">
+      {chip("all", all.label, allOn, () => onChange([]), all.count)}
+      {chips.map((c) => chip(c.value, c.label, value.includes(c.value), () => toggle(c.value), c.count, c.dot))}
     </div>
   </div>;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { Lock } from "lucide-react";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -12,17 +13,14 @@ export function initials(name: string): string {
   return ((parts[0]?.[0] ?? "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
-export function Initials({ name, size = "md" }: { name: string; size?: "md" | "lg" }) {
+/** The SSO picture when there is one, else the initials (owner 2026-12-11). */
+export function Initials({ name, pictureUrl, size = "md" }: { name: string; pictureUrl?: string | null; size?: "md" | "lg" }) {
   return (
-    <span
-      aria-hidden
-      className={cn(
-        "grid shrink-0 place-items-center rounded-full bg-secondary font-semibold text-secondary-foreground",
-        size === "lg" ? "size-14 text-base" : "size-10 text-sm",
-      )}
-    >
-      {initials(name)}
-    </span>
+    <UserAvatar
+      name={name}
+      pictureUrl={pictureUrl}
+      className={cn("bg-secondary font-semibold text-secondary-foreground", size === "lg" ? "size-14 text-base" : "size-10 text-sm")}
+    />
   );
 }
 

@@ -48,13 +48,13 @@ export async function saveRole(u:User,id:string|null,b:Row,remove=false) {
  if(old)version(old,b);
  const name=text(b.name??old?.name,"name",50,true),description=text(b.description??old?.description,"description",200);
  if((await rows("platform.ListRoles",{},db)).some(r=>r.id!==id&&r.name.toLowerCase()===name.toLowerCase()))fail("NAME_TAKEN","conflict");
- let copy:string[]=[];if(b.copyFromRoleId){const source=await one("platform.LockRole",{id:uuid(b.copyFromRoleId,"copyFromRoleId")},db,"ROLE_NOT_FOUND");copy=await rolePermissions(source.id,source.key,db);if(u.role!=="super_admin"&&source.key==="super_admin")guardFail("SUPER_ADMIN");if(!holds(u,copy))guardFail("ESCALATION");}
+ let copy:string[]=[];if(b.copyFromRoleId){const source=await one("platform.LockRole",{id:uuid(b.copyFromRoleId,"copyFromRoleId")},db,"ROLE_NOT_FOUND");copy=await rolePermissions(source.id,source.key,db);if(source.key==="super_admin")guardFail("SUPER_ADMIN");/* CR-066: nobody copies Superadmin */if(!holds(u,copy))guardFail("ESCALATION");}
  const saved=await one(old?"platform.UpdateRole":"platform.InsertRole",{id,key:"r_"+randomBytes(4).toString("hex"),name,description,actor_id:u.id},db);result=saved.id;
  for(const permission of copy)await query("platform.GrantRolePermission",{role_id:result,permission},db);
  await audit(db,u,old?"update":"create","role",result!,name,diff(old??{},{name,description}));
  });return remove?null:(await roles(u)).find(r=>r.id===result);
 }
-const userSummary=(r:Row)=>({id:r.id,employeeCode:r.employee_code,name:displayName(r as User),email:r.email,department:r.department,position:r.position_th,role:{id:r.role_id,key:r.role_key,name:r.role_name},roleLockedByEnv:config().superAdmins.includes(r.employee_code),lastLoginAt:r.last_login_at});
+const userSummary=(r:Row)=>({id:r.id,employeeCode:r.employee_code,name:displayName(r as User),email:r.email,pictureUrl:r.picture_url??null,department:r.department,position:r.position_th,role:{id:r.role_id,key:r.role_key,name:r.role_name},roleLockedByEnv:config().superAdmins.includes(r.employee_code),lastLoginAt:r.last_login_at});
 export async function users(u:User,url:URL,id?:string) {
  permit(u.permissions,"settings.users.view","settings.users.manage");
  if(!id){const p=page(url),args={...p,role_id:url.searchParams.get("roleId"),q:url.searchParams.get("q")?escapeLike(url.searchParams.get("q")!):null};return list((await rows("platform.SearchUsers",args)).map(userSummary),p,Number((await one("platform.CountUsers",args)).count));}
@@ -74,10 +74,10 @@ export async function setUserRole(u:User,id:string,b:Row) {
  });return userSummary(await one("platform.GetUserAdmin",{id}));
 }
 export async function history(u:User,url:URL,actors=false) {
- permit(u.permissions,"settings.audit.view");const types=["role","user","building","floor","room","asset","asset_type","category","symptom","contractor_type","building_type"],entity=url.searchParams.get("entityType"),type=url.searchParams.get("type");
+ permit(u.permissions,"settings.audit.view");const types=["role","user","building","floor","room","asset","asset_type","category","symptom","contractor_type","building_type","repair_option"],entity=url.searchParams.get("entityType"),type=url.searchParams.get("type");
  if(type&&!["master","permissions","users"].includes(type))invalid({type:"INVALID"});
  const filtered=type==="permissions"?["role"]:type==="users"?["user"]:type==="master"?types.filter(t=>!["role","user"].includes(t)):types;
- const args={...page(url),types:entity?[entity]:filtered,actions:["create","update","delete","activate","deactivate","reorder","permissions_change","role_change"],actor_id:url.searchParams.get("actorId"),from_time:url.searchParams.get("from"),to_time:url.searchParams.get("to"),q:url.searchParams.get("q")?escapeLike(url.searchParams.get("q")!):null};
+ const args={...page(url),types:entity?[entity]:filtered,actions:["create","update","delete","activate","deactivate","reorder","permissions_change","role_change","category_admins_change"],actor_id:url.searchParams.get("actorId"),from_time:url.searchParams.get("from"),to_time:url.searchParams.get("to"),q:url.searchParams.get("q")?escapeLike(url.searchParams.get("q")!):null};
  if(actors)return (await rows("platform.ListAuditActors",args)).map(r=>({id:r.id,name:displayName(r as User),department:r.department}));
  return list((await rows("platform.ListAudit",args)).map(r=>({id:r.id,createdAt:r.created_at,actor:actor(r,"actor"),action:r.action,entityType:r.target_type,entityId:r.target_id,entityName:r.data?.entityName??"",parentName:r.data?.parentName??null,exists:r.entity_exists,changes:r.data?.changes??[]})),args,Number((await one("platform.CountAudit",args)).count));
 }

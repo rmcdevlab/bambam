@@ -37,6 +37,8 @@ async function openFloor(page: Page, level: number, building = "อาคาร 
   const edit = page.getByRole("button", { name: "จัดวางอุปกรณ์", exact: true });
   if (await edit.count()) await edit.click(); // The Riverside side selector exits edit mode.
   await expect(page.getByRole("button", { name: "เพิ่มอุปกรณ์" })).toBeVisible({ timeout: 15_000 }); // #30 + model build under load
+  // The Home band above S29 grew (BAM mascot band): keep the plan and its palette on screen, or drags drop off-screen.
+  await card.evaluate((el) => el.scrollIntoView({ block: "center" }));
 }
 
 /** Screen centre of a room label on the plan (labels are aria-hidden, so read the DOM). */
@@ -47,6 +49,19 @@ async function roomPoint(page: Page, name: string, card = CARD) {
     const r = el.getBoundingClientRect();
     return { x: r.x + r.width / 2, y: r.y + r.height + 14 };
   }, [card, name] as const);
+}
+
+/** A chip's box once the plan has settled (the plan reloads after a save and the chip can still move). */
+async function settledBox(page: Page, locator: ReturnType<Page["locator"]>) {
+  let prev = "";
+  for (let i = 0; i < 20; i++) {
+    const box = await locator.boundingBox();
+    const now = JSON.stringify(box);
+    if (box && now === prev) return box;
+    prev = now;
+    await page.waitForTimeout(150);
+  }
+  return (await locator.boundingBox())!;
 }
 
 async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
@@ -96,6 +111,7 @@ test("AC3 + AC4: add by form, duplicate code refused, deactivate keeps the code 
   await pick(page, dialog, "ห้อง", "Call center 2");
   await dialog.getByRole("button", { name: "บันทึก" }).click();
   await expect(dialog.getByText("รหัสนี้มีอุปกรณ์อื่นใช้แล้ว")).toBeVisible();
+  page.once("dialog", (d) => void d.accept()); // CR-057: closing with input asks first
   await dialog.getByRole("button", { name: "ยกเลิก" }).click();
 
   // deactivate
@@ -139,11 +155,11 @@ test("AC3 + AC4: drag a type into a room, drop outside refused, drag to move wit
   expect(placed?.room.name).toBe("WPS ห้องพี่มีด");
   expect(placed?.x).not.toBeNull();
 
-  // move to another room, then undo
-  const chip = (await page.locator(CARD).getByRole("button", { name: new RegExp(code) }).boundingBox())!;
-  await drag(page, { x: chip.x + chip.width / 2, y: chip.y + chip.height / 2 }, await roomPoint(page, "RMC METRO - ท่าหลวง 1"));
-  await expect(page.getByText(`ย้าย ${code} ไปRMC METRO - ท่าหลวง 1แล้ว`)).toBeVisible();
-  await expect.poll(async () => (await assetOnFloor(page, 3, code))?.room.name).toBe("RMC METRO - ท่าหลวง 1");
+  // move to another room, then undo (ท่าหลวง 3: the big central room, clear of the ticket pins in ท่าหลวง 1)
+  const chip = await settledBox(page, page.locator(CARD).getByRole("button", { name: new RegExp(code) }));
+  await drag(page, { x: chip.x + chip.width / 2, y: chip.y + chip.height / 2 }, await roomPoint(page, "RMC METRO - ท่าหลวง 3"));
+  await expect(page.getByText(`ย้าย ${code} ไปRMC METRO - ท่าหลวง 3แล้ว`)).toBeVisible();
+  await expect.poll(async () => (await assetOnFloor(page, 3, code))?.room.name).toBe("RMC METRO - ท่าหลวง 3");
   await page.locator("[data-sonner-toast] button", { hasText: "เลิกทำ" }).first().dispatchEvent("click"); // the toast may sit under others
   await expect.poll(async () => (await assetOnFloor(page, 3, code))?.room.name).toBe("WPS ห้องพี่มีด");
   // Deactivate it so runs do not stack chips in this room (the F31 tour drags its own chip from here).
@@ -155,17 +171,17 @@ test("CR-027: อาคาร 2 — drag a type into a traced room of floor 2, t
   const B2 = "section[aria-label='อาคาร 2 แบบ 3 มิติ']";
   const code = `E2E-B${Date.now().toString(36).toUpperCase()}`;
   await openFloor(page, 2, "อาคาร 2");
-  await expect(page.locator(B2)).toContainText("ทีม Marketing and Branding", { timeout: 15_000 }); // model load + plan build
+  await expect(page.locator(B2)).toContainText("Key Account Management2", { timeout: 15_000 }); // model load + plan build (CR-082: merged room)
   const palette = (await page.getByRole("button", { name: "เพิ่มเครื่องปรับอากาศ" }).boundingBox())!;
-  await drag(page, { x: palette.x + palette.width / 2, y: palette.y + palette.height / 2 }, await roomPoint(page, "พื้นที่ทำงาน ชั้น 2", B2));
+  await drag(page, { x: palette.x + palette.width / 2, y: palette.y + palette.height / 2 }, await roomPoint(page, "Key Account Management2", B2));
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("combobox", { name: "ห้อง" })).toContainText("พื้นที่ทำงาน ชั้น 2");
+  await expect(dialog.getByRole("combobox", { name: "ห้อง" })).toContainText("Key Account Management2");
   await dialog.getByLabel(/รหัสอุปกรณ์/).fill(code);
-  await dialog.getByLabel(/ชื่ออุปกรณ์/).fill("แอร์พื้นที่ทำงาน ชั้น 2");
+  await dialog.getByLabel(/ชื่ออุปกรณ์/).fill("แอร์ Key Account Management2");
   await dialog.getByRole("button", { name: "บันทึก" }).click();
   await expect(page.getByText(`เพิ่ม ${code} แล้ว`)).toBeVisible();
   const placed = await assetOnFloor(page, 2, code, 2);
-  expect(placed?.room.name).toBe("พื้นที่ทำงาน ชั้น 2");
+  expect(placed?.room.name).toBe("Key Account Management2");
   expect(placed?.x).not.toBeNull();
   await expect(page.locator(B2).getByRole("button", { name: new RegExp(code) })).toBeVisible();
   expect((await page.request.post(`${API}/assets/${placed!.id}/deactivate`)).status()).toBe(204);
@@ -173,7 +189,7 @@ test("CR-027: อาคาร 2 — drag a type into a traced room of floor 2, t
 
 for (const [building, no, level, room] of [
   ["อาคาร 3", 3, 1, "RMC Metro 2"], ["อาคาร 4", 4, 2, "SB&M 6"],
-  ["อาคาร Riverside 2", 8, 2, "น.บัญชี"], ["CPAC Warehouse 3", 13, 1, "SCG Express"], // CR-031 AC2
+  ["อาคาร Riverside 2", 8, 2, "น.บัญชี"], ["CPAC Warehouse 3", 13, 1, "น.WPS"], // CR-031 AC2; CR-071: SCG Express → น.WPS
 ] as const) {
   test(`CR-030 / CR-031 AC2: ${building} — drag a type into ${room} on floor ${level}, the asset is stored in that room`, async ({ page }) => {
     test.slow();

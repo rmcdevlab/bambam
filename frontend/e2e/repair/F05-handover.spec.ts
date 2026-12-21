@@ -9,7 +9,7 @@ async function teamTicket(baseURL: string | undefined, spot: string) {
 }
 
 async function inTechnicianQueue(baseURL: string | undefined, ticketNo: string) {
-  const technician = await as("technician", baseURL);
+  const technician = await as("admin", baseURL);
   const list = (await (await technician.get(`${API}/tickets?scope=all&step=awaiting_assessment&q=${ticketNo}`)).json()).data;
   return list.map((t: { ticketNo: string }) => t.ticketNo);
 }
@@ -40,9 +40,9 @@ test.describe("recording lead", () => {
   });
 });
 
-test("AC5: another lead, the employee and the technician get 403", async ({ baseURL }, info) => {
+test("AC5: another lead and the employee get 403 (CR-066: no technician role)", async ({ baseURL }, info) => {
   const team = await teamTicket(baseURL, tag(info));
-  for (const role of ["security_lead", "employee", "technician"]) {
+  for (const role of ["security_lead", "employee"]) {
     const res = await (await as(role, baseURL)).post(`${API}/tickets/${team.id}/handover`, { data: { reason: "ขอส่งต่อ" } });
     expect(res.status(), role).toBe(403);
   }
@@ -53,10 +53,10 @@ test("AC5: another lead, the employee and the technician get 403", async ({ base
 test.describe("admin", () => {
   test.use({ storageState: auth("admin") });
 
-  test("S11 closed tab: เหตุผลที่ปิด ทีมดำเนินการเอง + ส่งต่อให้ช่าง on the row", async ({ page, baseURL }, info) => {
+  test("S11 ปิดแล้ว: เหตุผลที่ปิด ทีมดำเนินการเอง + ส่งต่อให้ช่าง on the row", async ({ page, baseURL }, info) => {
     test.slow(); // first visits compile on `next dev`
     const team = await teamTicket(baseURL, tag(info));
-    await page.goto(`/repair/admin/queue?tab=closed&q=${team.ticketNo}`);
+    await page.goto(`/repair/admin/queue?status=closed&q=${team.ticketNo}`);
     // CR-046: the quick toggle became the เหตุผลที่ปิด filter in the sheet.
     await page.getByRole("button", { name: /^ตัวกรอง/ }).click();
     await page.getByRole("radiogroup", { name: "เหตุผลที่ปิด" }).getByRole("radio", { name: "ทีมดำเนินการเอง" }).click();

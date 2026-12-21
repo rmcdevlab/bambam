@@ -1,10 +1,13 @@
 -- Step (CR-005) = the progress shown to people, derived from the row:
---   closed → closed · resolved → awaiting_rating · in_progress without expected_done_on → awaiting_assessment
+--   closed → closed · resolved → awaiting_rating · team_working → team_working (CR-079) · in_progress without work_by → awaiting_assessment (CR-072: a job may
+--   start without a date, so the repairer choice marks the start)
+--   · CR-081: in_progress started without an expected date → awaiting_date (รอประเมินงาน)
 --   · in_progress after a send back → reworking · else in_repair.
 -- The same CASE is repeated in the list / count queries; keep them identical.
 
 -- name: InsertTicket :exec
--- A team-handled record (F04) is created `closed` / `team_handled`; every other ticket `in_progress`.
+-- A team-handled record (F04) is created `closed` / `team_handled`, or `team_working` when the lead opens it to close later
+-- (CR-079); every other ticket `in_progress`.
 INSERT INTO repair.tickets (
     id, ticket_no, status, closed_reason, closed_at, priority, priority_source, category_id, category_other, symptom_other,
     building_id, floor_id, room_id, location_detail, details, asset_code, asset_id, reporter_id, created_at, updated_at
@@ -41,6 +44,7 @@ SELECT
     t.expected_done_on, t.assessed_at, t.work_by,
     t.contractor_id, ct.name AS contractor_name, t.contractor_rating, t.contractor_rating_comment,
     t.assignee_id, asg.name AS assignee_name, asg.role_name AS assignee_role_name,
+    t.cost_type, t.cost_budget, t.cost_po_no,
     t.auto_close_at, t.resolved_at, t.closed_at, t.created_at, t.updated_at,
     EXISTS (SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = @viewer_id) AS viewer_subscribed,
     (SELECT count(*) FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id) AS subscriber_count
@@ -91,10 +95,14 @@ WHERE (@scope_all::boolean OR (
   AND (cardinality(@steps::text[]) = 0 OR (CASE
         WHEN t.status = 'closed' THEN 'closed'
         WHEN t.status = 'resolved' THEN 'awaiting_rating'
-        WHEN t.expected_done_on IS NULL THEN 'awaiting_assessment'
+        WHEN t.status = 'team_working' THEN 'team_working'
+        WHEN t.work_by IS NULL THEN 'awaiting_assessment'
+        WHEN t.expected_done_on IS NULL THEN 'awaiting_date'
         WHEN t.send_back_count > 0 THEN 'reworking'
         ELSE 'in_repair' END) = ANY(@steps::text[]))
   AND (sqlc.narg('closed_reason')::text IS NULL OR t.closed_reason = sqlc.narg('closed_reason')::text)
+  -- CR-079: the lead tab ทีมแก้เอง = team jobs still open (team_working) or closed by the team
+  AND (NOT @team::boolean OR t.status = 'team_working' OR t.closed_reason = 'team_handled')
   AND (sqlc.narg('q')::text IS NULL OR t.ticket_no ILIKE '%' || sqlc.narg('q')::text || '%'
        OR t.location_detail ILIKE '%' || sqlc.narg('q')::text || '%'
        OR rm.name ILIKE '%' || sqlc.narg('q')::text || '%')
@@ -105,12 +113,22 @@ WHERE (@scope_all::boolean OR (
   AND (cardinality(@building_ids::uuid[]) = 0 OR t.building_id = ANY(@building_ids::uuid[]))
   AND (sqlc.narg('floor_id')::uuid IS NULL OR t.floor_id = sqlc.narg('floor_id')::uuid)
   AND (sqlc.narg('priority')::text IS NULL OR t.priority = sqlc.narg('priority')::text)
+  -- CR-065 (S11 รอคุณรับ): only tickets whose pending move targets this Admin
+  AND (sqlc.narg('transfer_to')::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = sqlc.narg('transfer_to')::uuid))
+  -- CR-075 (S11 งานที่ดูแล): tickets this Admin looks after — the owner Admin (accepted a moved job) while still an Admin,
+  -- else the category's Admins (same rule as TicketAdminOwners, without the every-Admin fallback)
+  AND (sqlc.narg('admin_owner')::uuid IS NULL OR CASE
+        WHEN EXISTS (SELECT 1 FROM repair.admins o WHERE o.id = t.owner_admin_id) THEN t.owner_admin_id = sqlc.narg('admin_owner')::uuid
+        ELSE EXISTS (SELECT 1 FROM repair.category_admins ca WHERE ca.category_id = t.category_id AND ca.user_id = sqlc.narg('admin_owner')::uuid) END)
 ORDER BY
     -- BR-F06-2: resolved tickets awaiting the viewer's rating first
     (@awaiting_first::boolean AND t.status = 'resolved' AND t.reporter_id = @viewer_id) DESC,
     CASE WHEN @sort::text = 'closedAt:desc' THEN t.closed_at END DESC NULLS LAST,
     CASE WHEN @sort::text = 'createdAt:desc' THEN t.created_at END DESC,
     CASE WHEN @sort::text = 'createdAt:asc' THEN t.created_at END ASC,
+    -- CR-065: the รอคุณรับ tab, oldest move first
+    CASE WHEN @sort::text = 'transferAt:asc' THEN (SELECT min(tr.created_at) FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending') END ASC,
     t.updated_at DESC, t.id
 LIMIT @page_limit OFFSET @page_offset;
 
@@ -131,7 +149,7 @@ SELECT
     t.room_id, rm.name AS room_name,
     t.location_detail,
     (t.reporter_id = @viewer_id)::boolean AS is_reporter,
-    t.rating, t.send_back_count, t.expected_done_on,
+    t.rating, t.send_back_count, t.expected_done_on, t.work_by,
     t.assignee_id, asg.name AS assignee_name, asg.role_name AS assignee_role_name,
     t.auto_close_at, t.resolved_at, t.updated_at
 FROM repair.tickets t
@@ -147,10 +165,14 @@ WHERE ((@relation::text IN ('all', 'reported') AND t.reporter_id = @viewer_id)
   AND (cardinality(@steps::text[]) = 0 OR (CASE
         WHEN t.status = 'closed' THEN 'closed'
         WHEN t.status = 'resolved' THEN 'awaiting_rating'
-        WHEN t.expected_done_on IS NULL THEN 'awaiting_assessment'
+        WHEN t.status = 'team_working' THEN 'team_working'
+        WHEN t.work_by IS NULL THEN 'awaiting_assessment'
+        WHEN t.expected_done_on IS NULL THEN 'awaiting_date'
         WHEN t.send_back_count > 0 THEN 'reworking'
         ELSE 'in_repair' END) = ANY(@steps::text[]))
   AND (sqlc.narg('closed_reason')::text IS NULL OR t.closed_reason = sqlc.narg('closed_reason')::text)
+  -- CR-079: the lead tab ทีมแก้เอง = team jobs still open (team_working) or closed by the team
+  AND (NOT @team::boolean OR t.status = 'team_working' OR t.closed_reason = 'team_handled')
   AND (sqlc.narg('q')::text IS NULL OR t.ticket_no ILIKE '%' || sqlc.narg('q')::text || '%'
        OR t.location_detail ILIKE '%' || sqlc.narg('q')::text || '%'
        OR rm.name ILIKE '%' || sqlc.narg('q')::text || '%')
@@ -174,10 +196,14 @@ WHERE (@scope_all::boolean OR (
   AND (cardinality(@steps::text[]) = 0 OR (CASE
         WHEN t.status = 'closed' THEN 'closed'
         WHEN t.status = 'resolved' THEN 'awaiting_rating'
-        WHEN t.expected_done_on IS NULL THEN 'awaiting_assessment'
+        WHEN t.status = 'team_working' THEN 'team_working'
+        WHEN t.work_by IS NULL THEN 'awaiting_assessment'
+        WHEN t.expected_done_on IS NULL THEN 'awaiting_date'
         WHEN t.send_back_count > 0 THEN 'reworking'
         ELSE 'in_repair' END) = ANY(@steps::text[]))
   AND (sqlc.narg('closed_reason')::text IS NULL OR t.closed_reason = sqlc.narg('closed_reason')::text)
+  -- CR-079: the lead tab ทีมแก้เอง = team jobs still open (team_working) or closed by the team
+  AND (NOT @team::boolean OR t.status = 'team_working' OR t.closed_reason = 'team_handled')
   AND (sqlc.narg('q')::text IS NULL OR t.ticket_no ILIKE '%' || sqlc.narg('q')::text || '%'
        OR t.location_detail ILIKE '%' || sqlc.narg('q')::text || '%'
        OR rm.name ILIKE '%' || sqlc.narg('q')::text || '%')
@@ -187,16 +213,29 @@ WHERE (@scope_all::boolean OR (
   -- CR-048: one or more buildings (empty = every building)
   AND (cardinality(@building_ids::uuid[]) = 0 OR t.building_id = ANY(@building_ids::uuid[]))
   AND (sqlc.narg('floor_id')::uuid IS NULL OR t.floor_id = sqlc.narg('floor_id')::uuid)
-  AND (sqlc.narg('priority')::text IS NULL OR t.priority = sqlc.narg('priority')::text);
+  AND (sqlc.narg('priority')::text IS NULL OR t.priority = sqlc.narg('priority')::text)
+  -- CR-065 (S11 รอคุณรับ): only tickets whose pending move targets this Admin
+  AND (sqlc.narg('transfer_to')::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = sqlc.narg('transfer_to')::uuid))
+  -- CR-075 (S11 งานที่ดูแล): tickets this Admin looks after — the owner Admin (accepted a moved job) while still an Admin,
+  -- else the category's Admins (same rule as TicketAdminOwners, without the every-Admin fallback)
+  AND (sqlc.narg('admin_owner')::uuid IS NULL OR CASE
+        WHEN EXISTS (SELECT 1 FROM repair.admins o WHERE o.id = t.owner_admin_id) THEN t.owner_admin_id = sqlc.narg('admin_owner')::uuid
+        ELSE EXISTS (SELECT 1 FROM repair.category_admins ca WHERE ca.category_id = t.category_id AND ca.user_id = sqlc.narg('admin_owner')::uuid) END);
 
 -- name: CountTicketsByStatus :one
 SELECT
     count(*) FILTER (WHERE t.status = 'in_progress') AS in_progress_count,
     count(*) FILTER (WHERE t.status = 'resolved') AS resolved_count,
     count(*) FILTER (WHERE t.status = 'closed') AS closed_count,
-    count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NULL) AS awaiting_assessment_count,
-    count(*) FILTER (WHERE t.status = 'in_progress' AND t.expected_done_on IS NOT NULL) AS in_repair_count,
-    count(*) FILTER (WHERE t.status = 'resolved' AND t.reporter_id = @viewer_id) AS awaiting_my_confirmation_count
+    count(*) FILTER (WHERE t.status = 'team_working') AS team_working_count,
+    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NULL) AS awaiting_assessment_count,
+    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL AND t.expected_done_on IS NULL) AS awaiting_date_count, -- CR-081 รอประเมินงาน
+    count(*) FILTER (WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL AND t.expected_done_on IS NOT NULL) AS in_repair_count,
+    count(*) FILTER (WHERE t.status = 'resolved' AND t.reporter_id = @viewer_id) AS awaiting_my_confirmation_count,
+    -- CR-065: S11 รอคุณรับ
+    count(*) FILTER (WHERE t.status <> 'closed' AND EXISTS (
+        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = @viewer_id)) AS transfer_to_me_count
 FROM repair.tickets t
 LEFT JOIN platform.rooms rm ON rm.id = t.room_id
 WHERE (@scope_all::boolean OR (
@@ -204,6 +243,8 @@ WHERE (@scope_all::boolean OR (
      OR (@relation::text IN ('all', 'following') AND EXISTS (
             SELECT 1 FROM repair.ticket_subscribers s WHERE s.ticket_id = t.id AND s.user_id = @viewer_id))))
   AND (sqlc.narg('closed_reason')::text IS NULL OR t.closed_reason = sqlc.narg('closed_reason')::text)
+  -- CR-079: the lead tab ทีมแก้เอง = team jobs still open (team_working) or closed by the team
+  AND (NOT @team::boolean OR t.status = 'team_working' OR t.closed_reason = 'team_handled')
   AND (sqlc.narg('q')::text IS NULL OR t.ticket_no ILIKE '%' || sqlc.narg('q')::text || '%'
        OR t.location_detail ILIKE '%' || sqlc.narg('q')::text || '%'
        OR rm.name ILIKE '%' || sqlc.narg('q')::text || '%')
@@ -213,7 +254,15 @@ WHERE (@scope_all::boolean OR (
   -- CR-048: one or more buildings (empty = every building)
   AND (cardinality(@building_ids::uuid[]) = 0 OR t.building_id = ANY(@building_ids::uuid[]))
   AND (sqlc.narg('floor_id')::uuid IS NULL OR t.floor_id = sqlc.narg('floor_id')::uuid)
-  AND (sqlc.narg('priority')::text IS NULL OR t.priority = sqlc.narg('priority')::text);
+  AND (sqlc.narg('priority')::text IS NULL OR t.priority = sqlc.narg('priority')::text)
+  -- CR-065 (S11 รอคุณรับ): only tickets whose pending move targets this Admin
+  AND (sqlc.narg('transfer_to')::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM repair.ticket_transfers tr WHERE tr.ticket_id = t.id AND tr.status = 'pending' AND tr.to_id = sqlc.narg('transfer_to')::uuid))
+  -- CR-075 (S11 งานที่ดูแล): tickets this Admin looks after — the owner Admin (accepted a moved job) while still an Admin,
+  -- else the category's Admins (same rule as TicketAdminOwners, without the every-Admin fallback)
+  AND (sqlc.narg('admin_owner')::uuid IS NULL OR CASE
+        WHEN EXISTS (SELECT 1 FROM repair.admins o WHERE o.id = t.owner_admin_id) THEN t.owner_admin_id = sqlc.narg('admin_owner')::uuid
+        ELSE EXISTS (SELECT 1 FROM repair.category_admins ca WHERE ca.category_id = t.category_id AND ca.user_id = sqlc.narg('admin_owner')::uuid) END);
 
 -- name: ListSymptomsForTickets :many
 SELECT ts.ticket_id, s.id, s.name FROM repair.ticket_symptoms ts
@@ -243,7 +292,7 @@ WHERE t.id = @id;
 
 -- name: LockTicket :one
 -- Every status change locks the row first, so concurrent actions see each other's result.
-SELECT id, status, closed_reason, reporter_id, expected_done_on, work_by, contractor_id, contractor_rating, send_back_count FROM repair.tickets
+SELECT id, status, closed_reason, category_id, priority, reporter_id, expected_done_on, work_by, contractor_id, assignee_id, contractor_rating, send_back_count FROM repair.tickets
 WHERE id = @id
 FOR UPDATE;
 
@@ -260,9 +309,28 @@ SET expected_done_on = @expected_done_on, holder_id = @technician_id,
     assessed_at = COALESCE(assessed_at, @now), updated_at = @now
 WHERE id = @id;
 
+-- name: ChangeRepairer :exec
+-- CR-064 (#38): who does the work changes without touching the date. Same rating rule as AssessTicket: a new contractor
+-- drops the old contractor's rating.
+UPDATE repair.tickets
+SET work_by = @work_by,
+    contractor_rating = CASE WHEN contractor_id IS NOT DISTINCT FROM sqlc.narg('contractor_id')::uuid THEN contractor_rating END,
+    contractor_rating_comment = CASE WHEN contractor_id IS NOT DISTINCT FROM sqlc.narg('contractor_id')::uuid THEN contractor_rating_comment END,
+    contractor_id = sqlc.narg('contractor_id')::uuid,
+    assignee_id = sqlc.narg('assignee_id')::uuid,
+    updated_at = @now
+WHERE id = @id;
+
+-- name: RepairerNames :one
+-- CR-064: names for the `repairer_changed` snapshot (kept in the event, so later renames do not rewrite history).
+SELECT (SELECT c.name FROM repair.contractors c WHERE c.id = sqlc.narg('contractor_id')::uuid) AS contractor_name,
+       (SELECT p.name FROM repair.people p WHERE p.id = sqlc.narg('assignee_id')::uuid) AS assignee_name;
+
 -- name: ResolveTicket :exec
+-- CR-062: the cost (type, amount in baht, PO number) is recorded with the result; a rework's result replaces it.
 UPDATE repair.tickets
 SET status = 'resolved', result_note = @note, resolved_by_id = @technician_id, holder_id = @technician_id,
+    cost_type = @cost_type, cost_budget = sqlc.narg('cost_budget')::numeric, cost_po_no = sqlc.narg('cost_po_no')::text,
     contractor_rating = COALESCE(sqlc.narg('contractor_rating')::smallint, contractor_rating),
     contractor_rating_comment = CASE WHEN sqlc.narg('contractor_rating')::smallint IS NULL THEN contractor_rating_comment
                                      ELSE sqlc.narg('contractor_rating_comment')::text END,
@@ -286,10 +354,21 @@ UPDATE repair.tickets
 SET status = 'in_progress', send_back_count = send_back_count + 1, auto_close_at = NULL, updated_at = @now
 WHERE id = @id;
 
+-- name: TouchTicket :exec
+-- CR-059: a progress update changes no status but is activity, so S06 (updatedAt:desc) brings the job up.
+UPDATE repair.tickets SET updated_at = @now WHERE id = @id;
+
 -- name: HandOverTicket :exec
--- F05 (BR-F05-1/3): the same team-handled ticket goes back to the technician, waiting for the assessment.
+-- F05 (BR-F05-1/3): the same team ticket (closed by the team, or still open - CR-079) goes back to the technician, waiting for the assessment.
+-- CR-072: back in the queue → the 24 h assessment reminder counts again from now.
 UPDATE repair.tickets
-SET status = 'in_progress', closed_reason = NULL, closed_at = NULL, updated_at = @now
+SET status = 'in_progress', closed_reason = NULL, closed_at = NULL, assess_reminded_at = NULL, updated_at = @now
+WHERE id = @id;
+
+-- name: TeamCloseTicket :exec
+-- CR-079: the lead who opened a team job (or an Admin) closes it with what the team did + after photos (the event).
+UPDATE repair.tickets
+SET status = 'closed', closed_reason = 'team_handled', closed_at = @now, updated_at = @now
 WHERE id = @id;
 
 -- name: AutoCloseDueTickets :many
@@ -299,9 +378,11 @@ SET status = 'closed', closed_reason = 'auto_closed', closed_at = @now, auto_clo
 WHERE status = 'resolved' AND auto_close_at <= @now
 RETURNING id;
 
--- name: InsertAutoClosedEvents :exec
+-- name: InsertAutoClosedEvents :many
+-- CR-063: returns the events so maintenance can queue their e-mails.
 INSERT INTO repair.ticket_events (ticket_id, type, created_at)
-SELECT unnest(@ticket_ids::uuid[]), 'auto_closed', @now;
+SELECT unnest(@ticket_ids::uuid[]), 'auto_closed', @now
+RETURNING id, ticket_id;
 
 -- name: ListRecentPlaces :many
 -- "ที่เคยแจ้ง" (#28, CR-008, CR-014): the reporter's last 3 distinct rooms on active buildings / floors / rooms;
@@ -339,7 +420,7 @@ SELECT t.id, t.reporter_id, t.status,
              ELSE @spot::text = '' OR lower(regexp_replace(btrim(coalesce(t.location_detail, '')), '\s+', ' ', 'g')) = @spot::text
         END)::boolean AS blocks_report
 FROM repair.tickets t
-WHERE t.status IN ('in_progress', 'resolved')
+WHERE t.status IN ('in_progress', 'team_working', 'resolved')
   AND t.category_id = @category_id AND t.floor_id = @floor_id
   AND (t.room_id = @room_id
        OR (t.room_id IS NULL AND lower(btrim(t.location_detail)) =
@@ -355,17 +436,20 @@ ON CONFLICT (ticket_id, user_id) DO NOTHING;
 
 -- name: ListTechnicians :many
 -- #36 (CR-034): everyone whose role has `repair.ticket.work`; super_admin has every key in code (BR-F25-1).
+-- CR-068: demo users only while the role switcher is on (platform.demo_users_visible()).
 SELECT st.id, st.name, st.role_name
 FROM repair.staff st
-WHERE st.role_key = 'super_admin' OR EXISTS (
+JOIN platform.users u ON u.id = st.id
+WHERE (NOT u.is_demo OR platform.demo_users_visible()) AND (st.role_key = 'super_admin' OR EXISTS (
     SELECT 1 FROM platform.role_permissions rp JOIN platform.roles r ON r.id = rp.role_id
-    WHERE r.key = st.role_key AND rp.permission = 'repair.ticket.work')
+    WHERE r.key = st.role_key AND rp.permission = 'repair.ticket.work'))
 ORDER BY st.name COLLATE "th-x-icu", st.id;
 
 -- name: IsTechnician :one
 -- #9 (CR-034): the picked assignee still has `repair.ticket.work` (same rule as ListTechnicians).
 SELECT EXISTS (
     SELECT 1 FROM repair.staff st
-    WHERE st.id = @id AND (st.role_key = 'super_admin' OR EXISTS (
+    JOIN platform.users u ON u.id = st.id
+    WHERE st.id = @id AND (NOT u.is_demo OR platform.demo_users_visible()) AND (st.role_key = 'super_admin' OR EXISTS (
         SELECT 1 FROM platform.role_permissions rp JOIN platform.roles r ON r.id = rp.role_id
         WHERE r.key = st.role_key AND rp.permission = 'repair.ticket.work')))::boolean;

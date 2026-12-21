@@ -1,5 +1,8 @@
 "use client";
 
+import { BackButton } from "@/components/shared/back-button";
+import { appPath } from "@/lib/app-path";
+
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -99,7 +102,7 @@ export function LabelsScreen() {
       if (v) params.set(k, v);
       else params.delete(k);
     }
-    window.history.replaceState(null, "", `${pathname}${params.size ? `?${params}` : ""}`);
+    window.history.replaceState(null, "", appPath(`${pathname}${params.size ? `?${params}` : ""}`));
   }
 
   useEffect(() => {
@@ -224,15 +227,7 @@ export function LabelsScreen() {
 
   const heading = (
     <>
-      <nav aria-label="breadcrumb" className="mb-3 text-[13px] text-muted-foreground">
-        <ol className="flex flex-wrap items-center gap-1">
-          <li>ตั้งค่าระบบ</li>
-          <li aria-hidden><ChevronRight className="size-3.5" /></li>
-          <li><Link href={SETTINGS_HOME} className="rounded-sm text-primary outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/30">สถานที่และอุปกรณ์</Link></li>
-          <li aria-hidden><ChevronRight className="size-3.5" /></li>
-          <li aria-current="page" className="font-medium text-foreground">พิมพ์ป้าย QR</li>
-        </ol>
-      </nav>
+      <BackButton href={SETTINGS_HOME} className="-ml-2.5 mb-2" />
       <SettingsHeading {...LABELS_HEADING} />
     </>
   );

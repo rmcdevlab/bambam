@@ -45,6 +45,7 @@
   --gold: #E09B0C;                   /* rating stars only */
   /* step colours: S07 status band, action card, badges — each ≥ 4.5:1 on its own 10% tint */
   --status-new: #8C6600;             /* รับเรื่อง: deep yellow (CR-018), 5.2:1 on white, 4.6:1 on its tint */
+  --status-awaiting-date: #6941C6;   /* รอประเมินงาน (CR-081): started without an expected date; violet, 6.0:1 on white */
   --status-in-progress: #2741FA;     /* กำลังซ่อม */
   --status-rework: #B42318;          /* กำลังแก้ไขตามที่ส่งกลับ */
   --status-resolved: #B93D0A;        /* ซ่อมเสร็จ รอให้คะแนน */
@@ -65,44 +66,9 @@
   --mascot-edge: #7D9EB9;
 }
 
-/* Theme "โทนสบายตา" (D-069), built from the owner's palette #2741FA · #C5CBD3 · #8CBCB9 · #DDA448.
-   The blue stays the only action colour. The pale sage and mustard fail text contrast on white (2.1:1, 2.2:1), so
-   their deep shades carry text and icons (sage #2C6B67 6.2:1, mustard #8A5A12 5.9:1) and the pale ones only tint.
-   Meaning per hue: blue = act / in progress · mustard = needs you (rating, review) · sage = done · slate = waiting. */
-:root[data-theme="calm"] {
-  --background: #F3F5F7;
-  --foreground: #1B2430;
-  --card-foreground: #1B2430;
-  --popover-foreground: #1B2430;
-  --secondary: #ECEFFE;
-  --accent: #ECEFFE;
-  --muted: #EEF1F4;
-  --muted-foreground: #566273;      /* 6.2:1 on white */
-  --border: #E1E5EA;
-  --input: #B0B8C3;                 /* from #C5CBD3, darkened so fields read as fields */
-  --sidebar-foreground: #1B2430;
-  --sidebar-accent: #ECEFFE;
-  --sidebar-border: #E1E5EA;
-
-  --success: #2C6B67;               /* deep sage */
-  --warning: #94600F;               /* deep mustard */
-  --attention: #8A5A12;             /* "needs you": review banner, ตรวจงาน button */
-  --gold: #C08A2E;                  /* stars, 3:1 on white */
-  --status-new: #7F6A00;            /* รับเรื่อง: olive yellow (CR-018), 5.3:1 on white */
-  --status-in-progress: #2741FA;
-  --status-rework: #B2410E;
-  --status-resolved: #8A5A12;       /* รอประเมินตรวจงาน */
-  --status-closed: #2C6B67;
-  --svc-repair: #C9822B;
-  --svc-car: #3D8A84;
-  --svc-room: #2F7FB0;
-  --mascot-blue: #AEC2D1;
-  --mascot-sage: #A3BFB9;
-  --mascot-warm: #CDBB9E;
-  --mascot-edge: #7D999F;
-}
-
 @theme inline {
+  /* repair CR-066: the transfer bell rings on the first Home visit while jobs wait to be accepted. */
+  --animate-bell-ring: bell-ring 1.2s ease-in-out 2;
   --font-sans: var(--font-anuphan);
   --font-heading: var(--font-anuphan); /* Prompt dropped by CR-008 */
 
@@ -144,6 +110,7 @@
   --color-attention: var(--attention);
   --color-gold: var(--gold);
   --color-status-new: var(--status-new);
+  --color-status-awaiting-date: var(--status-awaiting-date);
   --color-status-in-progress: var(--status-in-progress);
   --color-status-rework: var(--status-rework);
   --color-status-resolved: var(--status-resolved);
@@ -182,23 +149,24 @@
   color: var(--c);
 }
 
-/* CR-035: the white tiger always sits on a solid primary panel (S06 tracking treatment, replaces the CR-029
-   blob backdrops). Inside the panel focus rings turn white and shared buttons flip to the blue surface. */
+/* CR-035: the mascot (snow leopard since D-181) always sits on a solid primary panel (S06 tracking treatment, replaces the CR-029
+   blob backdrops). Inside the panel focus rings turn white and shared buttons flip to the blue surface. A Button used as a
+   Radix trigger (`asChild`, e.g. S07 โยกงาน) carries the trigger's data-slot instead of "button", so both are matched. */
 .mascot-image { filter: drop-shadow(0 3px 4px rgb(10 18 60 / 28%)); }
 .mascot-panel :is(a, button):focus-visible { outline: 3px solid var(--primary-foreground); outline-offset: 2px; }
-.mascot-panel [data-slot="button"][data-variant="default"] { background: var(--primary-foreground); color: var(--primary); }
-.mascot-panel [data-slot="button"][data-variant="default"]:hover { background: var(--secondary); }
-.mascot-panel [data-slot="button"][data-variant="outline"] {
+.mascot-panel :is([data-slot="button"], [data-slot$="-trigger"])[data-variant="default"] { background: var(--primary-foreground); color: var(--primary); }
+.mascot-panel :is([data-slot="button"], [data-slot$="-trigger"])[data-variant="default"]:hover { background: var(--secondary); }
+.mascot-panel :is([data-slot="button"], [data-slot$="-trigger"])[data-variant="outline"] {
   background: transparent;
   border-color: color-mix(in srgb, var(--primary-foreground) 45%, transparent);
   color: var(--primary-foreground);
   box-shadow: none;
 }
-.mascot-panel [data-slot="button"][data-variant="outline"]:hover { background: color-mix(in srgb, var(--primary-foreground) 14%, transparent); }
-.mascot-panel [data-slot="button"][data-variant="link"] { color: var(--primary-foreground); text-decoration: underline; text-underline-offset: 4px; }
+.mascot-panel :is([data-slot="button"], [data-slot$="-trigger"])[data-variant="outline"]:hover { background: color-mix(in srgb, var(--primary-foreground) 14%, transparent); }
+.mascot-panel :is([data-slot="button"], [data-slot$="-trigger"])[data-variant="link"] { color: var(--primary-foreground); text-decoration: underline; text-underline-offset: 4px; }
 
 /* CR-047 — S06 hero, ported from output/repair-hero/index.html (v2: character sprite). Nothing is loaded from output/:
-   the sprite is /brand/bam-mascot-actions-white.webp (4 × 3 poses). Layout follows the banner width (container
+   the sprite is /brand/bam-leopard-actions.webp (4 × 3 poses). Layout follows the banner width (container
    queries): full >= 1110px, compact 3 columns 728–1109px, stacked below 728px. The sequence (repair-hero.tsx) plays
    once: walk in → turn → wave + speech bubble → present (button highlight) → attentive pose, with no held beat
    before the end. Off under prefers-reduced-motion (static attentive pose + bubble). */
@@ -223,7 +191,7 @@
 .rh-body { position: relative; width: 224px; height: 224px; display: grid; justify-items: center; }
 .rh-still { height: 100%; filter: drop-shadow(0 8px 6px rgb(16 37 164 / 17%)); }
 .rh-still .mascot-frame { display: block; height: 100% !important; width: auto !important; aspect-ratio: 397 / 560; }
-.rh-sprite { display: none; width: 100%; height: 100%; background-image: url("/brand/bam-mascot-actions-white.webp"); background-size: 400% 300%; background-position: 100% 100%; background-repeat: no-repeat; filter: drop-shadow(0 8px 6px rgb(16 37 164 / 17%)); }
+.rh-sprite { display: none; width: 100%; height: 100%; background-image: url("../../public/brand/bam-leopard-actions.webp"); background-size: 400% 300%; background-position: 100% 100%; background-repeat: no-repeat; filter: drop-shadow(0 8px 6px rgb(16 37 164 / 17%)); }
 .repair-hero.rh-art-ready .rh-still { display: none; }
 .repair-hero.rh-art-ready .rh-sprite { display: block; }
 .rh-speech {
@@ -250,6 +218,8 @@
 .rh-report::after { content: ""; position: absolute; inset: -60% auto -60% -80%; width: 45%; background: linear-gradient(105deg, transparent, rgb(223 229 255 / 56%), transparent); transform: skewX(-20deg); transition: left 650ms ease; pointer-events: none; }
 .rh-team { min-height: 52px; padding: 12px 22px; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid rgb(255 255 255 / 35%); border-radius: 15px; color: var(--primary-foreground); font-size: 16px; font-weight: 600; transition: background 180ms ease; outline: none; }
 .rh-team:hover { background: rgb(255 255 255 / 10%); }
+/* owner 2026-12-07: บันทึกงานที่ทีมแก้แล้ว stays on one line — tighter padding / gap / icons, no wrapping */
+.rh-team { padding: 12px 14px; gap: 8px; font-size: 15px; } .rh-team .rh-icon { width: 20px; height: 20px; } .rh-team span { white-space: nowrap; }
 .rh-report:focus-visible, .rh-team:focus-visible { outline: 3px solid #99e8d3; outline-offset: 5px; }
 .rh-icon { width: 22px; height: 22px; flex: none; }
 .rh-arrow { transition: transform 220ms ease; }
@@ -257,11 +227,11 @@
 
 @container (min-width: 1500px) { .repair-hero { grid-template-columns: 230px minmax(0, 1fr) 304px; gap: 34px; } }
 @container (max-width: 1109px) and (min-width: 728px) {
-  .repair-hero { min-height: 310px; grid-template-columns: 165px minmax(0, 1fr) 245px; gap: 20px; padding: 28px; }
+  .repair-hero { min-height: 310px; grid-template-columns: 165px minmax(0, 1fr) 270px; gap: 20px; padding: 28px; }
   .rh-stage { height: 252px; } .rh-body { width: 190px; height: 190px; } .rh-halo { width: 168px; height: 168px; }
   .rh-speech { top: 18px; left: 22px; width: 178px; font-size: 13px; }
   .rh-title { font-size: 30px; } .rh-hl-end { display: table; }
-  .rh-card { padding: 18px; } .rh-report { padding: 15px; font-size: 17px; } .rh-team { padding: 12px 15px; font-size: 15px; }
+  .rh-card { padding: 14px; } .rh-report { padding: 15px; font-size: 17px; } .rh-team { padding: 12px; gap: 8px; font-size: 14px; }
   .rh-subtitle { font-size: 14px; } .rh-eyebrow { font-size: 12px; padding: 4px 9px; }
 }
 @container (max-width: 727px) {
@@ -358,9 +328,8 @@
   }
 }
 
-/* CR-055 — S29 hero, ported from output/admin-home-v3/index.html with the owner changes of 2026-11-18: BAM does not
-   walk, no replay / motion buttons, the greeting bubble sits beside BAM, slower sequence (admin-hero.tsx). Sprites:
-   /brand/bam-mascot-actions-white.webp (wave) and /brand/bam-mascot-blueprint-white.webp (read, present, neutral).
+/* CR-055 / CR-060 amendment — full-character BAM frames: wave, briefly read, present the problem plan.
+   No walking or replay controls. One cleared canvas replaces each pose without dissolves or trailing silhouettes.
    Sizes follow the hero width (container queries): small at 440px and below. */
 .admin-hero {
   container-type: inline-size;
@@ -387,23 +356,8 @@ button.ah-pill:focus-visible { outline: 3px solid #f3bc69; outline-offset: 3px; 
 .ah-actor { position: absolute; left: 0; top: 14px; width: 220px; height: 220px; z-index: 4; pointer-events: none; }
 .ah-shadow { position: absolute; bottom: 0; left: 25%; width: 50%; height: 10px; border-radius: 50%; background: rgb(14 28 150 / 55%); filter: blur(2px); }
 .ah-still { position: absolute; inset: 0; display: flex; align-items: flex-end; justify-content: center; }
-.ah-art { position: absolute; inset: 0; transform-origin: 50% 90%; }
-.ah-art.ah-reading { animation: ah-read 1.5s ease-in-out 1; }
-.ah-body { position: absolute; inset: 0; transform-origin: 50% 92%; }
-.ah-pose { position: absolute; inset: 0; background-repeat: no-repeat; opacity: 0; will-change: opacity; }
-.ah-sign {
-  position: absolute; left: 29px; top: 93px; width: 161px; height: 88px; padding: 5px;
-  color: var(--foreground); background: var(--card); border: 3px solid color-mix(in srgb, var(--primary) 18%, var(--card)); border-radius: 5px;
-  box-shadow: 0 3px 5px rgb(23 32 51 / 19%); opacity: 0; transform: perspective(500px) rotateX(-80deg) scale(0.7); transform-origin: 50% 0;
-  transition: transform 400ms ease, opacity 220ms ease;
-}
-.ah-sign.ah-sign-up { opacity: 1; transform: none; }
-.ah-sign::before, .ah-sign::after { content: ""; position: absolute; top: 20px; width: 15px; height: 23px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); box-shadow: 0 2px 3px rgb(20 32 51 / 13%); }
-.ah-sign::before { left: -10px; } .ah-sign::after { right: -10px; }
-.ah-sign-art { height: 50px; display: flex; }
-.ah-sign-art > div { width: 50%; }
-.ah-sign strong { display: block; margin-top: 3px; text-align: center; font-size: 9px; line-height: 1.4; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ah-sign svg, .ah-visual svg { display: block; width: 100%; height: 100%; }
+.ah-frames { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.ah-visual svg { display: block; width: 100%; height: 100%; }
 
 /* speech: beside BAM's head while greeting (owner: closer, so it reads as BAM talking); a short note under the card after */
 .ah-speech {
@@ -462,9 +416,6 @@ button.ah-pill:focus-visible { outline: 3px solid #f3bc69; outline-offset: 3px; 
 @container (max-width: 440px) {
   .ah-top { padding: 0 14px; } .ah-top h2 { font-size: 12px; gap: 6px; } .ah-pill { font-size: 10px; padding: 4px 7px; }
   .ah-actor { top: 34px; width: 156px; height: 156px; }
-  .ah-sign { left: 20px; top: 66px; width: 115px; height: 65px; padding: 4px; }
-  .ah-sign-art { height: 34px; } .ah-sign strong { font-size: 7px; }
-  .ah-sign::before, .ah-sign::after { width: 11px; height: 17px; top: 14px; }
   .ah-speech { left: 136px; top: 34px; width: calc(100% - 138px); padding: 11px 12px; }
   .ah-speech::before { top: 24px; }
   .ah-speech h3 { font-size: 13.5px; } .ah-speech p { font-size: 11.5px; } .ah-caption { font-size: 10px; }
@@ -472,5 +423,14 @@ button.ah-pill:focus-visible { outline: 3px solid #f3bc69; outline-offset: 3px; 
   .ah-board-head { padding: 9px 9px 6px; font-size: 10px; } .ah-board-copy { padding: 7px 9px 9px; }
   .ah-board-copy h3 { font-size: 12.5px; } .ah-board-copy p { font-size: 10px; } .ah-go { font-size: 12px; padding: 7px 10px; }
 }
-@keyframes ah-read { 0%, 100% { transform: rotate(0) translateY(0); } 35% { transform: rotate(-2deg) translateY(3px); } 65% { transform: rotate(1deg) translateY(1px); } }
 @media (prefers-reduced-motion: reduce) { .admin-hero *, .admin-hero *::before, .admin-hero *::after { animation: none !important; transition: none !important; } }
+
+/* repair CR-066: transfer bell swing (pivot at the top of the bell). */
+@keyframes bell-ring {
+  0%, 60%, 100% { transform: rotate(0deg); }
+  8% { transform: rotate(16deg); }
+  18% { transform: rotate(-14deg); }
+  28% { transform: rotate(10deg); }
+  38% { transform: rotate(-8deg); }
+  48% { transform: rotate(4deg); }
+}

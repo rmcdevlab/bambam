@@ -1,5 +1,7 @@
 "use client";
 
+import { appPath } from "@/lib/app-path";
+
 import { createElement, useEffect, useState } from "react";
 import { AlertCircle, AlertTriangle, ArrowDown, ArrowUp, ChevronRight, Info, MoreHorizontal, Pencil, Plus, Power, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -19,6 +21,7 @@ import { ConfirmDialog, type Confirm } from "../confirm-dialog";
 import { SettingsHeading } from "../settings-heading";
 import { errorCode, GENERIC_ERROR, panelClass } from "../settings-ui";
 import { CategoryDialog, SymptomDialog } from "./category-dialogs";
+import { CategoryAdminsSection } from "./category-admins";
 
 // S22 หมวดงานและอาการ (F27; spec screens/S22-categories.md + CR-001 block; design CR-001-admin-settings.html#categories).
 // Route `/settings/categories` (first category) · `/settings/categories/{id}` (that category, replace on select).
@@ -93,7 +96,7 @@ export function CategoriesScreen({ categoryId }: { categoryId?: string }) {
 
   function select(id: string) {
     setSelectedId(id);
-    window.history.replaceState(null, "", `/settings/categories/${id}`);
+    window.history.replaceState(null, "", appPath(`/settings/categories/${id}`));
     // phones stack the panels: bring the chosen category's symptoms into view
     if (!window.matchMedia(DESKTOP_QUERY).matches) window.requestAnimationFrame(() => document.getElementById("category-detail")?.scrollIntoView({ block: "start", behavior: "smooth" }));
   }
@@ -161,7 +164,7 @@ export function CategoriesScreen({ categoryId }: { categoryId?: string }) {
           await deleteCategory(c.id);
           toast.success(`ลบ "${c.name}" แล้ว`);
           setSelectedId(undefined);
-          window.history.replaceState(null, "", "/settings/categories");
+          window.history.replaceState(null, "", appPath("/settings/categories"));
           await reloadCategories();
         } catch (err) {
           failed(err, reloadCategories);
@@ -273,6 +276,7 @@ export function CategoriesScreen({ categoryId }: { categoryId?: string }) {
                     <span className={cn("block text-sm font-semibold", c.id === selected?.id && "text-primary")}>{c.name}</span>
                     <span className={cn("block text-xs", c.activeSymptomCount === 0 && !c.isOther ? "text-warning" : "text-muted-foreground")}>
                       {c.activeSymptomCount === 0 && !c.isOther ? "ไม่มีอาการ" : `${c.activeSymptomCount} อาการ`}
+                      {!!c.adminCount && ` · Admin ${c.adminCount}`}
                       {!c.isActive && " · ปิดใช้งาน"}
                     </span>
                   </span>
@@ -331,6 +335,8 @@ export function CategoriesScreen({ categoryId }: { categoryId?: string }) {
                     ))
                   )}
                 </p>
+                {/* repair CR-065: who gets this category's ticket e-mail */}
+                <CategoryAdminsSection category={selected} onSaved={() => { reloadCategories().catch(() => undefined); }} />
               </div>
 
               <div className="flex items-center gap-2 border-b px-4 py-3 lg:px-5">

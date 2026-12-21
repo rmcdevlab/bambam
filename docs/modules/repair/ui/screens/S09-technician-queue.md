@@ -18,7 +18,7 @@ Status: APPROVED (2026-10-14) · CR-024 applied 2026-10-26 (block below)
 
 > **CR-015 (approved 2026-10-19):** the list is ordered **oldest report first** (`sort=createdAt:asc`), not by priority; the priority chip on each row stays as information. Replaces 'most urgent first' below.
 
-> **CR-009 (approved 2026-10-18):** tabs `รับเรื่อง` (`awaiting_assessment`) · `กำลังดำเนินการ` (`in_repair`, `reworking` — row badge `ส่งกลับให้แก้`) · `รอประเมินตรวจงาน` (`awaiting_rating`).
+> **CR-009 (approved 2026-10-18):** tabs `รับเรื่อง` (`awaiting_assessment`) · `กำลังดำเนินการ` (`in_repair`, `reworking` — row badge `ส่งกลับให้แก้`) · `รอประเมินความพึงพอใจ` (`awaiting_rating`).
 
 
 > **CR-008 (approved 2026-10-16):** restyle to the new tokens; copy `รอประเมิน` → `รอช่างรับเรื่อง`, `รอผู้แจ้งประเมิน` → `รอผู้แจ้งให้คะแนน`, `ประเมินงาน` → `รับเรื่อง`. A "วันนี้" list is a later proposal (CR-008 open question 12).

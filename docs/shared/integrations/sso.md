@@ -9,6 +9,8 @@ Approved 2026-11-19. All auth/session behavior is implemented by `frontend/src/s
 
 ## Provider
 
+Local API mode calls RMC SSO directly using the local private SSO_* configuration: signed state/PKCE, code exchange, ID-token validation, UserInfo and logout all run through the local server/provider flow. The local server stores provider tokens only in process memory and gives the browser an opaque httpOnly session cookie. Only data reads go to production, with a server-only API key plus SSO identity proof; production validates the proof and loads the authenticated person's BAMBAM role/visibility, with no fixed-user fallback. There are no BAMBAM production auth exchange/revocation endpoints. Local PostgreSQL and role switching remain disabled. Production read authorization must support this proof format before per-user data loads; local SSO itself is independent of that rollout. See deploy/AOK.md. (CR-086, owner correction 2026-12-11)
+
 RMC SSO · OIDC Authorization Code Flow + PKCE (S256 only) · confidential client (`client_secret_post`).
 Upstream identity providers allowed: Microsoft Azure, LINE (no default provider).
 The application creates its **own** session after validating tokens; internal APIs use that session.
@@ -67,6 +69,8 @@ Remove the exception once RMC SSO moves to JWKS/RS256 with `iss` always present 
 | `EMAIL` | `email` | |
 | `DEPARTMENT`, `DIVISION` | `department`, `division` | shown on profile and tickets |
 | `POSITION_TH` | `position_th` | shown on profile |
+| `COSTCENTER_PAYMENT` | `platform.user_booking_defaults.cost_center` | Fill missing Cost Center only in verified login/profile synchronization; preserve existing/imported values and phone. Match by authenticated email; missing/blank/non-string claims leave it empty without failing login. Implemented in Stage 1B. (car_booking CR-031, CR-032) |
+| `picture` (OIDC, `profile` scope) | `picture_url` | owner 2026-12-11: avatar in the navbar, profile, S03 summary and S25 users; kept only as an https URL (≤ 2048) or a png/jpeg/webp/gif data URI (≤ 200 kB), else null → initials |
 | `LINE_USER_ID` | ✏️ store only if LINE notifications are approved | personal data — do not store "just in case" |
 | (role) | **not from SSO** → `platform.user_roles` | first login = `employee`; others set by seed (phase 1) then admin (F15) |
 
