@@ -96,7 +96,7 @@ export function settingsMenu(me: Me): SettingsMenuGroup[] {
       items: services.length
         ? [
             ...services,
-            { label: "การจองรถ", section: "car", href: "/car-booking", soon: true },
+            { label: "การจองรถ", section: "car", href: "/car-booking/admin/vehicles" },
             { label: "การจองห้องประชุม", section: "room", href: "/room-booking", soon: true },
           ]
         : [],

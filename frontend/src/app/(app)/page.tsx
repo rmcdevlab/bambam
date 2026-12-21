@@ -1,9 +1,12 @@
 "use client";
+import { useEffect, useState } from "react";
 
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { IBM_Plex_Sans_Thai } from "next/font/google";
 import { ArrowRight, Sparkles, Wrench } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { Car } from "lucide-react";
 import { Mascot } from "@/components/shared/mascot";
 import { useCurrentUser } from "@/components/shared/me-provider";
 import { SERVICES } from "@/components/shared/service-icon";
@@ -68,7 +71,7 @@ function EmployeeHome() {
           aria-label="บริการสำหรับคุณ"
           className={cn(
             "mx-auto grid items-start gap-2.5 px-1 pt-2 pb-4 lg:gap-3 lg:px-2 lg:pt-2.5 lg:pb-5",
-            count === 3 ? "max-w-[1072px] grid-cols-2 lg:grid-cols-3" : count === 2 ? "max-w-3xl grid-cols-1 lg:grid-cols-2" : "max-w-sm grid-cols-1",
+            count === 3 ? "max-w-[1072px] grid-cols-1 lg:grid-cols-3" : count === 2 ? "max-w-3xl grid-cols-1 lg:grid-cols-2" : "max-w-sm grid-cols-1",
           )}
         >
           {repair && <RepairCard report={report} href={report ? "/repair/new" : repairHome(me)} wide={count === 3} />}
@@ -96,7 +99,7 @@ function RepairCard({ report, href, wide }: { report: boolean; href: string; wid
       aria-labelledby="repair-title"
       className={cn(
         "relative z-2 min-w-0 overflow-hidden rounded-2xl bg-primary text-primary-foreground shadow-[0_8px_18px_color-mix(in_srgb,var(--primary)_12%,transparent)] lg:rounded-[18px]",
-        wide && "col-span-2 lg:col-span-1",
+        wide && "lg:col-span-1",
       )}
     >
       <div className={cn(CARD_BODY, "h-56 p-5")}>
@@ -135,28 +138,96 @@ function SoonCard({ service, tilt, phoneTilt }: { service: SoonService; tilt: bo
   return (
     <article
       aria-labelledby={`${service}-title`}
-      style={{ "--c": color, background: "color-mix(in srgb, var(--c) 10%, var(--card))" } as CSSProperties}
+      style={service === "car" ? undefined : ({ "--c": color, background: "color-mix(in srgb, var(--c) 10%, var(--card))" } as CSSProperties)}
       className={cn(
         "relative z-1 min-w-0 overflow-hidden rounded-2xl lg:rounded-[18px]",
-        service === "car" && "lg:-order-1",
-        phoneTilt && (service === "car" ? "mt-1 -rotate-2" : "mt-1 rotate-2"),
+        service === "car" && "bg-gradient-to-br from-[#1d39f5] via-[#2741fa] to-[#3f5efb] text-white shadow-[0_8px_18px_rgba(39,65,250,0.25)] lg:-order-1",
+        phoneTilt && service !== "car" && "mt-1 rotate-2",
         tilt && (service === "car" ? "lg:mt-0 lg:translate-y-[13px] lg:-rotate-4" : "lg:mt-0 lg:translate-y-[13px] lg:rotate-4"),
       )}
     >
-      <div className={cn(CARD_BODY, "h-50 p-4")}>
-        <p className="flex items-center gap-2.5 text-xs text-muted-foreground">
-          <span className="truncate">{label}</span>
-          <span className="hidden shrink-0 items-center gap-1.5 lg:inline-flex"><span aria-hidden className="size-1.25 rounded-full bg-current" />เร็วๆ นี้</span>
-        </p>
-        <h2 id={`${service}-title`} className={cn(CARD_TITLE, "mt-2 text-[17px] leading-[1.45]")}>{SOON[service].title}</h2>
-        <p className={cn(CARD_HINT, "mt-0.5 text-xs text-muted-foreground lg:mt-1 lg:text-[13px]")}>{SOON[service].hint}</p>
-        <ServiceArt service={service} />
-        <Button disabled aria-label={`${label} ยังไม่เปิดให้บริการ`} className={cn(CARD_ACTION, "inset-x-3 bottom-3 h-9 px-1 text-xs lg:inset-x-auto lg:h-10 lg:px-3.5 lg:text-[13px]", "bg-card/80 text-muted-foreground disabled:opacity-100")}>
-          <span className="lg:hidden">เร็วๆ นี้</span>
-          <span className="hidden lg:inline">ยังไม่เปิดให้บริการ</span>
-        </Button>
+      <div className={cn(CARD_BODY, service === "car" ? "h-56 p-5" : "h-50 p-4")}>
+        {service === "car" ? (
+          <>
+            <p className="flex items-center gap-1.5 text-xs text-white/85">
+              <Car className="size-4 shrink-0" aria-hidden />
+              <span className="truncate">{label}</span>
+            </p>
+            <h2 id={`${service}-title`} className={cn(CARD_TITLE, "mt-3 text-[23px] leading-[1.4] text-white lg:max-w-[68%]")}>
+              จะไปไหน<br />บอก BAMBAM
+            </h2>
+            <p className={cn(CARD_HINT, "text-white/85 lg:max-w-[50%]")}>
+              บริการจองรถ<br />ส่วนกลาง
+            </p>
+            <img
+              src="/brand/bam-leopard-findcar-removebg-preview.png"
+              alt="จองรถ"
+              className="pointer-events-none absolute right-3 bottom-1 -z-1 h-46 w-auto object-contain lg:right-1 lg:bottom-2 lg:h-54"
+            />
+            <Button
+              asChild
+              variant="white"
+              className={cn(
+                CARD_ACTION,
+                "bottom-5 left-5 bg-white text-[#2741fa] shadow-md hover:bg-indigo-50",
+              )}
+            >
+              <Link href="/car-booking">
+                จองรถ
+                <ArrowRight className="size-4 text-[#2741fa]" aria-hidden />
+              </Link>
+            </Button>
+          </>
+        ) : (
+          <>
+            <p className="flex items-center gap-2.5 text-xs text-muted-foreground">
+              <span className="truncate">{label}</span>
+              <span className="hidden shrink-0 items-center gap-1.5 lg:inline-flex"><span aria-hidden className="size-1.25 rounded-full bg-current" />เร็วๆ นี้</span>
+            </p>
+            <h2 id={`${service}-title`} className={cn(CARD_TITLE, "mt-2 text-[17px] leading-[1.45]")}>{SOON[service].title}</h2>
+            <p className={cn(CARD_HINT, "mt-0.5 text-xs text-muted-foreground lg:mt-1 lg:text-[13px]")}>{SOON[service].hint}</p>
+            <ServiceArt service={service} />
+            <Button disabled aria-label={`${label} ยังไม่เปิดให้บริการ`} className={cn(CARD_ACTION, "inset-x-3 bottom-3 h-9 px-1 text-xs lg:inset-x-auto lg:h-10 lg:px-3.5 lg:text-[13px]", "bg-card/80 text-muted-foreground disabled:opacity-100")}>
+              <span className="lg:hidden">เร็วๆ นี้</span>
+              <span className="hidden lg:inline">ยังไม่เปิดให้บริการ</span>
+            </Button>
+          </>
+        )}
       </div>
+      {service === "car" && <HomeBookingsStrip />}
     </article>
+  );
+}
+
+function HomeBookingsStrip() {
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("bambam.carBooking.bookings") || sessionStorage.getItem("bambam.carBooking.bookings") || "[]";
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) setCount(parsed.length);
+    } catch { }
+  }, []);
+
+  return (
+    <Link
+      href="/car-booking"
+      className="block border-t border-white/15 bg-black/10 px-4 py-3 text-white transition hover:bg-black/15 lg:px-6"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="text-[13px] font-semibold">รายการของฉัน</span>
+          <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-white/20 px-1.5 text-xs font-semibold text-white">
+            {count}
+          </span>
+        </div>
+        <ChevronRight className="size-4 text-white/80" aria-hidden />
+      </div>
+      <p className="mt-1 text-xs text-white/75">
+        {count === 0 ? "ยังไม่มีรายการจองรถ" : `มีรายการจองทั้งหมด ${count} รายการ`}
+      </p>
+    </Link>
   );
 }
 
