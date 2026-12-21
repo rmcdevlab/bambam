@@ -146,8 +146,10 @@ test.describe("CR-076 SLA = expected date", () => {
       await expect(page).toHaveURL(/\/settings\/email#sla-reminder$/);
       const section = page.locator("#sla-reminder");
       await expect(section.getByRole("heading", { name: "แจ้งเตือนตาม SLA (วันที่คาดว่าจะเสร็จ)" })).toBeVisible();
-      await expect(section.getByRole("list", { name: "เงื่อนไขการส่งอีเมลแจ้งเตือน SLA" }).getByRole("listitem")).toHaveCount(5);
+      // Owner 2026-12-21: six steps — the CR-093 รอประเมินงาน reminder sits between รับเรื่อง + 1 วัน and T − 1.
+      await expect(section.getByRole("list", { name: "เงื่อนไขการส่งอีเมลแจ้งเตือน SLA" }).getByRole("listitem")).toHaveCount(6);
       await expect(section.getByText("ยังไม่เริ่มดำเนินการเกิน 1 วัน", { exact: true })).toBeVisible();
+      await expect(section.getByText("รอประเมินงาน", { exact: true })).toBeVisible();
       await expect(section.getByText("แจ้งเตือนช่าง Admin ผู้ดูแล และ CC เกินกำหนด SLA ของหมวดงาน")).toBeVisible();
       await page.goto("/settings/sla");
       await expect(page.getByRole("heading", { name: "ตั้งค่า SLA", level: 1 })).toHaveCount(0);
