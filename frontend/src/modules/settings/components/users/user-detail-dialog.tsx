@@ -90,6 +90,8 @@ export function UserDetailDialog({ userId, revision, onOpenChange, onChangeRole 
               {([
                 ["รหัสพนักงาน", d.employeeCode],
                 ["อีเมล", d.email],
+                ["เบอร์โทร", (d as typeof d & { phone?: string | null }).phone ?? null],
+                ["Cost Center", (d as typeof d & { costCenter?: string | null }).costCenter ?? null],
                 ["แผนก", d.department],
                 ["ฝ่าย", d.division],
                 ["ตำแหน่ง", d.position],

@@ -832,7 +832,7 @@ export default function AdminVehiclesPage() {
       {/* 3D Parking Map Modal */}
       {mapVehicle && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4">
-          <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl">
+          <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl lg:h-[calc(100dvh-3rem)] lg:max-w-6xl">
             <div className="flex items-center justify-between border-b px-4 py-3">
               <div>
                 <h3 className="text-base font-bold text-foreground">

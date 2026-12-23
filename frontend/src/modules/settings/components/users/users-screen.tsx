@@ -193,24 +193,31 @@ export function UsersScreen() {
                 <tr className="bg-muted/50 text-left text-[13px] text-muted-foreground">
                   <th scope="col" className="px-5 py-3 font-medium">ผู้ใช้</th>
                   <th scope="col" className="px-3 py-3 font-medium">แผนก / ตำแหน่ง</th>
+                  <th scope="col" className="px-3 py-3 font-medium">เบอร์โทร</th>
+                  <th scope="col" className="px-3 py-3 font-medium">Cost Center</th>
                   <th scope="col" className="px-3 py-3 font-medium">Role</th>
                   <th scope="col" className="px-3 py-3 font-medium">เข้าใช้ล่าสุด</th>
                   <th scope="col" className="w-16 px-3 py-3"><span className="sr-only">ดูข้อมูล</span></th>
                 </tr>
               </thead>
               <tbody>
-                {list.items.map((u) => (
+                {list.items.map((u) => {
+                  const extra = u as typeof u & { phone?: string | null; costCenter?: string | null };
+                  return (
                   <tr key={u.id} className="border-t">
                     <td className="px-5 py-3"><Person u={u} self={u.id === me.id} /></td>
                     <td className="px-3 py-3">
                       <span className="block">{u.department ?? "—"}</span>
                       <span className="block text-xs text-muted-foreground">{u.position ?? ""}</span>
                     </td>
+                    <td className="px-3 py-3 whitespace-nowrap tabular-nums">{extra.phone ?? "—"}</td>
+                    <td className="px-3 py-3 whitespace-nowrap tabular-nums">{extra.costCenter ?? "—"}</td>
                     <td className="px-3 py-3"><RoleControl u={u} lock={lock(u)} onChange={() => setChanging(u)} /></td>
                     <td className="px-3 py-3 tabular-nums"><LastLogin iso={u.lastLoginAt} /></td>
                     <td className="px-3 py-3 text-right"><OpenButton u={u} onOpen={() => setParams({ user: u.id }, true)} /></td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
 
