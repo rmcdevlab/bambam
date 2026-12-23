@@ -7,10 +7,10 @@ import type { ClosedReason, CostType, OwnerAdmin, Priority, TicketCost, TicketSt
 export const STEP = {
   /** CR-079: a team job opened to close later. */
   team_working: { label: "ทีมกำลังแก้ไข", color: "bg-status-in-progress/10 text-status-in-progress", solid: "bg-status-in-progress", ring: "ring-status-in-progress/15" },
-  awaiting_assessment: { label: "รับเรื่อง", color: "bg-status-new/10 text-status-new", solid: "bg-status-new", ring: "ring-status-new/15" },
+  awaiting_assessment: { label: "รับเคส", color: "bg-status-new/10 text-status-new", solid: "bg-status-new", ring: "ring-status-new/15" },
   /** CR-081: started without an expected date, until the technician sets one. */
   awaiting_date: { label: "รอประเมินงาน", color: "bg-status-awaiting-date/10 text-status-awaiting-date", solid: "bg-status-awaiting-date", ring: "ring-status-awaiting-date/15" },
-  in_repair: { label: "กำลังดำเนินการ", color: "bg-status-in-progress/10 text-status-in-progress", solid: "bg-status-in-progress", ring: "ring-status-in-progress/15" },
+  in_repair: { label: "รับเรื่อง/กำลังดำเนินการ", color: "bg-status-in-progress/10 text-status-in-progress", solid: "bg-status-in-progress", ring: "ring-status-in-progress/15" },
   reworking: { label: "ส่งกลับให้แก้", color: "bg-status-rework/10 text-status-rework", solid: "bg-status-rework", ring: "ring-status-rework/15" },
   awaiting_rating: { label: "รอประเมินความพึงพอใจ", color: "bg-status-resolved/10 text-status-resolved", solid: "bg-status-resolved", ring: "ring-status-resolved/15" },
   closed: { label: "ปิดงานแล้ว", color: "bg-status-closed/10 text-status-closed", solid: "bg-status-closed", ring: "ring-status-closed/15" },

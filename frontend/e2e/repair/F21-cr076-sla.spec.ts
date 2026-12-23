@@ -142,13 +142,14 @@ test.describe("CR-076 SLA = expected date", () => {
       await page.getByRole("option").nth(1).click();
       await expect(filters.getByRole("button", { name: /^ล้างตัวกรองอาคาร$/ })).toBeVisible();
       await expect(filters.getByRole("button", { name: /^ชั้น:/ })).toBeEnabled();
-      await page.getByRole("link", { name: "SLA = วันที่คาดว่าจะเสร็จที่ช่างกำหนดในแต่ละงาน" }).click();
+      await page.getByRole("link", { name: /^SLA = รับเคสภายใน 24 ชม. ทำการ/ }).click(); // CR-095
       await expect(page).toHaveURL(/\/settings\/email#sla-reminder$/);
       const section = page.locator("#sla-reminder");
-      await expect(section.getByRole("heading", { name: "แจ้งเตือนตาม SLA (วันที่คาดว่าจะเสร็จ)" })).toBeVisible();
+      await expect(section.getByRole("heading", { name: "แจ้งเตือนตาม SLA (รับเคส และวันที่คาดว่าจะเสร็จ)" })).toBeVisible();
       // Owner 2026-12-21: six steps — the CR-093 รอประเมินงาน reminder sits between รับเรื่อง + 1 วัน and T − 1.
       await expect(section.getByRole("list", { name: "เงื่อนไขการส่งอีเมลแจ้งเตือน SLA" }).getByRole("listitem")).toHaveCount(6);
-      await expect(section.getByText("ยังไม่เริ่มดำเนินการเกิน 1 วัน", { exact: true })).toBeVisible();
+      await expect(section.getByText("ไม่ผ่าน SLA ขั้นรับเคส", { exact: true })).toBeVisible(); // CR-095
+      await expect(section.getByRole("link", { name: "ปฏิทินวันหยุด" })).toHaveAttribute("href", /\/settings\/holidays$/);
       await expect(section.getByText("รอประเมินงาน", { exact: true })).toBeVisible();
       await expect(section.getByText("แจ้งเตือนช่าง Admin ผู้ดูแล และ CC เกินกำหนด SLA ของหมวดงาน")).toBeVisible();
       await page.goto("/settings/sla");

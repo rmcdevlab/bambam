@@ -21,7 +21,7 @@ test.describe("employee", () => {
     await expect(page.locator("article[aria-labelledby=ticket-title]")).toBeHidden();
     await expect(sheet.getByRole("heading", { name: "รายงานการดำเนินงาน" })).toBeVisible();
     await expect(sheet).toContainText(`หมายเลขรายการ: ${ticket.ticketNo}`);
-    for (const h of ["ข้อมูลทั่วไป", "แจ้งซ่อม", "รับเรื่อง"]) await expect(sheet.getByRole("heading", { name: h, exact: true })).toBeVisible();
+    for (const h of ["ข้อมูลทั่วไป", "แจ้งซ่อม", "รับเคส"]) await expect(sheet.getByRole("heading", { name: h, exact: true })).toBeVisible();
     await expect(sheet.locator("svg[data-qr]")).toHaveAttribute("data-qr", `${new URL(baseURL!).origin}/repair/tickets/${ticket.id}`);
     await expect(sheet).not.toContainText("ความเร่งด่วน");
 

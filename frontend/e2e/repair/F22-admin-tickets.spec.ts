@@ -62,7 +62,7 @@ test.describe("admin", () => {
     await expect(page.getByRole("button", { name: `ปิดงาน ${ticket.ticketNo}` }).filter({ visible: true })).toHaveCount(0);
     // the สถานะ chips: several at once, every chip folds back to ทั้งหมด
     const chips = page.getByRole("group", { name: "สถานะ" });
-    await chips.getByRole("button", { name: /รับเรื่อง/ }).click();
+    await chips.getByRole("button", { name: /^รับเคส/ }).click(); // CR-095
     await expect(page).toHaveURL(/[?&]status=assess(&|$)/);
     await expect(item(page, ticket.ticketNo)).toHaveCount(0);
     await chips.getByRole("button", { name: /ปิดแล้ว/ }).click();

@@ -130,6 +130,10 @@ export type TicketSummary = {
   awaitingMyConfirmation: boolean;
   /** `YYYY-MM-DD` (Asia/Bangkok) once assessed. */
   expectedDoneOn: string | null;
+  /** CR-095: while nobody has started the job (รับเคส) — when SLA ขั้นรับเคส ends (24 working hours from the report / hand-over); null otherwise. */
+  responseDueAt?: string | null;
+  /** CR-095: in progress past `expectedDoneOn` — working days late (≥ 1); null otherwise. */
+  daysLate?: number | null;
   workBy: WorkBy | null;
   /** Staff only (`repair.ticket.view_all`: technician, admin, super_admin); null for others. */
   contractor: Ref | null;
@@ -489,6 +493,9 @@ export type ContractorJob = {
 export type ContractorJobPage = { items: ContractorJob[]; meta: { page: number; pageSize: number; total: number } };
 
 // ---- Stage 3D (CR-016): S29 dashboard #27, floor plans #30, equipment #29 / #31–#34 ----
+
+/** CR-095: a holiday in the calendar (`GET /repair/holidays`). Weekends are never listed — they are never working days. */
+export type Holiday = { day: string; name: string };
 
 /** #27 counts. Same step rules as S11 (BR-F23-1): `inRepair` includes `reworking`; `overdue` = in progress past `expectedDoneOn`. */
 export type OverviewCounts = {

@@ -42,6 +42,9 @@ SELECT
     t.resolved_by_id, rb.name AS resolved_by_name, rb.department AS resolved_by_department,
     t.rating, t.rating_comment, t.send_back_count,
     t.expected_done_on, t.assessed_at, t.work_by,
+    -- CR-095: when the job reached the queue (report, or the latest hand-over) — the start of SLA ขั้นรับเคส
+    GREATEST(t.created_at, (SELECT max(e.created_at) FROM repair.ticket_events e
+                            WHERE e.ticket_id = t.id AND e.type = 'handed_over')) AS queued_at,
     t.contractor_id, ct.name AS contractor_name, t.contractor_rating, t.contractor_rating_comment,
     t.assignee_id, asg.name AS assignee_name, asg.role_name AS assignee_role_name,
     t.cost_type, t.cost_budget, t.cost_po_no,
@@ -74,6 +77,9 @@ SELECT
     t.holder_id, hp.name AS holder_name, hp.department AS holder_department,
     t.rating, t.send_back_count,
     t.expected_done_on, t.assessed_at, t.work_by,
+    -- CR-095: when the job reached the queue (report, or the latest hand-over) — the start of SLA ขั้นรับเคส
+    GREATEST(t.created_at, (SELECT max(e.created_at) FROM repair.ticket_events e
+                            WHERE e.ticket_id = t.id AND e.type = 'handed_over')) AS queued_at,
     t.contractor_id, ct.name AS contractor_name,
     t.assignee_id, asg.name AS assignee_name, asg.role_name AS assignee_role_name,
     t.auto_close_at, t.resolved_at, t.closed_at, t.created_at, t.updated_at,

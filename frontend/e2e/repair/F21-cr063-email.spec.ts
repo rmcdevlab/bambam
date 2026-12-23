@@ -54,7 +54,7 @@ test("AC1: report → receipt + Admin; each later step mails everyone involved e
   const created = outbox(ticket.id, "created");
   expect(to(created)).toEqual([MAIL.admin, MAIL.employee]);
   const receipt = created.find((m) => m.to_email === MAIL.employee)!;
-  expect(receipt).toMatchObject({ recipient_role: "reporter", status: "pending", subject: `[BAMBAM] ${ticket.ticketNo} · ได้รับเรื่องแจ้งซ่อมของคุณแล้ว` });
+  expect(receipt).toMatchObject({ recipient_role: "reporter", status: "pending", subject: `[BAMBAM] ${ticket.ticketNo} · รับเคสแจ้งซ่อมของคุณแล้ว` });
   expect(receipt.html_body).toContain(`/repair/tickets/${ticket.id}`);
   expect(receipt.text_body).toContain("คุณได้รับอีเมลนี้เพราะเป็นผู้แจ้งของงานนี้");
   // Owner 2026-12-01: the plain layout with the app font — no images loaded from the web

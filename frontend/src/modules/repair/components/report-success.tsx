@@ -20,7 +20,7 @@ import { useTicket } from "./use-ticket";
 
 // S05 รับเรื่องแล้ว — CR-008 white success card, CR-009 wording (S05-report-success.md); CR-035 mascot panel on top. Team / follow variants: Stage 4.
 
-const MINI_STEPS = ["แจ้งงาน", "รับเรื่อง", "กำลังดำเนินการ", "เสร็จ", "ประเมินความพึงพอใจ"];
+const MINI_STEPS = ["แจ้งงาน", "รับเคส", "รับเรื่อง/กำลังดำเนินการ", "เสร็จ", "ประเมินความพึงพอใจ"];
 
 export function ReportSuccessScreen() {
   const me = useCurrentUser();
@@ -42,7 +42,7 @@ export function ReportSuccessScreen() {
     {loading ? <TicketSkeleton success /> : error ? <TicketFailure error={error} onRetry={reload} success /> : ticket && (ticket.viewerRelation !== "reporter" ? <ForbiddenState reason="หน้านี้แสดงเฉพาะงานที่คุณแจ้ง" /> :
       <section aria-live="polite" className="mx-3 my-4 max-w-150 rounded-xl border bg-card px-4 pt-4 pb-6 text-center shadow-raised sm:mx-auto sm:px-8 sm:pt-6">
         <MascotPanel as="div" pose="welcome" size={[88, 112]} priority className="-mx-1 text-left sm:-mx-3">
-          <h1 ref={heading} tabIndex={-1} className="text-2xl leading-9 font-semibold tracking-tight outline-none">{team ? "บันทึกงานทีมเรียบร้อย" : teamOpen ? "เปิดเคสงานทีมแล้ว" : "รับเรื่องแล้ว"}</h1>
+          <h1 ref={heading} tabIndex={-1} className="text-2xl leading-9 font-semibold tracking-tight outline-none">{team ? "บันทึกงานทีมเรียบร้อย" : teamOpen ? "เปิดเคสงานทีมแล้ว" : "รับเคสแล้ว"}</h1>
           <p className="mt-0.5 text-sm leading-6 text-primary-foreground/88">{team ? "ปิดงานแล้ว · นับเป็นผลงานของทีม" : teamOpen ? "ทีมกำลังแก้ไข · ไม่ส่งถึงช่าง" : "ส่งเรื่องถึงทีมอาคารแล้ว"}</p>
         </MascotPanel>
         <p className="mt-5 text-sm text-muted-foreground">เลขงานของคุณ</p>

@@ -6,7 +6,7 @@ import { step as stepOf } from "./repository";
 import { renderTicketEmail, type EmailEvent, type EmailRole, type TicketEmailView, type TicketStep } from "./email-template";
 import { receives, type EmailRelationship } from "@/lib/repair-email-rules";
 import { emailRules } from "./email-rules";
-import { ccFor } from "./email-cc";
+import { ccFor, type CcList } from "./email-cc";
 
 // CR-063: one e-mail per person for every action that adds to a ticket's timeline (incl. the report itself).
 // Recipients: reporter, followers, the responsible technician(s) and the Admins (CR-065: the owner Admin → the
@@ -22,7 +22,8 @@ import { ccFor } from "./email-cc";
 // first one sent — so they get one copy, not one per recipient; addresses already mailed in this action are left out.
 // Transfer mails carry no CC. CR-079 (owner 2026-12-09): a team job (open = team_working, or closed by the team) mails
 // nobody responsible — no technician, no Admin ผู้ดูแล, no category CC; the reporter's receipt and followers stay. Once
-// handed over (F05) it is a normal job again and mails as usual. The 24 h "not started" reminder (`notifyAssessReminder`, maintenance) mails the Admin ผู้ดูแล.
+// handed over (F05) it is a normal job again and mails as usual. The 24 h "not started" reminder (`notifyAssessReminder`, maintenance) mails the Admin ผู้ดูแล
+// (CR-095: and the assigned technician, CC the category's SLA list — it is the SLA ขั้นรับเคส breach).
 
 type Role = EmailRole;
 type Recipient = { id: string; email: string; name: string; role: Role };
@@ -181,25 +182,27 @@ async function build(db: DB, ticketId: string, actorId: string | null, eventIds:
 }
 
 /** CR-072: puts the category's CC addresses on one message (the first Admin's, else the first), minus anyone already mailed. */
-async function withCc(db: DB, categoryId: string, messages: OutgoingEmail[]) {
+async function withCc(db: DB, categoryId: string, messages: OutgoingEmail[], list: CcList = "ticket") {
   if (!messages.length) return;
   const mailed = new Set(messages.map((m) => m.toEmail.toLowerCase()));
-  const cc = (await ccFor(db, categoryId)).filter((e) => !mailed.has(e.toLowerCase()));
+  const cc = (await ccFor(db, categoryId, list)).filter((e) => !mailed.has(e.toLowerCase()));
   if (!cc.length) return;
   (messages.find((m) => m.recipientRole === "admin") ?? messages[0]).cc = cc;
 }
 
 /**
  * CR-072 (2): a reminder for a ticket nobody started 24 h after it reached the queue, repeated every 24 h until someone
- * starts it (CR-077) — to the Admin ผู้ดูแล (owner Admin →
- * category Admins → every Admin, as for every ticket mail) if the settings row `assess_reminder · Admin ผู้ดูแล` is on.
+ * starts it (CR-077). CR-095 (owner 2026-12-23): that is the SLA ขั้นรับเคส breach (24 working hours, `jobs.ts`) — to the
+ * Admin ผู้ดูแล (owner Admin → category Admins → every Admin, as for every ticket mail) and the assigned technician, as
+ * the settings row `assess_reminder` allows, with the category's "เกินกำหนด SLA" CC list on one message (as T + 1).
  * Runs in the maintenance transaction; like `notifyTicket`, a failure here never undoes the run.
  */
-export async function notifyAssessReminder(db: DB, ticketId: string, now = new Date()) {
+export async function notifyAssessReminder(db: DB, ticketId: string, now = new Date(), dueAt?: Date) {
   await db.query("SAVEPOINT assess_reminder_email");
   try {
     const rules = await emailRules(db);
-    if (!receives(rules, "assess_reminder", "admin")) { await db.query("RELEASE SAVEPOINT assess_reminder_email"); return; }
+    const roles = (["admin", "technician"] as const).filter((r) => receives(rules, "assess_reminder", r));
+    if (!roles.length) { await db.query("RELEASE SAVEPOINT assess_reminder_email"); return; }
     const t = await one("repair.GetTicket", { id: ticketId, viewer_id: "00000000-0000-0000-0000-000000000000" }, db);
     const [symptomRows, people] = await Promise.all([
       rows("repair.ListSymptomsForTickets", { ticket_ids: [ticketId] }, db),
@@ -207,17 +210,18 @@ export async function notifyAssessReminder(db: DB, ticketId: string, now = new D
     ]);
     const symptoms = [...symptomRows.map((r) => r.name as string), ...(t.symptom_other ? [t.symptom_other as string] : [])];
     const link = `${config().publicUrl}/repair/tickets/${ticketId}`;
-    const line: Line = { type: "assess_reminder", title: `ยังไม่มีผู้เริ่มดำเนินการ ${Math.max(1, Math.floor((now.getTime() - new Date(t.created_at).getTime()) / 86_400_000))} วันแล้ว`, by: "ระบบ", at: dateTime(now),
-      detail: `แจ้งเมื่อ ${dateTime(t.created_at)} · ยังไม่มีผู้กำหนดวันที่คาดว่าจะเสร็จและผู้ดำเนินการซ่อม` };
+    const line: Line = { type: "assess_reminder", title: "ไม่ผ่าน SLA ขั้นรับเคส · ยังไม่มีผู้รับเคสภายใน 24 ชม. ทำการ", by: "ระบบ", at: dateTime(now),
+      detail: join(`แจ้งเมื่อ ${dateTime(t.created_at)}`, dueAt && `ครบกำหนดรับเคส ${dateTime(dueAt)}`, "ยังไม่มีผู้กำหนดวันที่คาดว่าจะเสร็จและผู้ดำเนินการซ่อม") };
     const emails = new Set<string>();
-    const messages: OutgoingEmail[] = people.filter((p) => p.role === "admin").flatMap((p) => {
+    const messages: OutgoingEmail[] = people.filter((p) => (roles as readonly string[]).includes(p.role)).flatMap((p) => {
       const email = String(p.email).trim();
       if (emails.has(email.toLowerCase())) return [];
       emails.add(email.toLowerCase());
-      const m = renderTicketEmail(view({ id: p.id, email, name: p.name, role: "admin" }, t, symptoms, [line], ["assess_reminder"], link));
-      return [{ toUserId: p.id, toEmail: email, recipientRole: "admin", subject: m.subject, html: m.html, text: m.text }];
+      const role = p.role as "admin" | "technician";
+      const m = renderTicketEmail(view({ id: p.id, email, name: p.name, role }, t, symptoms, [line], ["assess_reminder"], link));
+      return [{ toUserId: p.id, toEmail: email, recipientRole: role, subject: m.subject, html: m.html, text: m.text }];
     });
-    await withCc(db, t.category_id, messages);
+    await withCc(db, t.category_id, messages, "sla"); // CR-095: the SLA CC list, as T + 1
     await queueEmails(db, { type: "repair.ticket", id: ticketId, topic: "assess_reminder" }, messages, now);
     await db.query("RELEASE SAVEPOINT assess_reminder_email");
   } catch {

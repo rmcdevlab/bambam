@@ -32,15 +32,16 @@ const ADMIN_ONLY = "เรื่องนี้เห็นได้เฉพา
 export const EMAIL_GROUP_SPEC: Record<EmailGroup, { label: string; hint: string; events: string[]; cells: Record<EmailRelationship, EmailCell> }> = {
   created: {
     label: "แจ้งงานใหม่ / ส่งต่อให้ช่าง", hint: "มีคนแจ้งงาน หรือทีมส่งงานที่แก้เองต่อให้ช่าง", events: ["created", "handed_over"],
-    cells: { reporter: OPTION, subscriber: OPTION, technician: OPTION, admin: { kind: "locked", reason: "Admin ต้องรับเรื่องและมอบหมายงาน" } },
+    cells: { reporter: OPTION, subscriber: OPTION, technician: OPTION, admin: { kind: "locked", reason: "Admin ต้องรับเคสและมอบหมายงาน" } },
   },
   // CR-072 (2): nobody pressed เริ่มดำเนินการ within 24 h of the report (or of a hand-over) — a reminder to the Admin ผู้ดูแล, CR-077: every day until someone starts it.
+  // CR-095: = SLA ขั้นรับเคส not met (24 working hours); the assigned technician too, CC the category's SLA list.
   assess_reminder: {
-    label: "เตือน · ยังไม่เริ่มดำเนินการเกิน 1 วัน", hint: "ยังไม่มีใครกดเริ่มดำเนินการ (กำหนดวันเสร็จ) ภายใน 24 ชั่วโมงหลังแจ้ง · ส่งวันละครั้งจนกว่าจะกดเริ่มดำเนินการ",
+    label: "เตือน · ไม่ผ่าน SLA ขั้นรับเคส (เกิน 24 ชม. ทำการ)", hint: "ยังไม่มีใครกดเริ่มดำเนินการภายใน 24 ชม. ทำการหลังแจ้ง (ไม่นับเสาร์–อาทิตย์และวันหยุด) · ส่งทุก 24 ชม. ทำการจนกว่าจะกดเริ่มดำเนินการ · CC เกินกำหนด SLA ของหมวดงาน",
     events: ["assess_reminder"],
     cells: {
-      reporter: { kind: "na", reason: "เตือนเฉพาะ Admin ผู้ดูแล" }, subscriber: { kind: "na", reason: "เตือนเฉพาะ Admin ผู้ดูแล" },
-      technician: { kind: "na", reason: "ยังไม่มีผู้รับผิดชอบงาน" }, admin: OPTION,
+      reporter: { kind: "na", reason: "เตือนเฉพาะผู้รับผิดชอบงานและ Admin ผู้ดูแล" }, subscriber: { kind: "na", reason: "เตือนเฉพาะผู้รับผิดชอบงานและ Admin ผู้ดูแล" },
+      technician: OPTION, admin: OPTION,
     },
   },
   // CR-093 (owner 2026-12-18): started but no expected date yet (รอประเมินงาน) — every Monday and Thursday 09:00 one mail

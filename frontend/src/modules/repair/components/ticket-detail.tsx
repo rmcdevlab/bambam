@@ -296,12 +296,12 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
         desc = actions.allowed.has("team_close") ? "แก้เสร็จแล้ว กด ปิดงานทีม บันทึกสิ่งที่ทีมทำและแนบรูปหลังทำ · ถ้าทีมแก้เองไม่ได้ ส่งต่อให้ช่างได้" : "หัวหน้าทีมจะปิดงานเมื่อแก้เสร็จ";
         break;
       case "awaiting_assessment":
-        title = "รับเรื่องแล้ว รอช่างกำหนดวันเสร็จ"; desc = "ตอนนี้คุณยังไม่ต้องทำอะไร เมื่อช่างกำหนดวันที่คาดว่าจะเสร็จ วันที่จะแสดงที่หน้านี้"; break;
+        title = "รับเคสแล้ว รอช่างกำหนดวันเสร็จ"; desc = "ตอนนี้คุณยังไม่ต้องทำอะไร เมื่อช่างกำหนดวันที่คาดว่าจะเสร็จ วันที่จะแสดงที่หน้านี้"; break;
       case "awaiting_date": // CR-081
         title = "ช่างรับงานแล้ว · รอประเมินงาน"; desc = "ช่างกำลังประเมินงานก่อนกำหนดวันที่คาดว่าจะเสร็จ เมื่อกำหนดแล้ว วันที่จะแสดงที่หน้านี้";
         note = `ช่างยังไม่สามารถระบุวันที่เสร็จได้${noDate ? ` · เหตุผล: ${noDate}` : ""}`; break;
       case "in_repair":
-        title = ticket.workBy === "cpo" ? "กำลังจัดหาผู้ซ่อมผ่าน CPO" : "ช่างกำลังดำเนินการ"; promise = expected; desc = 'เมื่อซ่อมเสร็จ งานจะขึ้นใน "ติดตามงาน" ให้คุณประเมินความพึงพอใจ';
+        title = ticket.workBy === "cpo" ? "กำลังจัดหาผู้ซ่อมผ่าน CPO" : "ช่างรับเรื่อง/กำลังดำเนินการ"; promise = expected; desc = 'เมื่อซ่อมเสร็จ งานจะขึ้นใน "ติดตามงาน" ให้คุณประเมินความพึงพอใจ';
         note = undated ? `ช่างยังไม่สามารถระบุวันที่เสร็จได้${noDate ? ` · เหตุผล: ${noDate}` : ""}` : moved; break;
       case "reworking":
         title = story.awaitingReaccept ? "ส่งกลับให้แก้แล้ว" : "ช่างกำลังแก้ไขตามที่คุณส่งกลับ";
@@ -326,9 +326,9 @@ function NextAction({ ticket, viewer: storyViewer, story, meId, actions, onTrans
     // Follower, staff: what is happening; `close_any` closes from here (F08-B, below).
     const line: Record<TicketStep, string> = {
       team_working: "หัวหน้าทีมเปิดเคสไว้ ทีมกำลังแก้ไขเอง",
-      awaiting_assessment: "รับเรื่องแล้ว รอช่างกำหนดวันเสร็จ",
+      awaiting_assessment: "รับเคสแล้ว รอช่างกำหนดวันเสร็จ",
       awaiting_date: "ช่างรับงานแล้ว รอประเมินงานก่อนกำหนดวันที่คาดว่าจะเสร็จ",
-      in_repair: `${ticket.workBy === "cpo" ? "กำลังจัดหาผู้ซ่อมผ่าน CPO" : "ช่างกำลังดำเนินการ"} คาดว่าจะเสร็จ ${expected}`,
+      in_repair: `${ticket.workBy === "cpo" ? "กำลังจัดหาผู้ซ่อมผ่าน CPO" : "ช่างรับเรื่อง/กำลังดำเนินการ"} คาดว่าจะเสร็จ ${expected}`,
       reworking: "ผู้แจ้งส่งกลับให้ช่างแก้ไข",
       awaiting_rating: "ซ่อมเสร็จแล้ว รอผู้แจ้งตรวจงาน",
       closed: closedText ? `ปิดงานแล้ว · ผู้แจ้งประเมิน ${closedText}` : `ปิดงานแล้ว · ${closedLine(ticket)}`,
@@ -537,7 +537,7 @@ function ResultTab({ ticket, viewer, story }: { ticket: TicketDetail; viewer: St
           <h3 className="text-[13px] leading-5 font-medium text-muted-foreground">งานนี้ปิดโดยไม่มีบันทึกผลซ่อม</h3>
           <p className="mt-1 text-[15px] leading-relaxed">{closedLine(ticket)}</p>
         </> : <>
-          <h3 className="text-[13px] leading-5 font-medium text-muted-foreground">{ticket.step === "awaiting_assessment" ? "รอช่างรับเรื่อง" : "ช่างกำลังดูแลงานนี้"}</h3>
+          <h3 className="text-[13px] leading-5 font-medium text-muted-foreground">{ticket.step === "awaiting_assessment" ? "รอช่างรับเคส" : "ช่างกำลังดูแลงานนี้"}</h3>
           <p className="mt-1 text-[15px] leading-relaxed">เมื่อซ่อมเสร็จ ช่างจะบันทึกรายละเอียดและแนบรูปให้{waiting}ตรวจงานได้ที่นี่</p>
         </>}
       </div>

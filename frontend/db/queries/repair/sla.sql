@@ -2,7 +2,7 @@
 -- (`expected_done_on`); the CR-074 per-category SLA settings and `tickets.sla_*` are gone.
 
 -- name: SlaDigestTickets :many
--- Open jobs (not yet ซ่อมเสร็จ) whose expected date is tomorrow, today or earlier.
+-- Open jobs (not yet ซ่อมเสร็จ) whose expected date is on or before @until (CR-095: the next working day).
 -- `technician_*` = the responsible in-house technician (assignee, else the holder).
 SELECT t.id, t.ticket_no, t.category_id, c.name AS category_name, t.category_other, t.symptom_other, t.priority,
        t.expected_done_on, t.work_by, t.created_at, t.send_back_count,
@@ -18,7 +18,7 @@ LEFT JOIN platform.rooms rm ON rm.id = t.room_id
 LEFT JOIN repair.contractors ct ON ct.id = t.contractor_id
 LEFT JOIN repair.people asg ON asg.id = t.assignee_id
 LEFT JOIN repair.people hp ON hp.id = t.holder_id
-WHERE t.status = 'in_progress' AND t.expected_done_on IS NOT NULL AND t.expected_done_on <= @today::date + 1
+WHERE t.status = 'in_progress' AND t.expected_done_on IS NOT NULL AND t.expected_done_on <= @until::date
 ORDER BY t.expected_done_on, t.created_at, t.id;
 
 -- name: DashboardTickets :many
@@ -29,6 +29,8 @@ SELECT t.id, t.ticket_no, t.status, t.closed_reason, t.priority, t.category_id, 
        t.category_other, t.symptom_other, t.building_id, b.name AS building_name, t.floor_id, f.name AS floor_name,
        rm.name AS room_name, t.location_detail, t.work_by, t.send_back_count, t.rating,
        t.created_at, t.assessed_at, t.resolved_at, t.closed_at, t.auto_close_at, t.expected_done_on,
+       GREATEST(t.created_at, (SELECT max(e.created_at) FROM repair.ticket_events e
+                               WHERE e.ticket_id = t.id AND e.type = 'handed_over')) AS queued_at,
        t.assignee_id, COALESCE(asg.name, hp.name) AS technician_name, ct.name AS contractor_name,
        (SELECT string_agg(s.name, ' · ' ORDER BY ts.sort_order) FROM repair.ticket_symptoms ts
         JOIN repair.symptoms s ON s.id = ts.symptom_id WHERE ts.ticket_id = t.id) AS symptoms,

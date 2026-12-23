@@ -7,6 +7,8 @@ import { receives } from "@/lib/repair-email-rules";
 import { emailRules } from "./email-rules";
 import { renderDateReminderEmail, type DateReminderItem } from "./email-template";
 import { bangkokDate, daysBetween, DIGEST_HOUR } from "./sla";
+import { holidays } from "../platform/holidays";
+import { isWorkingDay } from "@/lib/working-calendar";
 
 // repair CR-093 (owner 2026-12-18): a job started (เริ่มดำเนินการ) without an expected date sits in step awaiting_date
 // "รอประเมินงาน" (CR-081). Every Monday and Thursday at 09:00 (Asia/Bangkok), while any such job exists:
@@ -14,7 +16,8 @@ import { bangkokDate, daysBetween, DIGEST_HOUR } from "./sla";
 //     those jobs in CC (owner Admin → the category's Admins → every Admin when the e-mail settings say so, CR-065/067);
 //   * a job without a technician in the system (ช่างภายนอก / CPO) → to its Admin ผู้ดูแล.
 // Settings อีเมลแจ้งเตือน row `date_reminder`: ผู้รับผิดชอบงาน off → the jobs go to their Admin ผู้ดูแล instead;
-// Admin ผู้ดูแล off → no CC (and nothing for jobs without a technician). No holiday calendar: a holiday still sends.
+// Admin ผู้ดูแล off → no CC (and nothing for jobs without a technician). CR-095 (owner 2026-12-23, supersedes "a holiday
+// still sends"): nothing on a holiday in the calendar — a holiday Monday waits for Thursday.
 
 const KEY = "repair.date_reminder";
 /** Bangkok weekdays the reminder goes out (Intl short names). */
@@ -42,6 +45,7 @@ export function dateReminderDue(now: Date) {
 export async function runDateReminder(db: DB, now = new Date(), force = false): Promise<number> {
   const today = bangkokDate(now);
   if (!force && !dateReminderDue(now)) return 0;
+  if (!force && !isWorkingDay(today, await holidays(db))) return 0; // CR-095
   const last = (await rows("platform.LockAppSetting", { key: KEY }, db))[0];
   if (!force && (last?.value as Row | undefined)?.date === today) return 0;
   await query("platform.SaveAppSetting", { key: KEY, value: JSON.stringify({ date: today }), actor_id: null }, db);

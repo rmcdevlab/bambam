@@ -9,6 +9,7 @@ import {
   AlertCircle, Box, Building2, ChevronLeft, ChevronRight, DoorOpen, HardHat, Layers, ListChecks, Search, Shapes, ShieldCheck, Tags, Users,
   type LucideIcon,
   Wrench,
+  CalendarDays,
 } from "lucide-react";
 import { SegmentedControl } from "@/components/shared/segmented-control";
 import { EmptyState, ErrorState, ForbiddenState } from "@/components/shared/states";
@@ -64,12 +65,14 @@ const ENTITY: Record<AuditEntityType, { label: string; icon: LucideIcon }> = {
   asset_type: { label: "ประเภทอุปกรณ์", icon: Shapes },
   building_type: { label: "ประเภทอาคาร", icon: Building2 },
   repair_option: { label: "ตั้งค่างานซ่อม", icon: Wrench }, // repair CR-066
+  holiday: { label: "ปฏิทินวันหยุด", icon: CalendarDays }, // repair CR-095
 };
 
 const FIELD_LABEL: Record<string, string> = {
   name: "ชื่อ", icon: "ไอคอน", description: "คำอธิบาย", sortOrder: "ลำดับ", code: "รหัส", room: "ห้อง", codePrefix: "รหัสนำหน้า",
   mount: "ตำแหน่งติดตั้ง", assetType: "ประเภท", priority: "ความเร่งด่วน", defaultPriority: "ความเร่งด่วนเริ่มต้น", areaTypes: "ประเภทพื้นที่", buildingType: "ประเภทอาคาร", buildingTypes: "ใช้กับประเภทอาคาร",
   sendBackEnabled: "ผู้แจ้งส่งกลับให้แก้ได้", // repair CR-066
+  day: "วันที่", // repair CR-095
 };
 
 /** Where "รายการ" links while the item exists (S26 Interactions). */
@@ -289,7 +292,7 @@ export function AuditScreen() {
                 {items.map((e) => (
                   <tr key={e.id} className="border-t align-top">
                     <td className="px-5 py-3.5 tabular-nums">{formatDateTime(e.createdAt)}</td>
-                    <td className="px-3 py-3.5">{e.actor?.name ?? "—"}</td>
+                    <td className="px-3 py-3.5">{e.actor?.name ?? (e.system ? "ระบบ" : "—")}</td>
                     <td className="px-3 py-3.5"><Badge variant="secondary" className="bg-muted text-foreground">{ACTION_LABEL[e.action]}</Badge></td>
                     <td className="px-3 py-3.5"><EntityCell e={e} /></td>
                     <td className="px-3 py-3.5">{details(e).map((line, i) => <p key={i}>{line}</p>)}</td>
@@ -317,7 +320,7 @@ export function AuditScreen() {
                       <div className="min-w-0 flex-1 text-sm">
                         <p className="font-semibold">{ACTION_LABEL[e.action]} · <EntityName e={e} /></p>
                         {details(e).map((line, i) => <p key={i} className="mt-0.5">{line}</p>)}
-                        <p className="mt-1 text-xs text-muted-foreground">{e.actor?.name ?? "—"} · {formatDateTime(e.createdAt).split(" ").pop()}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{e.actor?.name ?? (e.system ? "ระบบ" : "—")} · {formatDateTime(e.createdAt).split(" ").pop()}</p>
                       </div>
                     </li>
                   ))}

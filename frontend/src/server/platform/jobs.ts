@@ -8,15 +8,24 @@ import { notifyAssessReminder,notifyTicket } from "../repair/notify";
 import { cancelOnClose } from "../repair/transfers";
 import { runSlaDigest } from "../repair/sla";
 import { runDateReminder } from "../repair/date-reminder";
-/** CR-072 (2): how long a ticket may wait for เริ่มดำเนินการ before its Admin ผู้ดูแล is reminded (CR-077: and between reminders). */
-const ASSESS_REMIND_MS=24*3600_000;
+import { holidays } from "./holidays";
+import { runHolidaySync } from "./holiday-sync";
+import { addWorkingHours,bangkokDay,isWorkingDay,responseDueAt,RESPONSE_SLA_HOURS } from "@/lib/working-calendar";
+/** CR-072 (2): how long a ticket may wait for เริ่มดำเนินการ before its Admin ผู้ดูแล is reminded (CR-077: and between
+ * reminders). CR-095: working hours — this clock-hour figure only narrows the query; `lib/working-calendar.ts` decides. */
+const ASSESS_REMIND_MS=RESPONSE_SLA_HOURS*3600_000;
 const globalJobs=globalThis as typeof globalThis & {bambamJobs?:ReturnType<typeof setInterval>};
-/** `forceSlaDigest` / `forceDateReminder`: send that reminder now, whatever the hour or day (non-production maintenance call, e2e). */
-export async function maintenance({forceSlaDigest=false,forceDateReminder=false}:{forceSlaDigest?:boolean;forceDateReminder?:boolean}={}) {
+/** `forceSlaDigest` / `forceDateReminder`: send that reminder now, whatever the hour or day (non-production maintenance call, e2e).
+ * `forceHolidaySync`: run the ธปท. holiday import now (internal maintenance call). */
+export async function maintenance({forceSlaDigest=false,forceDateReminder=false,forceHolidaySync=false}:{forceSlaDigest?:boolean;forceDateReminder?:boolean;forceHolidaySync?:boolean}={}) {
  const db=await pool().connect();let locked=false;
  try{
   locked=(await db.query("SELECT pg_try_advisory_lock(56004) AS locked")).rows[0].locked;
   if(!locked)return {skipped:true};
+  // repair CR-095: the weekly ธปท. holiday import first, so this run's SLA rules see the fresh calendar. Its own
+  // transaction; a failure is logged (and retried within 6 h) without stopping the rest.
+  let holidaySync=null;
+  try{holidaySync=await runHolidaySync(db,new Date(),forceHolidaySync);}catch{console.error(JSON.stringify({event:"holiday_sync_failed"}));}
   await db.query("BEGIN");
   let closed,reminded:Row[]=[];
   try{
@@ -28,8 +37,12 @@ export async function maintenance({forceSlaDigest=false,forceDateReminder=false}
    await cancelOnClose(db,closed.map(t=>t.id));
    // CR-072 (2): tickets nobody started 24 h after reaching the queue → a reminder to their Admin ผู้ดูแล;
    // CR-077: again every 24 h until someone starts the job.
-   reminded=await rows("repair.DueAssessReminders",{due_before:new Date(Date.now()-ASSESS_REMIND_MS)},db);
-   for(const t of reminded)await notifyAssessReminder(db,t.id);
+   // CR-095: SLA ขั้นรับเคส = 24 working hours from the report / hand-over; again every 24 working hours; never on a
+   // non-working day.
+   const now=new Date(),off=await holidays(db);
+   reminded=isWorkingDay(bangkokDay(now),off)?(await rows("repair.DueAssessReminders",{due_before:new Date(now.getTime()-ASSESS_REMIND_MS)},db))
+    .filter(t=>now>=responseDueAt(t.queued_at,off)&&(!t.assess_reminded_at||now>=addWorkingHours(new Date(t.assess_reminded_at),RESPONSE_SLA_HOURS,off))):[];
+   for(const t of reminded)await notifyAssessReminder(db,t.id,now,responseDueAt(t.queued_at,off));
    if(reminded.length)await query("repair.MarkAssessReminded",{ids:reminded.map(t=>t.id),now:new Date()},db);
    await db.query("COMMIT");
   }
@@ -48,7 +61,7 @@ export async function maintenance({forceSlaDigest=false,forceDateReminder=false}
   for(const p of orphaned)for(const key of new Set([p.storage_key,p.thumb_key]))await deleteFile(key);
   const expiredEmails=await expireStaleEmails(db);
   const deletedEmails=await deleteOldEmails(db); // CR-078: outbox retention (90 days)
-  return {closed:closed.length,assessReminders:reminded.length,slaDigest,dateReminder,expiredSessions:expired.rowCount,orphanedPhotos:orphaned.length,expiredEmails,deletedEmails};
+  return {closed:closed.length,assessReminders:reminded.length,slaDigest,dateReminder,holidaySync,expiredSessions:expired.rowCount,orphanedPhotos:orphaned.length,expiredEmails,deletedEmails};
  }finally{if(locked)await db.query("SELECT pg_advisory_unlock(56004)");db.release();}
 }
 export function startJobs() {

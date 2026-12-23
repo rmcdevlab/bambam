@@ -61,12 +61,12 @@ test.describe("admin", () => {
     await expect(tile("งานค้างทั้งหมด")).toContainText(String(overview.counts.open));
     await expect(tile("แจ้งซ่อมวันนี้")).toContainText(String(overview.counts.reportedToday));
     const repair = page.getByRole("region", { name: "ภาพรวมงานซ่อม" });
-    await expect(repair.getByRole("link").filter({ hasText: "รับเรื่อง" })).toContainText(String(overview.counts.awaitingAssessment));
+    await expect(repair.getByRole("link").filter({ hasText: /^รับเคส/ })).toContainText(String(overview.counts.awaitingAssessment));
     // CR-017: no sample numbers — car / room services only say they are not open yet (CR-051: service cards)
     await expect(page.getByRole("group", { name: "เลือกบริการ" })).toContainText("ยังไม่เปิดใช้งาน");
     await expect(page.getByText("ข้อมูลตัวอย่าง")).toHaveCount(0);
 
-    await repair.getByRole("link").filter({ hasText: "รับเรื่อง" }).click();
+    await repair.getByRole("link").filter({ hasText: /^รับเคส/ }).click();
     await expect(page).toHaveURL(/\/repair\/admin\/queue\?status=assess/, { timeout: 60_000 }); // dev compiles the route on first visit
   });
 
@@ -114,7 +114,7 @@ test.describe("admin", () => {
     const f3 = overview.buildings.find((b: { name: string }) => b.name === "อาคาร 1").floors.find((f: { level: number }) => f.level === 3);
     expect(f3.steps.awaitingAssessment + f3.steps.awaitingDate + f3.steps.inRepair + f3.steps.awaitingRating).toBe(f3.openCount);
     const badge = card.getByRole("button", { name: /^ชั้น 3 งานค้าง \d+:/ });
-    await expect(badge).toHaveAccessibleName(new RegExp(`งานค้าง ${f3.openCount}:.*รับเรื่อง ${f3.steps.awaitingAssessment}`));
+    await expect(badge).toHaveAccessibleName(new RegExp(`งานค้าง ${f3.openCount}:.*รับเคส ${f3.steps.awaitingAssessment}`));
 
     await badge.click();
     await expect(card.getByText(/ชั้น 3 · งานค้าง/)).toBeVisible();
@@ -122,7 +122,7 @@ test.describe("admin", () => {
     await expect(pins).toHaveCount(f3.openCount, { timeout: 15_000 });
     await card.getByRole("button", { name: new RegExp(`^${ticketNo} `) }).click();
     const pop = page.locator("[data-slot=popover-content]");
-    await expect(pop).toContainText("รับเรื่อง");
+    await expect(pop).toContainText("รับเคส");
     await expect(pop).toContainText(room.name);
     await pop.getByRole("link", { name: "ดูรายละเอียดงาน" }).click();
     await expect(page).toHaveURL(/\/repair\/tickets\//, { timeout: 60_000 }); // dev compiles the route on first visit

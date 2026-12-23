@@ -36,13 +36,16 @@ ORDER BY x.rank, u.id;
 -- CR-072 (2): open tickets nobody has started (no repairer chosen) since they reached the queue — the report, or the
 -- latest hand-over (F05) — at or before @due_before. CR-077 (owner 2026-12-09): repeated once a day until someone starts
 -- it — due again when the last reminder is at or before @due_before (24 h ago). Locked so two maintenance runs never both send.
-SELECT t.id FROM repair.tickets t
+-- CR-095: the 24 h are working hours (holiday calendar), so @due_before only narrows the candidates (no job is due
+-- sooner than 24 clock hours); `jobs.ts` decides with `lib/working-calendar.ts`. `queued_at` = report or latest hand-over.
+SELECT t.id, t.assess_reminded_at, x.queued_at FROM repair.tickets t
+CROSS JOIN LATERAL (SELECT GREATEST(t.created_at, COALESCE((SELECT max(e.created_at) FROM repair.ticket_events e
+                                       WHERE e.ticket_id = t.id AND e.type = 'handed_over'), t.created_at)) AS queued_at) x
 WHERE t.status = 'in_progress' AND t.work_by IS NULL
   AND (t.assess_reminded_at IS NULL OR t.assess_reminded_at <= @due_before)
-  AND GREATEST(t.created_at, COALESCE((SELECT max(e.created_at) FROM repair.ticket_events e
-                                       WHERE e.ticket_id = t.id AND e.type = 'handed_over'), t.created_at)) <= @due_before
+  AND x.queued_at <= @due_before
 ORDER BY t.created_at, t.id
-LIMIT 100
+LIMIT 1000
 FOR UPDATE OF t SKIP LOCKED;
 
 -- name: MarkAssessReminded :exec

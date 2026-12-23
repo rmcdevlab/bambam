@@ -6,6 +6,7 @@ import { roomAt } from "./plan-geometry";
 import { ticketPriority } from "./priority";
 import type { Role } from "@/lib/platform/types";
 import type {
+  Holiday,
   TransferTarget,
   AssetLookup,
   AreaType,
@@ -890,6 +891,12 @@ export function mockListTickets(q: TicketListQuery, v: Viewer): TicketPage {
 
 /** #35: #6 mine, then cut down to the S06 row (default 10 per page). */
 /** #36 (CR-034): everyone whose role has `repair.ticket.work`, by name. */
+/** CR-095: the seeded calendar (migration 20261223000001), enough for the expected-date warning in mock mode. */
+export const mockHolidays: Holiday[] = [
+  { day: "2026-12-31", name: "วันสิ้นปี" }, { day: "2027-01-01", name: "วันขึ้นปีใหม่" }, { day: "2027-02-22", name: "ชดเชยวันมาฆบูชา" },
+  { day: "2027-04-06", name: "วันจักรี" }, { day: "2027-04-13", name: "วันสงกรานต์" }, { day: "2027-04-14", name: "วันสงกรานต์" }, { day: "2027-04-15", name: "วันสงกรานต์" },
+];
+
 export const mockTechnicians: StaffRef[] = [
   { ...pick(mockPeople.thanakorn), roleName: "ช่างเทคนิค" },
   { ...pick(mockPeople.weera), roleName: "ช่างเทคนิค" },
