@@ -1,7 +1,7 @@
 // repair CR-067: one sample e-mail per row × column of the settings matrix (ตั้งค่างานซ่อม → อีเมลแจ้งเตือน →
 // ดูตัวอย่างอีเมล). Pure: rendered with the same template as the real mail, from made-up data (no database).
 import type { EmailGroup, EmailRelationship, NoOwnerFallback } from "@/lib/repair-email-rules";
-import { renderCategoryAdminEmail, renderTicketEmail, type EmailEvent, type EmailRole, type RenderedEmail, type TicketEmailView } from "./email-template";
+import { renderCategoryAdminEmail, renderDateReminderEmail, renderTicketEmail, type EmailEvent, type EmailRole, type RenderedEmail, type TicketEmailView } from "./email-template";
 
 const link = "https://rmc.cipcloud.net/bambam/repair/tickets/00000000-0000-0000-0000-000000000000";
 const at = "1 ธ.ค. 2569 13:45 น.";
@@ -10,7 +10,7 @@ const REPORTER = "วรรณา สุขประเสริฐ", TECH = "�
 type Sample = { types: string[]; events: EmailEvent[]; step: TicketEmailView["ticket"]["step"]; expected: string | null; repairer: boolean };
 const ev = (type: string, title: string, detail: string, by: string): EmailEvent => ({ type, title, detail, by, at });
 
-const SAMPLES: Record<Exclude<EmailGroup, "category_admin">, Sample> = {
+const SAMPLES: Record<Exclude<EmailGroup, "category_admin" | "date_reminder">, Sample> = {
   created: { types: ["created"], step: "awaiting_assessment", expected: null, repairer: false,
     events: [ev("created", "แจ้งงาน", "น้ำหยดใส่โต๊ะประชุม เริ่มตั้งแต่เช้า แอร์เปิดแล้วลมไม่เย็น", REPORTER)] },
   assess_reminder: { types: ["assess_reminder"], step: "awaiting_assessment", expected: null, repairer: false, // CR-072
@@ -39,6 +39,10 @@ export function sampleEmail(group: EmailGroup, relationship: EmailRelationship, 
   if (group === "category_admin")
     return renderCategoryAdminEmail({ change: "added", category: "ระบบปรับอากาศ", by: ADMIN, at, admins: [ADMIN2, ADMIN], noOwnerFallback,
       link: "https://rmc.cipcloud.net/bambam/repair/admin/queue" });
+  if (group === "date_reminder") // CR-093
+    return renderDateReminderEmail({ dateLabel: "21 ธ.ค. 2569", recipientName: RECIPIENT[relationship], responsible: relationship === "technician", link: "https://rmc.cipcloud.net/bambam/",
+      items: [{ id: "0", no: "RP-2569-000042", title: "แอร์ไม่เย็น · มีน้ำหยด", category: "ระบบปรับอากาศ", place: "อาคาร 1 · ชั้น 4 · อ.1 ห้อง 401", priority: "สูง",
+        startedOn: "16 ธ.ค. 2569", status: "รอประเมินงาน 5 วัน", repairer: `ช่างของบริษัท (${TECH})`, link }] });
   const s = SAMPLES[group], staff = relationship === "technician" || relationship === "admin";
   const role: EmailRole = group === "transfer" ? "transfer" : relationship;
   return renderTicketEmail({

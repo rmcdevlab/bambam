@@ -708,6 +708,7 @@ export type RepairErrorCode =
   /** CR-079: #44 on a ticket that is no longer an open team job. */
   | "NOT_TEAM_WORKING"
   | "ASSET_NOT_FOUND"
+  | "QR_INVALID" // CR-094 #65
   | "ASSET_CODE_TAKEN"
   | "ASSET_CODE_LOCKED"
   | "POINT_OUTSIDE_ROOM"
@@ -719,10 +720,11 @@ export type FieldCode = "REQUIRED" | "TOO_LONG" | "MIN_ITEMS" | "MAX_ITEMS" | "I
 
 // ---- CR-074: แดชบอร์ด (GET /repair/dashboard) ----
 
-export type DashboardPeriod = "30d" | "month" | "prev" | "quarter" | "year";
+/** CR-091: + `custom` (with from / to) and `month` with any `month` (YYYY-MM). */
+export type DashboardPeriod = import("@/lib/dashboard-period").DashboardPeriodKey;
 /** Query of #44: '' / undefined = all. `responsible`: 'in_house' · 'outside' (contractor / CPO) · a technician's user id. CR-076 `source`: 'technician' · 'team' (team-handled, F04). */
 export type DashboardSource = "technician" | "team";
-export type DashboardQuery = { period?: DashboardPeriod; buildingId?: string; floorId?: string; categoryId?: string; responsible?: string; source?: DashboardSource };
+export type DashboardQuery = { period?: DashboardPeriod; month?: string; from?: string; to?: string; buildingId?: string; floorId?: string; categoryId?: string; responsible?: string; source?: DashboardSource };
 export type DashboardRank = { count: number; share: number };
 export type DashboardWatchItem = {
   id: string; ticketNo: string; title: string;
@@ -740,7 +742,8 @@ export type SlaDashboard = {
   generatedAt: string;
   /** Bangkok today (YYYY-MM-DD). */
   today: string;
-  period: { key: DashboardPeriod; from: string; to: string; label: string };
+  /** CR-091 `month`: the month shown (YYYY-MM) when the period is a month, else null. */
+  period: { key: DashboardPeriod; from: string; to: string; label: string; month: string | null };
   /** CR-076: may open settings อีเมลแจ้งเตือน (the SLA e-mail conditions). */
   canSeeEmailRules: boolean;
   kpis: {

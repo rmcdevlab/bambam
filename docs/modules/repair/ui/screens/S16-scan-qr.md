@@ -4,6 +4,8 @@ Status: APPROVED (2026-10-14) · CR-036 applied 2026-11-01 (block below)
 
 > **CR-036 (approved 2026-11-01):** a valid QR is `{current origin}/q/{code}` (D-140, replaces `/repair/new?asset=`); success navigates to `/repair/new?asset={code}` as before. Entry buttons ("สแกน QR" on S06 report card and the Home repair card) show only on phones — `(pointer: coarse)` and `navigator.mediaDevices.getUserMedia`; desktop opening `/repair/scan` gets the desktop card below (manual code only). The phone's own camera opens `/q/{code}` → redirect → S03. The in-app camera needs HTTPS (localhost is fine on dev).
 
+> **CR-094 (owner 2026-12-18) — signed labels, read only in the app.** A valid QR is `BAM1.<code>.<signature>` (no link; signed by the server, repair #65 confirms it) — the `/q/{code}` rule above and in "Rules" is superseded. Links, the old `/q/{code}` label, another app's QR or an edited signature → toast "QR นี้ไม่ใช่ของ BAMBAM", keep scanning (a refused label is asked once). Desktop hint: `สแกน QR บนอุปกรณ์ด้วยปุ่มสแกน QR ในแอป BAMBAM บนมือถือ`. Manual code entry stays (owner Q1). Opening an old label with the phone camera shows the public page `/q/{code}`: "ป้าย QR นี้เป็นรุ่นเก่า ใช้แจ้งซ่อมไม่ได้แล้ว" + `เปิด BAMBAM`. (CR-094)
+
 - **Flows:** F13-B steps A–B ("ปุ่มสแกนในแอป"), BR-F13B-1 (see ../../02-flows.md)
 - **Persona:** every role on mobile, standing at the equipment (see ../../01-users.md)
 - **Purpose of this screen (one sentence):** scan the QR on a piece of equipment inside the app and open the report form already filled in.

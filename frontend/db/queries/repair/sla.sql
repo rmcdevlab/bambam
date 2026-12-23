@@ -54,3 +54,23 @@ WHERE (t.created_at >= @since OR t.status <> 'closed')
        OR (@responsible::text = 'outside' AND t.work_by IN ('contractor', 'cpo'))
        OR (@responsible::text NOT IN ('in_house', 'outside') AND t.assignee_id::text = @responsible::text))
 ORDER BY t.created_at;
+
+-- name: DateReminderTickets :many
+-- CR-093: jobs started without an expected date (step awaiting_date, รอประเมินงาน): in progress, a repairer chosen
+-- (`work_by`), no `expected_done_on`. `assessed_at` = when เริ่มดำเนินการ was pressed.
+SELECT t.id, t.ticket_no, t.category_id, c.name AS category_name, t.category_other, t.symptom_other, t.priority,
+       t.work_by, t.created_at, t.assessed_at,
+       b.name AS building_name, f.name AS floor_name, rm.name AS room_name, t.location_detail,
+       ct.name AS contractor_name, COALESCE(asg.name, hp.name) AS technician_name,
+       (SELECT string_agg(s.name, ' · ' ORDER BY ts.sort_order) FROM repair.ticket_symptoms ts
+        JOIN repair.symptoms s ON s.id = ts.symptom_id WHERE ts.ticket_id = t.id) AS symptoms
+FROM repair.tickets t
+LEFT JOIN repair.categories c ON c.id = t.category_id
+JOIN platform.buildings b ON b.id = t.building_id
+JOIN platform.floors f ON f.id = t.floor_id
+LEFT JOIN platform.rooms rm ON rm.id = t.room_id
+LEFT JOIN repair.contractors ct ON ct.id = t.contractor_id
+LEFT JOIN repair.people asg ON asg.id = t.assignee_id
+LEFT JOIN repair.people hp ON hp.id = t.holder_id
+WHERE t.status = 'in_progress' AND t.work_by IS NOT NULL AND t.expected_done_on IS NULL
+ORDER BY t.assessed_at NULLS FIRST, t.created_at, t.id;

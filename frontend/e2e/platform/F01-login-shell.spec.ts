@@ -25,8 +25,16 @@ test.describe("signed out", () => {
 
   test("/signed-out never starts login automatically", async ({ page }) => {
     await page.goto("/signed-out");
-    await expect(page.getByText("ออกจากระบบแล้ว").filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "เข้าสู่ระบบ" })).toBeEnabled();
     await expect(page).toHaveURL(/\/signed-out$/);
+  });
+
+  test("CR-089: the login screen never says why the user is there", async ({ page }) => {
+    for (const path of ["/signed-out", "/login?reason=expired", "/login?reason=maintenance", "/login?error=1"]) {
+      await page.goto(path);
+      await expect(page.getByRole("button", { name: "เข้าสู่ระบบ" })).toBeEnabled();
+      for (const text of ["ออกจากระบบแล้ว", "เซสชันหมดอายุ", "ปิดปรับปรุงชั่วคราว", "เข้าสู่ระบบไม่สำเร็จ"]) await expect(page.getByText(text)).toHaveCount(0);
+    }
   });
 
   test("API rejects requests without a session", async ({ request }) => {

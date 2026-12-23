@@ -1,4 +1,3 @@
-import { appPath } from "@/lib/app-path";
 import type { LabelStatus } from "./types";
 
 // QR labels (settings CR-007, repair CR-036 / F13-A, Stage 5B): the text and link printed on a label, shared by S30 and S20.
@@ -25,21 +24,18 @@ export function shortLocation(p: { building: { name: string }; floor: { name: st
   return `${building} · ชั้น ${p.floor.name} · ${p.room.name}`;
 }
 
-/** What the QR encodes: `{FRONTEND_URL}/q/{code}` (repair #25 route handler redirects to the prefilled S03). */
-export function labelQrUrl(origin: string, code: string): string {
-  return `${origin.replace(/\/$/, "")}${appPath(`/q/${encodeURIComponent(code)}`)}`;
-}
 
 /** S20 / S30 badge copy per `labelStatus`; `current` has none. */
 export const LABEL_BADGE: Record<LabelStatus, { text: string; tone: "warning" | "muted" } | null> = {
   moved: { text: "ย้ายแล้ว ควรพิมพ์ป้ายใหม่", tone: "warning" },
   changed: { text: "ข้อมูลบนป้ายเปลี่ยน ควรพิมพ์ใหม่", tone: "warning" },
+  legacy: { text: "QR รุ่นเก่า ควรพิมพ์ใหม่", tone: "warning" }, // repair CR-094
   never: { text: "ยังไม่เคยพิมพ์ป้าย", tone: "muted" },
   current: null,
 };
 
 /** S30 filter "ควรพิมพ์ใหม่" = the label no longer matches. */
-export const needsReprint = (s: LabelStatus) => s === "moved" || s === "changed";
+export const needsReprint = (s: LabelStatus) => s === "moved" || s === "changed" || s === "legacy";
 
 /** S30 link with a preselection (S20 row menu / room heading). */
 export function labelsHref(sel: { building?: string; floor?: string; room?: string; assets?: string[] }): string {

@@ -576,7 +576,11 @@ While `team_working`: #9 / #10 / #37 / #38 → 409 `INVALID_STATE`, #40 โย�
 **Shape as built (Stage 5, 2026-11-01):** `room` always set (the asset's current room, BR-F13B-3); `category` = the first active category of the asset type (`repair.asset_type_categories`) that the building's type uses (`อื่น ๆ` everywhere), **`null` when none** (CR-025 — S03 leaves the category empty); `locationDetail` always `null`. 404 also when the asset is inactive, its room / floor / building is inactive, or the code cannot be an asset code (BR-F31-1). 403 without `repair.ticket.report` (or `repair.ticket.team_handle`, as #5). #5: `assetCode` matching an active asset (ignoring case) sets `tickets.asset_id`; the code is stored as sent, an unknown code stays unlinked. `TicketDetail.asset` = the linked asset (`code`, `name`), kept after the asset is deactivated.
 
 ~~**QR content (D-024):** `{FRONTEND_URL}/repair/new?asset={code}`. S16 accepts a QR whose origin equals the current origin and whose path is `/repair/new` with `asset`.~~
-**QR content (D-140, CR-036):** `{FRONTEND_URL}/q/{code}` — a frontend route that only redirects to `/repair/new?asset={code}` (no API call; the code is URL-encoded). S16 accepts a QR whose origin equals the current origin and whose path is `/q/{code}`. `/repair/new?asset=` stays the internal URL (S16 manual code, `/q`); printed labels never use it. Labels: settings #56 / #57 (Stage 5B).
+~~QR content (D-140, CR-036): `{FRONTEND_URL}/q/{code}` — a frontend route that only redirects to `/repair/new?asset={code}` (no API call; the code is URL-encoded). S16 accepts a QR whose origin equals the current origin and whose path is `/q/{code}`. `/repair/new?asset=` stays the internal URL (S16 manual code, `/q`); printed labels never use it. Labels: settings #56 / #57 (Stage 5B).~~ superseded by CR-094.
+**QR content (CR-094, owner 2026-12-18):** `BAM1.<asset code>.<signature>` — no link. Signature = HMAC-SHA256(`QR_SIGNING_SECRET`, `"asset:" + code`), first 16 bytes, base64url (22 chars); the key never leaves the server. Only the in-app scanner (S16) reads it: it checks the shape and asks #65; any other text (a link, the old `/q/{code}` label, another app's QR) → "QR นี้ไม่ใช่ของ BAMBAM". The route `/q/{code}` no longer redirects: it is a public "ป้าย QR นี้เป็นรุ่นเก่า" page (no asset data). `/repair/new?asset=` stays the internal URL, and the S16 manual code stays (owner 2026-12-18, Q1). (CR-094)
+
+### 65. GET /api/v1/repair/qr?payload= (CR-094)
+`repair.ticket.report`, else 403. `payload` = the scanned text (≤ 200 chars used). Genuine label → `{ "data": { "code": "AC-05-012" } }`; anything else (shape, version, signature) → 404 `QR_INVALID`. No asset lookup here: S03 does #25 and shows "ไม่พบอุปกรณ์นี้" for an inactive code. Read-only (GET), so it also works in local API mode.
 
 ---
 
@@ -696,8 +700,9 @@ For anyone who reports (`repair.ticket.report` / `repair.ticket.team_handle`) or
 
 Every #31–#33 writes `platform.audit_log` (`asset.created` / `asset.updated` / `asset.deactivated`, data = before / after).
 
-### 44. GET /api/v1/repair/dashboard?period=&buildingId=&floorId=&categoryId=&responsible=&source= (CR-074, CR-076)
+### 44. GET /api/v1/repair/dashboard?period=&month=&from=&to=&buildingId=&floorId=&categoryId=&responsible=&source= (CR-074, CR-076, CR-091)
 แดชบอร์ด (`/dashboard`, mockup `ui/mockups/dashboard-sla.html`). `repair.ticket.view_all` + any of `close_any` / `handover_any` / `overview.view` / `work` (= `seesRepairQueue`), else 403 `FORBIDDEN`.
+(CR-091) `period=month&month=YYYY-MM` = any month from 2025 up to this month (omitted = this month; this month runs to today); `period=custom&from=YYYY-MM-DD&to=YYYY-MM-DD` = from ≤ to ≤ today, at most 366 days. Bad values → 400 `VALIDATION_FAILED` with `fields.month` `INVALID` · `fields.from` `INVALID` / `AFTER_TO` · `fields.to` `INVALID` / `RANGE_TOO_LONG`. `period.month` = the month shown (YYYY-MM) or null; `period.label` e.g. `ก.ย. 2569` / `1 – 15 ธ.ค. 2569`. `trend` = the 6 months ending in the month of `period.to`. Previous window = the same length right before `from`. Shared rules: `frontend/src/lib/dashboard-period.ts`.
 `period`: `30d` (default) · `month` · `prev` · `quarter` · `year` (Asia/Bangkok). `responsible`: `in_house` · `outside` (contractor / CPO) · a technician's user id. (CR-076) `source`: (empty = all) · `technician` (went to a technician) · `team` (team-handled records, F04); other → 400 `source: INVALID`.
 Response (`SlaDashboard` in `modules/repair/types.ts`): `period { key, from, to, label }`, (CR-076) `canSeeEmailRules` (= `settings.repair_options.manage`, makes the Watchlist line `SLA = …` a link → `/settings/email#sla-reminder`), `kpis { reported, reportedPrev, teamHandled, response { met, measured, averageHours }, open, oldestOpenDays, overdueOpen, closed, autoClosed, resolution { met, measured } }`, `trend[6] { month: "YYYY-MM", reported, closed }`, `steps`, `aging[5]`, `watch { overdue, soon, items[≤50] { …, expectedDoneOn, status, daysLate, responsible } }`, `rating`, (CR-076) `breakdown { zones[≤6] { building, floor, count, share, topRoom }, categories[≤6] { name, icon, count, share, topSymptom }, symptoms[≤8] { name, category, count, share } }`, `insights { topCategory, topPlace, topZone, topSymptom }`, `filters`.
 Definitions (CR-076): SLA = the expected date the technician set (`expected_done_on`). reported / closed / rating / response / resolution / breakdown = tickets reported in the period; open, steps, aging, watch = now. Response = started (`assessed_at`) within 24 h of the report (measured: started, or not started and older than 24 h; team-handled not measured); `averageHours` = mean hours to start. Resolution met = Bangkok date of `resolved_at` ≤ expected date (measured: finished, or still open after it). Overdue = not ซ่อมเสร็จ and expected date < today; soon = today / tomorrow. Zone = building · floor (no other zone exists). `share` = % of the period's reported tickets.
@@ -709,7 +714,8 @@ Definitions (CR-076): SLA = the expected date the technician set (`expected_done
 
 | code | Status | Meaning | Thai message (shown in UI) |
 |---|---|---|---|
-| `UNAUTHENTICATED` | 401 | no / expired session | (redirect to S01 `?reason=expired`) |
+| `UNAUTHENTICATED` | 401 | no / expired session | (redirect to S01 `?reason=expired`; S01 shows no reason, CR-089) |
+| `QR_INVALID` | 404 | #65: not a genuine BAMBAM label (CR-094) | QR นี้ไม่ใช่ของ BAMBAM |
 | `VALIDATION_FAILED` | 400 | field errors in `fields` | per field, from the screen spec |
 | `FORBIDDEN` | 403 | role / ownership not allowed | คุณไม่มีสิทธิ์ทำรายการนี้ (action) · forbidden state (page) |
 | `TICKET_NOT_FOUND` | 404 | | ไม่พบงานนี้ |

@@ -24,6 +24,8 @@ import {
   X,
 } from "lucide-react";
 import { appPath } from "@/lib/app-path";
+import { useMe } from "@/components/shared/me-provider";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { ParkingMap3D } from "./parking-map-3d";
 import { sweepExpiredBookings } from "./booking-availability";
 
@@ -36,6 +38,8 @@ type AdminBookingRow = {
   period: string;
   state: string;
   requesterName?: string;
+  requesterEmail?: string;
+  requesterAvatar?: string;
   phone?: string;
   costCenter?: string;
   approver?: string;
@@ -45,13 +49,14 @@ type AdminBookingRow = {
   parkingSpot?: string;
   returnSpot?: string;
   parkedCorrectSide?: boolean;
+  notApprovedReason?: string;
 };
 
 const getVehicleImage = (vehicle: string) => {
   const v = vehicle.toLowerCase();
+  if (v.includes("camry")) return appPath("/brand/camry.png");
   if (v.includes("vios")) return appPath("/brand/Toyota%20Vios%201.5%20Entry%20AT.png");
   if (v.includes("yaris")) return appPath("/brand/Toyota%20Yaris%201.2%20.png");
-  if (v.includes("revo") || v.includes("hilux")) return appPath("/brand/Toyota%20Hilux%20Revo%202.4%20Entry.webp");
   return appPath("/brand/Toyota%20Corolla%20Altis%201.6%20G.webp");
 };
 
@@ -62,19 +67,19 @@ const BOOKING_STATUS_LABEL: Record<string, { label: string; cls: string; dot: st
     dot: "bg-amber-500",
   },
   waitingPickup: {
-    label: "รอรับรถ",
+    label: "อนุมัติแล้ว (รอรับรถ)",
     cls: "border-amber-200/90 bg-gradient-to-t from-amber-100/90 via-amber-50 to-white text-amber-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(202,138,4,0.06)]",
     dot: "bg-amber-500",
   },
   approved: {
-    label: "ยืนยันแล้ว",
+    label: "ยืนยันแล้ว (รับรถแล้ว)",
     cls: "border-emerald-200/90 bg-gradient-to-t from-emerald-100/90 via-emerald-50 to-white text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(4,120,87,0.06)]",
     dot: "bg-emerald-500",
   },
   inUse: {
-    label: "กำลังใช้งาน",
-    cls: "border-blue-200/90 bg-gradient-to-t from-blue-100/90 via-blue-50 to-white text-blue-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(37,99,235,0.06)]",
-    dot: "bg-blue-500",
+    label: "ยืนยันแล้ว (รับรถแล้ว)",
+    cls: "border-emerald-200/90 bg-gradient-to-t from-emerald-100/90 via-emerald-50 to-white text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(4,120,87,0.06)]",
+    dot: "bg-emerald-500",
   },
   returned: {
     label: "คืนรถแล้ว",
@@ -185,6 +190,9 @@ function FlipCountdown({ createdAt, nowMs }: { createdAt?: number; nowMs: number
 }
 
 export function AdminCarBookingView() {
+  const meState = useMe();
+  const meEmail = meState.status === "ready" ? (meState.me.email || "").toLowerCase() : "";
+  const mePictureUrl = meState.status === "ready" ? meState.me.pictureUrl : null;
   const [heroImgSrc, setHeroImgSrc] = useState("/brand/ezgif.com-video-to-webp-converter (1).webp");
   const [bookings, setBookings] = useState<AdminBookingRow[]>([]);
   const [query, setQuery] = useState("");
@@ -232,43 +240,243 @@ export function AdminCarBookingView() {
   };
 
   useEffect(() => {
-    const SAMPLE_WRONG_SIDE_RETURN: AdminBookingRow = {
-      id: "booking-wrong-side-demo",
-      bookingNumber: "CB-2569-000999",
-      vehicle: "Toyota Yaris 1.2",
-      plate: "3ขค 9012",
-      vehicleProvince: "กรุงเทพฯ",
-      period: "รับ 19 ธ.ค. 2569 08:30 · คืน 20 ธ.ค. 2569 17:15",
-      state: "returned",
-      requesterName: "สมชาย ทดสอบ",
-      phone: "089-123-4567",
-      costCenter: "CC-1020",
-      approver: "wanida.s@scg.com",
-      destination: "ไซต์งานพระราม 9",
-      province: "กรุงเทพมหานคร",
-      parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 1",
-      returnSpot: "จอดฝั่ง Riverside · หน้า-หลัง อ.CCTC",
-      parkedCorrectSide: false,
-      createdAt: Date.now() - 86400000,
-    };
+    const now = Date.now();
+    const ADMIN_DEMO_BOOKINGS: (AdminBookingRow & {
+      requesterEmail?: string;
+      requesterRole?: string;
+      startOdometer?: number;
+      endOdometer?: number;
+    })[] = [
+        {
+          id: "booking-002",
+          bookingNumber: "CB-2569-000102",
+          vehicle: "TOYOTA Altis 1.6G 2WD A/T",
+          plate: "4ขย-5932",
+          vehicleProvince: "กรุงเทพฯ",
+          period: "รับ 09-12-2569 08:00 · คืน 10-12-2569 17:00",
+          state: "waitingPickup",
+          requesterName: "กมล",
+          requesterEmail: "kamon@scg.com",
+          requesterRole: "user",
+          phone: "081-234-5678",
+          costCenter: "CC-1020",
+          approver: "somchai.k@scg.com",
+          destination: "นิคมอุตสาหกรรมอมตะซิตี้",
+          province: "ชลบุรี",
+          parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 1",
+          parkedCorrectSide: true,
+          startOdometer: 45210,
+          createdAt: now - 3 * 60 * 60 * 1000,
+        },
+        {
+          id: "admin-demo-pending",
+          bookingNumber: "CB-2569-001001",
+          vehicle: "TOYOTA Altis 1.6G 2WD A/T",
+          plate: "4ขย-5932",
+          vehicleProvince: "กรุงเทพฯ",
+          period: "รับ 22 ธ.ค. 2569 08:00 · คืน 25 ธ.ค. 2569 17:00",
+          state: "pendingApproval",
+          requesterName: "กิตติพงศ์ ใจดี",
+          requesterEmail: "kittipong.j@scg.com",
+          requesterRole: "user",
+          phone: "081-234-5678",
+          costCenter: "CC-1010",
+          approver: "somchai.k@scg.com",
+          destination: "โรงงานสระบุรี (CPAC)",
+          province: "สระบุรี",
+          parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 1",
+          parkedCorrectSide: true,
+          startOdometer: 45210,
+          createdAt: now - 12 * 60 * 1000,
+        },
+        {
+          id: "admin-demo-waiting-pickup",
+          bookingNumber: "CB-2569-001002",
+          vehicle: "TOYOTA VIOS Minor Change 2019 1.5 Entry A/T",
+          plate: "2ขจ-409",
+          vehicleProvince: "กรุงเทพฯ",
+          period: "รับ 21 ธ.ค. 2569 13:00 · คืน 22 ธ.ค. 2569 17:00",
+          state: "waitingPickup",
+          requesterName: "ณัฐธิดา ศรีสุข",
+          requesterEmail: "natthida.s@scg.com",
+          requesterRole: "user",
+          phone: "082-345-6789",
+          costCenter: "CC-1020",
+          approver: "niran.p@scg.com",
+          destination: "สำนักงานใหญ่บางซื่อ",
+          province: "กรุงเทพมหานคร",
+          parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าโรงอาหาร",
+          parkedCorrectSide: true,
+          startOdometer: 38450,
+          createdAt: now - 2 * 60 * 60 * 1000,
+        },
+        {
+          id: "admin-demo-approved",
+          bookingNumber: "CB-2569-001003",
+          vehicle: "TOYOTA Yaris Ativ 1.2 Sport 2WD A/T",
+          plate: "4ขต-5483",
+          vehicleProvince: "กรุงเทพฯ",
+          period: "รับ 23 ธ.ค. 2569 09:00 · คืน 23 ธ.ค. 2569 18:00",
+          state: "approved",
+          requesterName: "ธนกร พัฒนากูล",
+          requesterEmail: "thanakorn.p@scg.com",
+          requesterRole: "user",
+          phone: "083-456-7890",
+          costCenter: "CC-1030",
+          approver: "wanida.s@scg.com",
+          destination: "นิคมอุตสาหกรรมอมตะซิตี้",
+          province: "ชลบุรี",
+          parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดโซนช่อง 3",
+          parkedCorrectSide: true,
+          startOdometer: 29120,
+          createdAt: now - 4 * 60 * 60 * 1000,
+        },
+        {
+          id: "admin-demo-in-use",
+          bookingNumber: "CB-2569-001004",
+          vehicle: "TOYOTA CAMRY 2.5 Sport 2WD A/T",
+          plate: "3ขข-5504",
+          vehicleProvince: "กรุงเทพฯ",
+          period: "รับ 21 ธ.ค. 2569 08:00 · คืน 21 ธ.ค. 2569 18:30",
+          state: "inUse",
+          requesterName: "ประวิทย์ มั่นคง",
+          requesterEmail: "prawit.m@scg.com",
+          requesterRole: "user",
+          phone: "084-567-8901",
+          costCenter: "CC-1040",
+          approver: "somchai.k@scg.com",
+          destination: "คลังสินค้าระยอง",
+          province: "ระยอง",
+          parkingSpot: "จอดฝั่ง Riverside · หน้า-หลัง อ.CCTC",
+          parkedCorrectSide: true,
+          startOdometer: 61800,
+          createdAt: now - 6 * 60 * 60 * 1000,
+        },
+        {
+          id: "admin-demo-returned-ok",
+          bookingNumber: "CB-2569-001005",
+          vehicle: "TOYOTA Altis 1.6G 2WD A/T",
+          plate: "4ขย-5932",
+          vehicleProvince: "กรุงเทพฯ",
+          period: "รับ 18 ธ.ค. 2569 08:30 · คืน 19 ธ.ค. 2569 16:45",
+          state: "returned",
+          requesterName: "ศิริพร วงศ์สวัสดิ์",
+          requesterEmail: "siriporn.w@scg.com",
+          requesterRole: "user",
+          phone: "085-678-9012",
+          costCenter: "CC-1050",
+          approver: "niran.p@scg.com",
+          destination: "ศูนย์กระจายสินค้าอยุธยา",
+          province: "พระนครศรีอยุธยา",
+          parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดอาคาร 2",
+          returnSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดอาคาร 2",
+          parkedCorrectSide: true,
+          startOdometer: 52300,
+          endOdometer: 52465,
+          createdAt: now - 36 * 60 * 60 * 1000,
+        },
+        {
+          id: "booking-wrong-side-demo",
+          bookingNumber: "CB-2569-000999",
+          vehicle: "TOYOTA Yaris",
+          plate: "4ขฮ-580",
+          vehicleProvince: "กรุงเทพฯ",
+          period: "รับ 19 ธ.ค. 2569 08:30 · คืน 20 ธ.ค. 2569 17:15",
+          state: "returned",
+          requesterName: "สมชาย ทดสอบ",
+          requesterEmail: "somchai.test@scg.com",
+          requesterRole: "user",
+          phone: "089-123-4567",
+          costCenter: "CC-1020",
+          approver: "wanida.s@scg.com",
+          destination: "ไซต์งานพระราม 9",
+          province: "กรุงเทพมหานคร",
+          parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 1",
+          returnSpot: "จอดฝั่ง Riverside · หน้า-หลัง อ.CCTC",
+          parkedCorrectSide: false,
+          startOdometer: 31400,
+          endOdometer: 31488,
+          createdAt: now - 24 * 60 * 60 * 1000,
+        },
+        {
+          id: "admin-demo-not-approved",
+          bookingNumber: "CB-2569-001006",
+          vehicle: "TOYOTA Vios 1.5 Entry A/T",
+          plate: "2ขษ-2960",
+          vehicleProvince: "กรุงเทพฯ",
+          period: "รับ 24 ธ.ค. 2569 08:00 · คืน 27 ธ.ค. 2569 17:00",
+          state: "notApproved",
+          requesterName: "อภิชาติ สุขเจริญ",
+          requesterEmail: "apichat.s@scg.com",
+          requesterRole: "user",
+          phone: "086-789-0123",
+          costCenter: "CC-1060",
+          approver: "somchai.k@scg.com",
+          destination: "สำนักงานสาขาเชียงใหม่",
+          province: "เชียงใหม่",
+          parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดโซนช่อง 5",
+          parkedCorrectSide: true,
+          createdAt: now - 48 * 60 * 60 * 1000,
+        },
+        {
+          id: "admin-demo-cancelled",
+          bookingNumber: "CB-2569-001007",
+          vehicle: "TOYOTA CAMRY 2.5 Sport 2WD A/T",
+          plate: "4ขจ-3848",
+          vehicleProvince: "กรุงเทพฯ",
+          period: "รับ 20 ธ.ค. 2569 09:00 · คืน 20 ธ.ค. 2569 16:00",
+          state: "cancelled",
+          requesterName: "วิภาดา แสงทอง",
+          requesterEmail: "wipada.s@scg.com",
+          requesterRole: "user",
+          phone: "087-890-1234",
+          costCenter: "CC-1070",
+          approver: "wanida.s@scg.com",
+          destination: "โรงงานปทุมธานี",
+          province: "ปทุมธานี",
+          parkingSpot: "จอดฝั่ง Riverside · หน้า-หลัง อ.CCTC",
+          parkedCorrectSide: true,
+          createdAt: now - 60 * 60 * 60 * 1000,
+        },
+      ];
 
     const syncBookings = () => {
       const t = Date.now();
       setNowMs(t);
-      const list = sweepExpiredBookings(t) as AdminBookingRow[];
-      const hasSample = list.some((b) => b.id === SAMPLE_WRONG_SIDE_RETURN.id);
-      if (!hasSample) {
-        const next = [SAMPLE_WRONG_SIDE_RETURN, ...list];
-        try {
-          const json = JSON.stringify(next);
-          localStorage.setItem("bambam.carBooking.bookings", json);
-          sessionStorage.setItem("bambam.carBooking.bookings", json);
-        } catch {
-          // Ignore storage errors.
+      const list = (sweepExpiredBookings(t) as AdminBookingRow[]).filter((b) => {
+        const v = (b.vehicle || "").toLowerCase();
+        return !v.includes("hilux") && !v.includes("revo");
+      });
+      const isDemoBooking = (b: AdminBookingRow) =>
+        b.id.startsWith("admin-demo-") || b.id === "booking-wrong-side-demo";
+      const realBookings = list.filter((b) => !isDemoBooking(b));
+      if (realBookings.length > 0) {
+        if (realBookings.length !== list.length) {
+          try {
+            const json = JSON.stringify(realBookings);
+            localStorage.setItem("bambam.carBooking.bookings", json);
+            sessionStorage.setItem("bambam.carBooking.bookings", json);
+          } catch {
+            // Ignore storage errors.
+          }
         }
-        setBookings(next);
+        setBookings(realBookings);
       } else {
-        setBookings(list);
+        const existingIds = new Set(list.map((b) => b.id));
+        const missingSamples = ADMIN_DEMO_BOOKINGS.filter((s) => !existingIds.has(s.id));
+        if (missingSamples.length > 0) {
+          const next = [...missingSamples, ...list];
+          try {
+            const json = JSON.stringify(next);
+            localStorage.setItem("bambam.carBooking.bookings", json);
+            sessionStorage.setItem("bambam.carBooking.bookings", json);
+          } catch {
+            // Ignore storage errors.
+          }
+          setBookings(next);
+        } else {
+          setBookings(list);
+        }
       }
     };
     syncBookings();
@@ -285,9 +493,9 @@ export function AdminCarBookingView() {
   useEffect(() => {
     setHeroImgSrc(`/brand/ezgif.com-video-to-webp-converter (1).webp?v=${Date.now()}`);
     const preload2 = new Image();
-    preload2.src = appPath("/brand/Code_Generated_Image.webp");
+    preload2.src = appPath("/brand/video_1_40frames_transparent-v2-ezgif.com-gif-to-webp-converter.webp");
     const endTimer = setTimeout(() => {
-      setHeroImgSrc("/brand/Code_Generated_Image.webp");
+      setHeroImgSrc("/brand/video_1_40frames_transparent-v2-ezgif.com-gif-to-webp-converter.webp");
     }, 5250);
 
     const now = new Date();
@@ -308,7 +516,13 @@ export function AdminCarBookingView() {
   const filteredBookings = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = bookings.filter((b) => {
-      if (statusFilter !== "all" && b.state !== statusFilter) return false;
+      if (statusFilter !== "all") {
+        if (statusFilter === "inUse") {
+          if (b.state !== "inUse" && b.state !== "approved") return false;
+        } else if (b.state !== statusFilter) {
+          return false;
+        }
+      }
       if (q) {
         const hay = `${b.bookingNumber} ${b.vehicle} ${b.plate} ${b.requesterName ?? ""} ${b.destination ?? ""} ${b.province ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -455,7 +669,7 @@ export function AdminCarBookingView() {
         </div>
 
         {/* Search + Sort + Filter */}
-        <div className="relative z-50 mt-4 flex items-center gap-2">
+        <div className="relative z-20 mt-4 flex items-center gap-2">
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -492,7 +706,7 @@ export function AdminCarBookingView() {
           </button>
 
           {sortOpen && (
-            <div className="absolute top-full right-24 z-50 mt-1.5 w-40 rounded-2xl border bg-white py-1.5 shadow-xl">
+            <div className="absolute top-full right-24 z-30 mt-1.5 w-40 rounded-2xl border bg-white py-1.5 shadow-xl">
               <div className="px-4 py-1 text-xs font-semibold text-muted-foreground ">เรียวลำดับ</div>
               {[
                 { desc: true, label: "จองใหม่สุดก่อน" },
@@ -515,14 +729,13 @@ export function AdminCarBookingView() {
           )}
 
           {filterOpen && (
-            <div className="absolute top-full right-0 z-50 mt-1.5 w-52 rounded-2xl border bg-white py-1.5 shadow-xl">
+            <div className="absolute top-full right-0 z-30 mt-1.5 w-52 rounded-2xl border bg-white py-1.5 shadow-xl">
               <div className="px-4 py-1 text-xs font-semibold text-muted-foreground">สถานะ</div>
               {[
                 { key: "all", label: "ทั้งหมด" },
                 { key: "pendingApproval", label: "รออนุมัติ" },
-                { key: "waitingPickup", label: "รอรับรถ" },
-                { key: "approved", label: "ยืนยันแล้ว" },
-                { key: "inUse", label: "กำลังใช้งาน" },
+                { key: "waitingPickup", label: "อนุมัติแล้ว (รอรับรถ)" },
+                { key: "inUse", label: "ยืนยันแล้ว (รับรถแล้ว)" },
                 { key: "returned", label: "คืนรถแล้ว" },
                 { key: "notApproved", label: "ไม่อนุมัติ" },
                 { key: "cancelled", label: "ยกเลิกแล้ว" },
@@ -577,7 +790,7 @@ export function AdminCarBookingView() {
                   (hasTrailingProv ? plateParts[plateParts.length - 1] : "กรุงเทพฯ");
 
                 const [pickupText, returnText] = (b.period || "").split("·").map((s) => s.trim());
-                const isRiverside = b.vehicle.toLowerCase().includes("revo") || b.vehicle.toLowerCase().includes("hilux");
+                const isRiverside = (b.parkingSpot || "").toLowerCase().includes("riverside");
 
                 return (
                   <article
@@ -601,14 +814,25 @@ export function AdminCarBookingView() {
                       </div>
 
                       <div className="relative -mt-1 flex items-end justify-between gap-2">
-                        <div className="license-plate z-40 mb-8 shrink-0">
+                        <div
+                          className={`license-plate z-40 shrink-0 ${
+                            b.vehicle.toLowerCase().includes("camry") || b.vehicle.toLowerCase().includes("vios")
+                              ? "mb-4"
+                              : "mb-8"
+                          }`}
+                        >
                           <span className="plate-number">{plateNum}</span>
                           <span className="plate-province">{plateProv}</span>
                         </div>
                         <img
                           src={getVehicleImage(b.vehicle)}
                           alt={b.vehicle}
-                          className="relative z-20 -ml-16 h-34 w-[82%] object-contain object-right drop-shadow-md"
+                          className={`relative z-20 -ml-16 w-[82%] object-contain object-right drop-shadow-md ${b.vehicle.toLowerCase().includes("camry")
+                            ? "-mt-2 h-30"
+                            : b.vehicle.toLowerCase().includes("vios")
+                              ? "h-24 mt-4"
+                              : "h-34"
+                            }`}
                         />
                       </div>
                     </div>
@@ -637,7 +861,7 @@ export function AdminCarBookingView() {
                           </button>
                         </div>
 
-                        <div className="grid shrink-0 grid-cols-[10px_auto] items-center gap-x-1.5 text-left text-[10px] text-slate-800">
+                        <div className="mt-6 grid shrink-0 grid-cols-[10px_auto] items-center gap-x-1.5 text-left text-[10px] text-slate-800 lg:mt-0">
                           {(() => {
                             const [rawPickup = "", rawReturn = ""] = (b.period || "")
                               .split("·")
@@ -660,7 +884,7 @@ export function AdminCarBookingView() {
                         </div>
                       </div>
 
-                      <div className="mt-2.5 space-y-1 text-[11px] font-semibold text-slate-700">
+                      <div className="-mt-5 space-y-1 text-[11px] font-semibold text-slate-700">
                         <div className="flex items-center gap-1.5">
                           <User className="size-3.5 shrink-0 text-[#5b6676]" />
                           <span className="truncate">{b.requesterName || "ผู้ใช้งาน"}</span>
@@ -713,13 +937,13 @@ export function AdminCarBookingView() {
                 <thead>
                   <tr className="border-y border-border bg-muted/40 text-xs font-semibold text-muted-foreground">
                     <th className="py-3 pr-3 pl-6 font-medium">รถที่จอง / เลขที่จอง</th>
-                    <th className="px-3 py-3 font-medium">ผู้จอง / ปลายทาง</th>
                     <th className="px-3 py-3 font-medium">ทะเบียน</th>
                     <th className="px-3 py-3 font-medium">เวลารับรถ</th>
                     <th className="px-3 py-3 font-medium">เวลาคืนรถ</th>
                     <th className="px-3 py-3 font-medium">สถานะล่าสุด</th>
-                    <th className="px-3 py-3 font-medium">จอดรถถูกฝั่ง</th>
+                    <th className="min-w-[130px] px-3 py-3 font-medium whitespace-nowrap">จอดรถถูกฝั่ง</th>
                     <th className="px-3 py-3 font-medium">ระยะเวลาอนุมัติ</th>
+                    <th className="px-3 py-3 font-medium">ผู้จอง / ปลายทาง</th>
                     <th className="py-3 pr-6 pl-3 text-right font-medium">รายละเอียด</th>
                   </tr>
                 </thead>
@@ -759,23 +983,9 @@ export function AdminCarBookingView() {
                     return (
                       <tr key={b.id} className="transition hover:bg-slate-50/70">
                         <td className="py-4 pr-3 pl-6">
-                          <div className="flex items-center gap-3">
-                            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sky-50 text-sky-600">
-                              <CarFront className="size-5" />
-                            </span>
-                            <div className="min-w-0">
-                              <div className="font-bold text-foreground">{b.vehicle}</div>
-                              <div className="text-xs text-muted-foreground">{b.bookingNumber}</div>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-3 py-4">
-                          <div className="font-medium text-foreground">
-                            {b.requesterName || "ผู้ใช้งาน"}
-                          </div>
-                          <div className="max-w-[180px] truncate text-xs text-muted-foreground">
-                            {b.destination || "—"}
-                            {b.province ? ` (${b.province})` : ""}
+                          <div className="min-w-0">
+                            <div className="whitespace-nowrap font-bold text-foreground">{b.vehicle}</div>
+                            <div className="text-xs text-muted-foreground">{b.bookingNumber}</div>
                           </div>
                         </td>
                         <td className="px-3 py-4 whitespace-nowrap">
@@ -792,13 +1002,26 @@ export function AdminCarBookingView() {
                         </td>
                         <td className="px-3 py-4 whitespace-nowrap">
                           <span
-                            className={`inline-flex items-center rounded-full border px-3 py-0.5 text-xs font-semibold ${st.cls}`}
+                            className={`inline-flex flex-col items-center justify-center rounded-xl border px-3 py-1 text-center text-xs leading-tight font-semibold ${st.cls}`}
                           >
-                            {st.label}
+                            {(() => {
+                              const labelText =
+                                b.state === "notApproved" && b.notApprovedReason === "expired"
+                                  ? "ไม่อนุมัติ/หมดเวลา"
+                                  : st.label;
+                              const match = labelText.match(/^(.+?)\s*(\(.+\))$/);
+                              if (!match) return <span>{labelText}</span>;
+                              return (
+                                <>
+                                  <span>{match[1]}</span>
+                                  <span className="text-[11px] font-medium opacity-90">{match[2]}</span>
+                                </>
+                              );
+                            })()}
                           </span>
                         </td>
                         <td className="px-3 py-4 whitespace-nowrap">
-                          {b.state === "returned" || b.parkedCorrectSide !== undefined ? (
+                          {b.state === "returned" ? (
                             <button
                               type="button"
                               onClick={() => toggleParkedSide(b.id)}
@@ -822,6 +1045,29 @@ export function AdminCarBookingView() {
                             <span className="text-sm text-muted-foreground">—</span>
                           )}
                         </td>
+                        <td className="px-3 py-4">
+                          <div className="flex items-center gap-2.5">
+                            <UserAvatar
+                              name={b.requesterName || "ผู้ใช้งาน"}
+                              pictureUrl={
+                                b.requesterAvatar ||
+                                (meEmail && b.requesterEmail?.toLowerCase() === meEmail
+                                  ? mePictureUrl
+                                  : null)
+                              }
+                              className="size-8 border border-slate-200 bg-slate-100 text-xs font-bold text-slate-600"
+                            />
+                            <div className="min-w-0">
+                              <div className="font-medium text-foreground">
+                                {b.requesterName || "ผู้ใช้งาน"}
+                              </div>
+                              <div className="max-w-[180px] truncate text-xs text-muted-foreground">
+                                {b.destination || "—"}
+                                {b.province ? ` (${b.province})` : ""}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
                         <td className="py-4 pr-6 pl-3 text-right whitespace-nowrap">
                           <Link
                             href={`/car-booking/detail?id=${encodeURIComponent(b.id)}`}
@@ -843,18 +1089,16 @@ export function AdminCarBookingView() {
 
       {/* 3D Parking Map Popup */}
       {mapBooking && (() => {
-        const pickupIsRiverside =
-          (mapBooking.parkingSpot || "").toLowerCase().includes("riverside") ||
-          mapBooking.vehicle.toLowerCase().includes("revo") ||
-          mapBooking.vehicle.toLowerCase().includes("hilux");
+        const pickupIsRiverside = (mapBooking.parkingSpot || "").toLowerCase().includes("riverside");
         const returnIsRiverside = mapBooking.returnSpot
           ? mapBooking.returnSpot.toLowerCase().includes("riverside")
           : pickupIsRiverside;
         const isDifferentSide =
-          mapBooking.parkedCorrectSide === false || pickupIsRiverside !== returnIsRiverside;
+          mapBooking.state === "returned" &&
+          (mapBooking.parkedCorrectSide === false || pickupIsRiverside !== returnIsRiverside);
         return (
           <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4">
-            <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl">
+            <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl lg:h-[calc(100dvh-3rem)] lg:max-w-6xl">
               <div className="flex items-center justify-between border-b px-4 py-3">
                 <div>
                   <h3 className="text-base font-bold text-foreground">
@@ -887,9 +1131,6 @@ export function AdminCarBookingView() {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-bold text-rose-900">
                         แจ้งเตือน: จอดคืนรถคนละฝั่ง
-                      </span>
-                      <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-600 px-2.5 py-0.5 text-xs font-bold text-white shadow-2xs">
-                        ค่าปรับ 500 บาท
                       </span>
                     </div>
                     <p className="mt-0.5 text-xs text-rose-800/90">

@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { getSlaDashboard } from "../../api";
 import { errorCode } from "../../errors";
 import type { DashboardQuery, DashboardWatchItem, SlaDashboard } from "../../types";
+import { periodSearch, type PeriodQuery } from "@/lib/dashboard-period";
 import { CategoryTile } from "../category-icon";
 import { dayLabel, ticketHref } from "../ticket-presentation";
 import { DashboardFilters } from "./dashboard-filters";
@@ -41,9 +42,11 @@ const pctText = (met: number, of: number) => (of ? `${((met / of) * 100).toFixed
 const gap = (label: string) => (/^\d/.test(label) ? ` ${label}` : label);
 const pctNum = (met: number, of: number) => (of ? (met / of) * 100 : 0);
 
-export function SlaDashboardScreen() {
+// repair CR-092 (owner 2026-12-18): the page sits in the แดชบอร์ด frame (heading + service tabs, `DashboardFrame`) as
+// the แจ้งซ่อม tab (/dashboard/repair). CR-091: the period comes from and goes back to the URL, so the tabs keep it.
+export function SlaDashboardScreen({ initialPeriod = { period: "30d" } }: { initialPeriod?: PeriodQuery }) {
   const me = useCurrentUser();
-  const [query, setQuery] = useState<DashboardQuery>({ period: "30d" });
+  const [query, setQuery] = useState<DashboardQuery>({ ...initialPeriod });
   const [data, setData] = useState<SlaDashboard | null>(null);
   const [error, setError] = useState<unknown>();
   const [revision, setRevision] = useState(0);
@@ -64,13 +67,18 @@ export function SlaDashboardScreen() {
   }, [query, key, allowed]);
 
   const set = useCallback((patch: Partial<DashboardQuery>) => setQuery((q) => ({ ...q, ...patch })), []);
+  const { period, month, from, to } = query;
+  useEffect(() => {
+    // CR-091: keep the period in the address (the service tabs and a reload read it); the App Router picks up replaceState.
+    const search = periodSearch({ period, month, from, to });
+    if (window.location.search.replace(/^\?/, "") !== search) window.history.replaceState(window.history.state, "", `${window.location.pathname}${search ? `?${search}` : ""}`);
+  }, [period, month, from, to]);
 
   if (!allowed || errorCode(error) === "FORBIDDEN") return <ForbiddenState reason="แดชบอร์ดสำหรับผู้ที่ดูแลงานแจ้งซ่อมทั้งหมด" />;
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 pt-4 pb-12 lg:px-8 lg:pt-6">
-      <div className="mb-4.5 flex flex-wrap items-end gap-x-6 gap-y-3.5">
+    <div>
+      <div className="mb-4.5 flex flex-wrap items-center gap-x-6 gap-y-3.5">
         <div className="min-w-64 flex-1">
-          <h1 className="font-heading text-2xl leading-9 font-semibold lg:text-[28px] lg:leading-10">แดชบอร์ด</h1>
           <p className="text-sm text-muted-foreground">ภาพรวมงานบริการพื้นที่สำนักงาน และประสิทธิภาพการให้บริการ (SLA)</p>
         </div>
         {data && <span className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground"><Clock3 className="size-3.75" aria-hidden />อัปเดตล่าสุด {formatDateTime(data.generatedAt)} น.</span>}
@@ -197,13 +205,21 @@ function Kpis({ data }: { data: SlaDashboard }) {
 
 // ---- charts row ----
 
+/** CR-091: the trend ends in the period's last month — this month for the presets, else e.g. "6 เดือน ถึง ก.ย. 2569". */
+function trendSub(data: SlaDashboard) {
+  const last = data.trend.at(-1)?.month;
+  if (!last || last === data.today.slice(0, 7)) return "6 เดือนล่าสุด · เดือนนี้นับถึงวันนี้";
+  const [y, m] = last.split("-").map(Number);
+  return `6 เดือน ถึง ${MONTHS[m - 1]} ${y + 543}`;
+}
+
 function TrendPanel({ data }: { data: SlaDashboard }) {
   const [table, setTable] = useState(false);
   const points = data.trend.map((t, i) => {
     const [y, m] = t.month.split("-").map(Number), last = i === data.trend.length - 1;
-    return { label: MONTHS[m - 1], tipLabel: `${MONTHS[m - 1]} ${y + 543}${last ? ` (ถึง ${dayLabel(data.today)})` : ""}`, reported: t.reported, closed: t.closed };
+    return { label: MONTHS[m - 1], tipLabel: `${MONTHS[m - 1]} ${y + 543}${last && data.period.to === data.today ? ` (ถึง ${dayLabel(data.today)})` : ""}`, reported: t.reported, closed: t.closed };
   });
-  return <Panel id="chart-trend" icon={TrendingUp} title="แนวโน้มงานแจ้งซ่อมและปิดงาน" sub="6 เดือนล่าสุด · เดือนนี้นับถึงวันนี้" className="md:col-span-2 xl:col-span-1" end={<ViewToggle table={table} onChange={setTable} />}>
+  return <Panel id="chart-trend" icon={TrendingUp} title="แนวโน้มงานแจ้งซ่อมและปิดงาน" sub={trendSub(data)} className="md:col-span-2 xl:col-span-1" end={<ViewToggle table={table} onChange={setTable} />}>
     {!table && <div className="flex flex-wrap gap-x-4 gap-y-1 px-4.5 pb-2 text-[12.5px]">
       <span className="inline-flex items-center gap-1.5"><i aria-hidden className="size-2.5 rounded-[3px] bg-primary" />รับแจ้ง</span>
       <span className="inline-flex items-center gap-1.5"><i aria-hidden className="size-2.5 rounded-[3px] bg-primary/55" />ปิดงานแล้ว</span>

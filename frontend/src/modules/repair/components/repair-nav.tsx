@@ -38,17 +38,19 @@ export function RepairNav() {
   const items = itemsFor(me);
   if (!items.some((i) => within(pathname, i.href))) return null;
   return (
-    <nav aria-label="เมนูงานซ่อม" className="overflow-x-auto px-4 pt-3 print:hidden lg:px-0 lg:pt-0 lg:pb-4">
-      <ul className="flex w-max gap-1 rounded-xl border bg-card p-1 shadow-card">
+    // Owner 2026-12-21: on phones the bar fills the width with equal centred columns (icon over label) instead of
+    // a sideways-scrolling strip; ≥ sm keeps the compact inline bar.
+    <nav aria-label="เมนูงานซ่อม" className="px-4 pt-3 print:hidden lg:px-0 lg:pt-0 lg:pb-4">
+      <ul className="flex w-full gap-1 rounded-xl border bg-card p-1 shadow-card sm:w-max">
         {items.map((item) => {
           const active = within(pathname, item.href);
           return (
-            <li key={item.href}>
+            <li key={item.href} className="min-w-0 flex-1 sm:flex-none">
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/30",
+                  "flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-center text-xs leading-tight font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/30 sm:min-h-10 sm:flex-row sm:gap-1.5 sm:px-3 sm:py-0 sm:text-sm sm:whitespace-nowrap",
                   active ? "bg-secondary font-semibold text-secondary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >

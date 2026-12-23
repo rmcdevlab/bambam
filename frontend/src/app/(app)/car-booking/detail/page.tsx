@@ -38,9 +38,9 @@ const getDetailParkingZone = (id: string) => {
 
 const getVehicleImage = (vehicle: string) => {
   const v = (vehicle || "").toLowerCase();
+  if (v.includes("camry")) return "/brand/camry.png";
   if (v.includes("vios")) return "/brand/Toyota%20Vios%201.5%20Entry%20AT.png";
   if (v.includes("yaris")) return "/brand/Toyota%20Yaris%201.2%20.png";
-  if (v.includes("hilux") || v.includes("revo")) return "/brand/Toyota%20Hilux%20Revo%202.4%20Entry.webp";
   return "/brand/Toyota%20Corolla%20Altis%201.6%20G.webp";
 };
 
@@ -64,21 +64,28 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 const STATUS_BADGE_CLASSES: Record<string, string> = {
-  pendingApproval: "bg-amber-50 text-amber-700",
-  waitingPickup: "bg-amber-50 text-amber-700",
-  approved: "bg-emerald-50 text-emerald-700",
-  inUse: "bg-blue-50 text-blue-700",
-  returned: "bg-emerald-50 text-emerald-700",
-  notApproved: "bg-rose-50 text-rose-700",
-  cancelled: "bg-muted text-muted-foreground",
+  pendingApproval:
+    "border border-amber-200/90 bg-gradient-to-t from-amber-100/90 via-amber-50 to-white text-amber-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(202,138,4,0.06)]",
+  waitingPickup:
+    "border border-amber-200/90 bg-gradient-to-t from-amber-100/90 via-amber-50 to-white text-amber-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(202,138,4,0.06)]",
+  approved:
+    "border border-emerald-200/90 bg-gradient-to-t from-emerald-100/90 via-emerald-50 to-white text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(4,120,87,0.06)]",
+  inUse:
+    "border border-blue-200/90 bg-gradient-to-t from-blue-100/90 via-blue-50 to-white text-blue-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(37,99,235,0.06)]",
+  returned:
+    "border border-emerald-200/90 bg-gradient-to-t from-emerald-100/90 via-emerald-50 to-white text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(4,120,87,0.06)]",
+  notApproved:
+    "border border-rose-200/90 bg-gradient-to-t from-rose-100/90 via-rose-50 to-white text-rose-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(190,18,60,0.06)]",
+  cancelled:
+    "border border-slate-200/90 bg-gradient-to-t from-slate-200/80 via-slate-100/70 to-white text-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(15,23,42,0.06)]",
 };
 
 const HISTORY_MAP: Record<string, Record<string, string>> = {
   "booking-002": {
     id: "booking-002",
     bookingNumber: "CB-2569-000102",
-    vehicle: "Toyota Corolla Altis 1.6 G",
-    plate: "กข 1234",
+    vehicle: "TOYOTA Altis 1.6G 2WD A/T",
+    plate: "4ขย-5932",
     vehicleProvince: "กรุงเทพฯ",
     period: "รับ 09-12-2569 08:00 · คืน 10-12-2569 17:00",
     state: "waitingPickup",
@@ -98,8 +105,8 @@ const HISTORY_MAP: Record<string, Record<string, string>> = {
   "booking-004": {
     id: "booking-004",
     bookingNumber: "CB-2569-000044",
-    vehicle: "Toyota Hilux Revo 2.4 Entry",
-    plate: "ฉช 1357",
+    vehicle: "TOYOTA CAMRY 2.5 Sport 2WD A/T",
+    plate: "3ขข-5504",
     vehicleProvince: "กรุงเทพฯ",
     period: "รับ 20/11/2569 08:00 · คืน 21/11/2569 17:00",
     state: "returned",
@@ -119,8 +126,8 @@ const HISTORY_MAP: Record<string, Record<string, string>> = {
   "booking-005": {
     id: "booking-005",
     bookingNumber: "CB-2569-000045",
-    vehicle: "Toyota Yaris 1.2",
-    plate: "ทธ 9876",
+    vehicle: "TOYOTA Yaris",
+    plate: "4ขฮ-580",
     vehicleProvince: "กรุงเทพฯ",
     period: "รับ 10/11/2569 08:00 · คืน 11/11/2569 17:00",
     state: "cancelled",
@@ -183,6 +190,7 @@ function BookingDetail({ id }: { id: string }) {
   const [pickupConfirm, setPickupConfirm] = useState(false);
   const [pickupSuccess, setPickupSuccess] = useState(false);
   const [mapFullscreen, setMapFullscreen] = useState(false);
+  const [adminConfirmDecision, setAdminConfirmDecision] = useState<null | "approve" | "reject">(null);
   const [adminDecisionResult, setAdminDecisionResult] = useState<null | "approved" | "rejected">(null);
 
   const handleAdminDecision = (decision: "approve" | "reject") => {
@@ -201,7 +209,10 @@ function BookingDetail({ id }: { id: string }) {
       sessionStorage.setItem("bambam.carBooking.bookings", json);
     } catch { }
     setAdminDecisionResult(decision === "approve" ? "approved" : "rejected");
-    setTimeout(() => router.push("/car-booking"), 1200);
+    setTimeout(() => {
+      setAdminDecisionResult(null);
+      router.push("/car-booking");
+    }, 1200);
   };
   const [mapZoom, setMapZoom] = useState(1);
   const [mapOffset, setMapOffset] = useState({ x: 0, y: 0 });
@@ -210,6 +221,9 @@ function BookingDetail({ id }: { id: string }) {
   const [navigating, setNavigating] = useState(false);
 
   useEffect(() => {
+    setPickupSuccess(false);
+    setReturnSuccess(false);
+    setAdminDecisionResult(null);
     const load = () => {
       try {
         const raw = JSON.parse(localStorage.getItem("bambam.carBooking.bookings") || "[]");
@@ -346,8 +360,16 @@ function BookingDetail({ id }: { id: string }) {
         }
       `}</style>
 
-      {/* แถวบน: การ์ดทะเบียน + รูปรถ (ซ้าย กะทัดรัด) คู่กับ แผนที่ 3D (ขวา กว้างกว่า) บน Desktop */}
-      <div className={`grid gap-4 ${(isAdmin || booking.state === "waitingPickup") ? "lg:grid-cols-[minmax(280px,0.68fr)_1.32fr] lg:items-stretch" : ""}`}>
+      {/* แถวบน: การ์ดทะเบียน + รูปรถ (ซ้าย กะทัดรัด) คู่กับ แผนที่ 3D หรือฟอร์มคืนรถ (ขวา กว้างกว่า) บน Desktop */}
+      <div
+        className={`grid gap-4 ${
+          !isAdmin && booking.state === "inUse"
+            ? "lg:grid-cols-2 lg:items-stretch"
+            : isAdmin || booking.state === "waitingPickup"
+              ? "lg:grid-cols-[minmax(280px,0.68fr)_1.32fr] lg:items-stretch"
+              : ""
+        }`}
+      >
         {/* การ์ดทะเบียน + รูปรถ */}
         <div className="mt-1.5 flex items-center overflow-hidden rounded-2xl border border-slate-300/85 bg-[linear-gradient(135deg,#d8e0ea_0%,#ffffff_28%,#e6ecf3_50%,#ffffff_74%,#cfd8e3_100%)] p-3.5 text-sm shadow-[inset_0_1px_1px_rgba(255,255,255,1),inset_0_-6px_14px_rgba(100,116,139,0.14),0_20px_25px_-5px_rgba(15,23,42,0.10)] sm:mt-0 lg:p-4">
           <div className="relative flex h-28 w-full items-center justify-between gap-3 sm:h-32 lg:h-64 lg:justify-center">
@@ -387,11 +409,11 @@ function BookingDetail({ id }: { id: string }) {
           const zone = getDetailParkingZone(booking.id || id);
           const pickupSpotText = booking.parkingSpot || zone.label;
           const returnSpotText = booking.returnSpot || booking.parkingSpot || zone.label;
-          const isPickupRiverside =
-            pickupSpotText.toLowerCase().includes("riverside") ||
-            (booking.vehicle || "").toLowerCase().includes("revo");
+          const isPickupRiverside = pickupSpotText.toLowerCase().includes("riverside");
           const isReturnRiverside = returnSpotText.toLowerCase().includes("riverside");
-          const isDifferentSide = isPickupRiverside !== isReturnRiverside;
+          const isDifferentSide =
+            booking.state === "returned" &&
+            isPickupRiverside !== isReturnRiverside;
           return (
             <section className="flex flex-col rounded-2xl border bg-card p-5 shadow-xs">
               <h2 className="text-base font-bold">
@@ -415,9 +437,6 @@ function BookingDetail({ id }: { id: string }) {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-bold text-rose-900">
                         แจ้งเตือน: จอดคืนรถคนละฝั่ง
-                      </span>
-                      <span className="inline-flex items-center rounded-full border border-rose-200 bg-rose-600 px-2.5 py-0.5 text-xs font-bold text-white shadow-2xs">
-                        ค่าปรับ 500 บาท
                       </span>
                     </div>
                     <p className="mt-0.5 text-xs text-rose-800/90">
@@ -462,7 +481,7 @@ function BookingDetail({ id }: { id: string }) {
 
               {mapFullscreen && (
                 <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4">
-                  <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl">
+                  <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl lg:h-[calc(100dvh-3rem)] lg:max-w-6xl">
                     <div className="flex items-center justify-between border-b px-4 py-3">
                       <div>
                         <h3 className="text-base font-bold text-foreground">แผนที่จุดจอดรถ · {booking.vehicle}</h3>
@@ -506,6 +525,108 @@ function BookingDetail({ id }: { id: string }) {
             </section>
           );
         })()}
+
+        {/* สถานะกำลังใช้งาน: กรอกเลขไมล์คืนรถ + แนบรูปรถ 4 ด้าน (เฉพาะ User, วางฝั่งขวาของการ์ดรถ) */}
+        {!isAdmin && booking.state === "inUse" && (() => {
+          const startKm = Number(booking.pickupOdometer) || getFallbackStartOdometer(booking.id || id);
+          return (
+            <section className="flex flex-col justify-center rounded-2xl border bg-card p-5 shadow-xs">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const endKm = Number(returnOdometer);
+                  if (!returnOdometer || Number.isNaN(endKm) || endKm <= startKm) {
+                    setOdometerError(`เลขไมล์คืนรถต้องมากกว่าไมล์เริ่มต้น (${startKm.toLocaleString()} กม.)`);
+                    return;
+                  }
+                  setOdometerError("");
+                  const updated = {
+                    ...booking,
+                    state: "returned",
+                    pickupOdometer: String(startKm),
+                    returnOdometer,
+                  };
+                  setBooking(updated);
+                  try {
+                    const raw = JSON.parse(localStorage.getItem("bambam.carBooking.bookings") || "[]");
+                    const exists = raw.some((x: Record<string, string>) => x.id === id);
+                    const next = exists
+                      ? raw.map((x: Record<string, string>) =>
+                        x.id === id
+                          ? { ...x, state: "returned", pickupOdometer: String(startKm), returnOdometer }
+                          : x,
+                      )
+                      : [updated, ...raw];
+                    localStorage.setItem("bambam.carBooking.bookings", JSON.stringify(next));
+                    sessionStorage.setItem("bambam.carBooking.bookings", JSON.stringify(next));
+                  } catch { }
+                  setReturnSuccess(true);
+                  setTimeout(() => {
+                    setReturnSuccess(false);
+                    router.push("/car-booking");
+                  }, 1200);
+                }}
+                className="grid gap-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-slate-50 px-3.5 py-2.5 text-sm">
+                  <span className="text-muted-foreground">เลขไมล์เริ่มต้น</span>
+                  <span className="font-bold text-foreground">{startKm.toLocaleString()} กม.</span>
+                </div>
+                <label className="grid gap-1 text-sm font-semibold">
+                  เลขไมล์ ณ วันคืนรถ (กม.) *
+                  <input
+                    required
+                    type="number"
+                    min={Number(booking.pickupOdometer || 0) + 1}
+                    value={returnOdometer}
+                    onChange={(e) => {
+                      setReturnOdometer(e.target.value);
+                      setOdometerError("");
+                    }}
+                    className="h-11 rounded-lg border px-3 font-normal"
+                  />
+                </label>
+                {odometerError && <p className="text-xs font-medium text-destructive">{odometerError}</p>}
+
+                <div className="grid gap-2">
+                  <span className="text-sm font-semibold">รูปรถ 4 ด้าน (ไม่บังคับ)</span>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {[
+                      { key: "front", label: "ด้านหน้า" },
+                      { key: "back", label: "ด้านหลัง" },
+                      { key: "left", label: "ด้านซ้าย" },
+                      { key: "right", label: "ด้านขวา" },
+                    ].map((side) => (
+                      <label
+                        key={side.key}
+                        className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed bg-muted/30 p-3 text-center text-xs text-muted-foreground hover:border-primary hover:bg-muted/50"
+                      >
+                        <Camera className="size-4 text-primary" />
+                        <span className="font-medium text-foreground">{side.label}</span>
+                        <span className="max-w-full truncate text-[11px]">
+                          {returnPhotos[side.key] || "เลือกรูปภาพ"}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) {
+                              setReturnPhotos((prev) => ({ ...prev, [side.key]: file.name }));
+                            }
+                          }}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <button type="submit" className="h-11 rounded-lg border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)] transition hover:brightness-110 active:translate-y-[1px]">บันทึกการคืนรถ</button>
+              </form>
+            </section>
+          );
+        })()}
       </div>
 
       {/* Layout 2 คอลัมน์บน Desktop */}
@@ -514,10 +635,20 @@ function BookingDetail({ id }: { id: string }) {
         <section className="rounded-2xl border bg-card p-5 shadow-xs lg:h-full">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h1 className="text-lg font-bold">ข้อมูลการจองรถ</h1>
-            <span className={`rounded-full px-3 py-0.5 text-xs font-semibold ${STATUS_BADGE_CLASSES[booking.state] || "bg-muted text-muted-foreground"}`}>
+            <span
+              className={`rounded-full px-3 py-0.5 text-xs font-semibold ${
+                isAdmin && (booking.state === "inUse" || booking.state === "approved")
+                  ? STATUS_BADGE_CLASSES.approved
+                  : STATUS_BADGE_CLASSES[booking.state] || "bg-muted text-muted-foreground"
+              }`}
+            >
               {booking.state === "notApproved" && booking.notApprovedReason === "expired"
                 ? "ไม่อนุมัติ/หมดเวลา"
-                : STATUS_LABELS[booking.state] || booking.state}
+                : isAdmin && (booking.state === "inUse" || booking.state === "approved")
+                  ? "ยืนยันแล้ว (รับรถแล้ว)"
+                  : isAdmin && booking.state === "waitingPickup"
+                    ? "อนุมัติแล้ว (รอรับรถ)"
+                    : STATUS_LABELS[booking.state] || booking.state}
             </span>
           </div>
           <dl className="grid gap-2.5 text-sm sm:grid-cols-2">
@@ -631,122 +762,20 @@ function BookingDetail({ id }: { id: string }) {
         </div>
       </div>
 
-      {/* สถานะกำลังใช้งาน: กรอกเลขไมล์คืนรถ (เฉพาะ User) */}
-      {!isAdmin && booking.state === "inUse" && (() => {
-        const startKm = Number(booking.pickupOdometer) || getFallbackStartOdometer(booking.id || id);
-        return (
-          <section className="rounded-2xl border bg-card p-5 shadow-xs">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const endKm = Number(returnOdometer);
-                if (!returnOdometer || Number.isNaN(endKm) || endKm <= startKm) {
-                  setOdometerError(`เลขไมล์คืนรถต้องมากกว่าไมล์เริ่มต้น (${startKm.toLocaleString()} กม.)`);
-                  return;
-                }
-                setOdometerError("");
-                const updated = {
-                  ...booking,
-                  state: "returned",
-                  pickupOdometer: String(startKm),
-                  returnOdometer,
-                };
-                setBooking(updated);
-                try {
-                  const raw = JSON.parse(localStorage.getItem("bambam.carBooking.bookings") || "[]");
-                  const exists = raw.some((x: Record<string, string>) => x.id === id);
-                  const next = exists
-                    ? raw.map((x: Record<string, string>) =>
-                      x.id === id
-                        ? { ...x, state: "returned", pickupOdometer: String(startKm), returnOdometer }
-                        : x,
-                    )
-                    : [updated, ...raw];
-                  localStorage.setItem("bambam.carBooking.bookings", JSON.stringify(next));
-                  sessionStorage.setItem("bambam.carBooking.bookings", JSON.stringify(next));
-                } catch { }
-                setReturnSuccess(true);
-                setTimeout(() => {
-                  setReturnSuccess(false);
-                  router.push("/car-booking");
-                }, 1200);
-              }}
-              className="grid gap-3"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-slate-50 px-3.5 py-2.5 text-sm">
-                <span className="text-muted-foreground">เลขไมล์เริ่มต้น</span>
-                <span className="font-bold text-foreground">{startKm.toLocaleString()} กม.</span>
-              </div>
-              <label className="grid gap-1 text-sm font-semibold">
-                เลขไมล์ ณ วันคืนรถ (กม.) *
-                <input
-                  required
-                  type="number"
-                  min={Number(booking.pickupOdometer || 0) + 1}
-                  value={returnOdometer}
-                  onChange={(e) => {
-                    setReturnOdometer(e.target.value);
-                    setOdometerError("");
-                  }}
-                  className="h-11 rounded-lg border px-3 font-normal"
-                />
-              </label>
-              {odometerError && <p className="text-xs font-medium text-destructive">{odometerError}</p>}
-
-              <div className="grid gap-2">
-                <span className="text-sm font-semibold">รูปรถ 4 ด้าน (ไม่บังคับ)</span>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {[
-                    { key: "front", label: "ด้านหน้า" },
-                    { key: "back", label: "ด้านหลัง" },
-                    { key: "left", label: "ด้านซ้าย" },
-                    { key: "right", label: "ด้านขวา" },
-                  ].map((side) => (
-                    <label
-                      key={side.key}
-                      className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed bg-muted/30 p-3 text-center text-xs text-muted-foreground hover:border-primary hover:bg-muted/50"
-                    >
-                      <Camera className="size-4 text-primary" />
-                      <span className="font-medium text-foreground">{side.label}</span>
-                      <span className="max-w-full truncate text-[11px]">
-                        {returnPhotos[side.key] || "เลือกรูปภาพ"}
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) {
-                            setReturnPhotos((prev) => ({ ...prev, [side.key]: file.name }));
-                          }
-                        }}
-                      />
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <button type="submit" className="h-11 rounded-lg border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)] transition hover:brightness-110 active:translate-y-[1px]">บันทึกการคืนรถ</button>
-            </form>
-          </section>
-        );
-      })()}
-
       {/* ปุ่มอนุมัติ / ไม่อนุมัติสำหรับ Admin (เฉพาะรออนุมัติ) และปุ่มรับรถ / ยกเลิกการจองสำหรับ User */}
       {isAdmin ? (
         booking.state === "pendingApproval" && (
           <div className="flex justify-end gap-2">
             <button
               type="button"
-              onClick={() => handleAdminDecision("approve")}
-              className="h-11 rounded-lg border border-emerald-700 bg-gradient-to-b from-emerald-500 via-emerald-600 to-emerald-700 px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_4px_12px_rgba(5,150,105,0.3)] transition hover:brightness-110 active:translate-y-[1px]"
+              onClick={() => setAdminConfirmDecision("approve")}
+              className="h-11 rounded-lg border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)] transition hover:brightness-110 active:translate-y-[1px]"
             >
               อนุมัติ
             </button>
             <button
               type="button"
-              onClick={() => handleAdminDecision("reject")}
+              onClick={() => setAdminConfirmDecision("reject")}
               className="h-11 rounded-lg border border-red-700 bg-gradient-to-b from-red-500 via-red-600 to-red-700 px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_4px_12px_rgba(220,38,38,0.3)] transition hover:brightness-110 active:translate-y-[1px]"
             >
               ไม่อนุมัติ
@@ -774,6 +803,45 @@ function BookingDetail({ id }: { id: string }) {
             </button>
           </div>
         )
+      )}
+
+      {adminConfirmDecision && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4">
+          <div className="w-full max-w-sm rounded-2xl border bg-white p-5 shadow-xl">
+            <h3 className="text-base font-bold">
+              {adminConfirmDecision === "approve" ? "ยืนยันการอนุมัติ" : "ยืนยันการไม่อนุมัติ"}
+            </h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {adminConfirmDecision === "approve"
+                ? "ต้องการยืนยันการอนุมัติคำขอจองรถรายการนี้ใช่หรือไม่?"
+                : "ต้องการยืนยันการไม่อนุมัติคำขอจองรถรายการนี้ใช่หรือไม่?"}
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAdminConfirmDecision(null)}
+                className="h-10 rounded-lg border px-4 text-sm font-semibold"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const decision = adminConfirmDecision;
+                  setAdminConfirmDecision(null);
+                  handleAdminDecision(decision);
+                }}
+                className={`h-10 rounded-lg px-4 text-sm font-semibold text-white transition hover:brightness-110 active:translate-y-[1px] ${
+                  adminConfirmDecision === "approve"
+                    ? "border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)]"
+                    : "bg-destructive hover:bg-destructive/90"
+                }`}
+              >
+                ยืนยัน
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {adminDecisionResult && (
@@ -834,9 +902,12 @@ function BookingDetail({ id }: { id: string }) {
                   } catch { }
                   setPickupConfirm(false);
                   setPickupSuccess(true);
-                  setTimeout(() => router.push("/car-booking"), 1200);
+                  setTimeout(() => {
+                    setPickupSuccess(false);
+                    router.push("/car-booking");
+                  }, 1200);
                 }}
-                className="h-10 rounded-lg bg-primary px-4 text-sm font-semibold text-white"
+                className="h-10 rounded-lg border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] px-4 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)] transition hover:brightness-110 active:translate-y-[1px]"
               >
                 ยืนยัน
               </button>

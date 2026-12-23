@@ -4,7 +4,7 @@ import { appPath } from "@/lib/app-path";
 /* eslint-disable @next/next/no-img-element -- print sheet: a plain image keeps its mm size and loads before window.print(). */
 
 import { QrSvg } from "@/components/shared/qr-svg";
-import { labelQrUrl, LABELS_PER_PAGE, shortLocation } from "../../labels";
+import { LABELS_PER_PAGE, shortLocation } from "../../labels";
 import type { LabelAsset } from "../../types";
 
 // S30 label pages (CR-007, repair BR-F13A-1; look = CR-037 v7, output/qr-login-redesign/label-v7.html): A4 portrait,
@@ -72,12 +72,12 @@ export const LABEL_PRINT_CSS = `
 .qr-mono .qr-cue { color: #000; }
 `;
 
-export function LabelCell({ asset, origin }: { asset: LabelAsset; origin: string }) {
+export function LabelCell({ asset }: { asset: LabelAsset }) {
   return (
     <div className="qr-cell" data-testid="qr-label">
       <div className="qr-head"><strong>สแกนแจ้งปัญหา</strong><span className="qr-brand"><img src={appPath("/brand/bam-logo.webp")} alt="BAM" /></span></div>
       <div className="qr-mascot" aria-hidden />
-      <div className="qr-card"><QrSvg text={labelQrUrl(origin, asset.code)} /></div>
+      <div className="qr-card"><QrSvg text={asset.qrPayload} /></div>
       <div className="qr-paw left" aria-hidden />
       <div className="qr-paw right" aria-hidden />
       <div className="qr-cue" aria-hidden>
@@ -93,9 +93,8 @@ export function LabelCell({ asset, origin }: { asset: LabelAsset; origin: string
 }
 
 /** A4 pages in list order (a new room does not start a new page). */
-export function LabelPages({ assets, origin, mono = false, pageClassName }: {
+export function LabelPages({ assets, mono = false, pageClassName }: {
   assets: LabelAsset[];
-  origin: string;
   mono?: boolean;
   pageClassName?: string;
 }) {
@@ -105,7 +104,7 @@ export function LabelPages({ assets, origin, mono = false, pageClassName }: {
     <>
       {pages.map((page, i) => (
         <section key={i} className={["qr-page", mono && "qr-mono", pageClassName].filter(Boolean).join(" ")} aria-label={`หน้า ${i + 1} จาก ${pages.length}`} data-testid="qr-page">
-          {page.map((a) => <LabelCell key={a.id} asset={a} origin={origin} />)}
+          {page.map((a) => <LabelCell key={a.id} asset={a} />)}
         </section>
       ))}
     </>

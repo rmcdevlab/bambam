@@ -485,7 +485,6 @@ function PreviewDialog({ open, assets, onOpenChange, onPrint }: {
   onOpenChange: (open: boolean) => void;
   onPrint: () => void;
 }) {
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
   const pages = pagesFor(assets.length);
   const [mono, setMono] = useState(false); // CR-037: colour by default, black-on-white for any printer
   return (
@@ -509,7 +508,7 @@ function PreviewDialog({ open, assets, onOpenChange, onPrint }: {
           </div>
           <div className="flex-1 overflow-auto bg-muted/60 px-3 py-5">
             <div className="flex flex-col items-center gap-4 [zoom:0.42] sm:[zoom:0.7] lg:[zoom:0.85]">
-              {open && <LabelPages assets={assets} origin={origin} mono={mono} pageClassName="shadow-lg" />}
+              {open && <LabelPages assets={assets} mono={mono} pageClassName="shadow-lg" />}
             </div>
           </div>
         </DialogContent>
@@ -518,7 +517,7 @@ function PreviewDialog({ open, assets, onOpenChange, onPrint }: {
       {open && typeof document !== "undefined" && createPortal(
         <div className="qr-print-root" aria-hidden>
           <style>{LABEL_PRINT_CSS}</style>
-          <LabelPages assets={assets} origin={origin} mono={mono} />
+          <LabelPages assets={assets} mono={mono} />
         </div>,
         document.body,
       )}

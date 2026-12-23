@@ -9,7 +9,8 @@ import { AOK_SESSION_PREFIX, isAok, isLoopback, localRequestURL } from "@/lib/ao
 
 const SESSION_COOKIE = "bam_session";
 const SEEN_COOKIE = "bam_seen";
-const PUBLIC_PATHS = ["/login", "/signed-out"];
+// repair CR-094: /q/{code} = an old (unsigned) QR label opened by a phone camera → a public "label is outdated" notice.
+const PUBLIC_PATHS = ["/login", "/signed-out", "/q"];
 
 export function proxy(request: NextRequest) {
   if (isAok()) {
@@ -30,10 +31,10 @@ export function proxy(request: NextRequest) {
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
   if (isPublic) {
-    // A logged-in user opening a plain /login goes on to ?next= or Home (S01).
-    // With ?reason / ?error the page must show its message, so stay.
+    // A logged-in user opening /login goes on to ?next= or Home (S01). Repair CR-089: the page shows no reason any
+    // more, so ?reason / ?error no longer keep a logged-in user there.
     const params = request.nextUrl.searchParams;
-    if (pathname === "/login" && hasSession && !params.has("reason") && !params.has("error")) {
+    if (pathname === "/login" && hasSession) {
       return NextResponse.redirect(new URL(appPath(safeNext(params.get("next"))), request.url));
     }
     return NextResponse.next();

@@ -87,6 +87,7 @@ How dev → production switching works: **code is identical; only env vars diffe
 | `MAINTENANCE_SCHEDULER` | server | `interval` | `interval` for a persistent Node process; `external` for a managed scheduler |
 | `MAINTENANCE_INTERVAL` | server | `1m` in dev `.env` (default `10m`) | `10m`; Go duration, 10 s – 24 h; interval mode only |
 | `MAINTENANCE_JOB_SECRET` | server secret | optional | optional separate secret, at least 32 chars; otherwise session secret is used for the internal job endpoint |
+| `QR_SIGNING_SECRET` | server secret | optional (derived from the session secret) | **set it** (≥ 32 chars, random) and never change it: it signs the asset QR labels (repair CR-094); a new value means reprinting every label. Unset = derived from `APP_SESSION_SECRET`, so rotating that would also break every label |
 | `REPAIR_AUTO_CLOSE_AFTER` | server | `72h`; may be shortened (e.g. `5m`) to test auto-close | ignored, always `72h` |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | server | unset = e-mail queued, not sent (repair CR-063) | company SMTP relay; port default 587, `SMTP_SECURE=true` for TLS on connect (465) |
 | `SMTP_USER` / `SMTP_PASSWORD` | server secret | optional | relay account if the relay needs one |

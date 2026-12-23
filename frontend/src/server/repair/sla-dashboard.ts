@@ -4,6 +4,7 @@ import type { User } from "../platform/service";
 import { requirePermission as permit } from "../platform/permissions";
 import { can } from "./service";
 import { addDays, bangkokDate, daysBetween } from "./sla";
+import { FIRST_YEAR, MAX_RANGE_DAYS, MONTHS_TH, PERIOD_KEYS, isDay, isMonth, rangeLabel, type DashboardPeriodKey } from "@/lib/dashboard-period";
 
 // repair CR-074: GET /repair/dashboard — แดชบอร์ด (mockup `ui/mockups/dashboard-sla.html`). Everyone who sees S11
 // (`repair.ticket.view_all` + manages or works tickets, `seesRepairQueue`). Every figure comes from one ticket read
@@ -21,27 +22,47 @@ import { addDays, bangkokDate, daysBetween } from "./sla";
 //  * Breakdowns (reported in the period): zones = building · floor (the system has no other zone), categories, and
 //    symptoms (category + symptom picked on the report).
 
-export const PERIODS = ["30d", "month", "prev", "quarter", "year"] as const;
-type Period = (typeof PERIODS)[number];
-const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+// repair CR-091 (owner 2026-12-18): besides the presets, any month (`period=month&month=YYYY-MM`) and a custom range
+// (`period=custom&from=YYYY-MM-DD&to=YYYY-MM-DD`, to ≤ today, at most 366 days). The trend shows the 6 months that end
+// in the period's last month.
+const PERIODS = PERIOD_KEYS;
+type Period = DashboardPeriodKey;
+const MONTHS = MONTHS_TH;
 const RANK = ["critical", "high", "medium", "low"];
 const be = (y: number) => y + 543;
 const DAY = 86_400_000;
 const start = (day: string) => new Date(`${day}T00:00:00+07:00`);
 
+type Window = { from: string; to: string; label: string; month: string | null; prevFrom: string; prevTo: string };
+
 /** First and last Bangkok day of the period + its label, and the window before it of the same length. */
-function window(key: Period, today: string) {
+function window(key: Period, today: string, q: URLSearchParams): Window {
   const [y, m] = today.split("-").map(Number);
   const first = (yy: number, mm: number) => `${yy}-${String(mm).padStart(2, "0")}-01`;
   const lastOf = (yy: number, mm: number) => addDays(mm === 12 ? first(yy + 1, 1) : first(yy, mm + 1), -1);
-  let from: string, to: string, label: string;
-  if (key === "month") { from = first(y, m); to = today; label = `${MONTHS[m - 1]} ${be(y)}`; }
+  let from: string, to: string, label: string, month: string | null = null;
+  if (key === "month") {
+    const pick = q.get("month");
+    let my = y, mm = m;
+    if (pick) {
+      if (!isMonth(pick) || pick > today.slice(0, 7) || Number(pick.slice(0, 4)) < FIRST_YEAR) invalid({ month: "INVALID" });
+      [my, mm] = pick.split("-").map(Number);
+    }
+    from = first(my, mm); to = my === y && mm === m ? today : lastOf(my, mm); label = `${MONTHS[mm - 1]} ${be(my)}`; month = from.slice(0, 7);
+  } else if (key === "custom") {
+    const f = q.get("from") ?? "", t = q.get("to") ?? "";
+    if (!isDay(f)) invalid({ from: "INVALID" });
+    if (!isDay(t) || t > today) invalid({ to: "INVALID" });
+    if (f > t) invalid({ from: "AFTER_TO" });
+    if (daysBetween(f, t) + 1 > MAX_RANGE_DAYS) invalid({ to: "RANGE_TOO_LONG" });
+    from = f; to = t; label = rangeLabel(f, t);
+  }
   else if (key === "prev") { const py = m === 1 ? y - 1 : y, pm = m === 1 ? 12 : m - 1; from = first(py, pm); to = lastOf(py, pm); label = `${MONTHS[pm - 1]} ${be(py)}`; }
-  else if (key === "quarter") { const q = Math.floor((m - 1) / 3); from = first(y, q * 3 + 1); to = today; label = `ไตรมาส ${q + 1}/${be(y)}`; }
+  else if (key === "quarter") { const q4 = Math.floor((m - 1) / 3); from = first(y, q4 * 3 + 1); to = today; label = `ไตรมาส ${q4 + 1}/${be(y)}`; }
   else if (key === "year") { from = first(y, 1); to = today; label = `ปี ${be(y)}`; }
   else { from = addDays(today, -29); to = today; label = "30 วันล่าสุด"; }
   const length = daysBetween(from, to) + 1;
-  return { from, to, label, prevFrom: addDays(from, -length), prevTo: addDays(from, -1) };
+  return { from, to, label, month, prevFrom: addDays(from, -length), prevTo: addDays(from, -1) };
 }
 
 const titleOf = (t: Row) => [t.symptoms, t.symptom_other].filter(Boolean).join(" · ") || "—";
@@ -59,9 +80,9 @@ export async function dashboard(u: User, url: URL) {
   if (responsible && responsible !== "in_house" && responsible !== "outside") uuid(responsible, "responsible");
   const source = q.get("source") ?? "";
   if (source && source !== "technician" && source !== "team") invalid({ source: "INVALID" });
-  const now = new Date(), today = bangkokDate(now), w = window(period, today);
-  // Trend: the last 6 months including this one.
-  const [ty, tm] = today.split("-").map(Number);
+  const now = new Date(), today = bangkokDate(now), w = window(period, today, q);
+  // Trend: the 6 months ending in the period's last month (CR-091; this month for the presets that run to today).
+  const [ty, tm] = w.to.split("-").map(Number);
   const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(Date.UTC(ty, tm - 1 - (5 - i), 1)); return d.toISOString().slice(0, 7); });
   const since = start([w.prevFrom, `${months[0]}-01`].sort()[0]);
   const [tickets, buildings, floors, categories, technicians] = await Promise.all([
@@ -157,7 +178,7 @@ export async function dashboard(u: User, url: URL) {
 
   return {
     generatedAt: now.toISOString(), today,
-    period: { key: period, from: w.from, to: w.to, label: w.label },
+    period: { key: period, from: w.from, to: w.to, label: w.label, month: w.month },
     /** Can open settings อีเมลแจ้งเตือน (the SLA e-mail conditions). */
     canSeeEmailRules: can(u, "settings.repair_options.manage"),
     kpis: {

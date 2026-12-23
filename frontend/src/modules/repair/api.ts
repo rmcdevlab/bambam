@@ -26,6 +26,7 @@ import {
   mockListTickets,
   mockOverview,
   mockSlaDashboard,
+  mockResolveAssetQr,
   mockRecentPlaces,
   mockRememberPhoto,
   mockScenario,
@@ -366,6 +367,15 @@ export async function teamCloseTicket(id: string, req: TeamCloseRequest): Promis
 export async function lookupAsset(code: string): Promise<AssetLookup> {
   if (env.useMocks) return mock(() => mockLookupAsset(code, mockViewer()), { read: true, needsData: false });
   return http.get<AssetLookup>(`${BASE}/assets/${encodeURIComponent(code.trim())}`);
+}
+
+/**
+ * #65 CR-094: S16 — the asset code of a scanned label (`BAM1.<code>.<sig>`) once the server confirms its signature.
+ * 404 `QR_INVALID` → "QR นี้ไม่ใช่ของ BAMBAM" (keep scanning) · 403 without `repair.ticket.report`.
+ */
+export async function resolveAssetQr(payload: string): Promise<{ code: string }> {
+  if (env.useMocks) return mock(() => mockResolveAssetQr(payload), { read: true, needsData: false });
+  return http.get<{ code: string }>(`${BASE}/qr?payload=${encodeURIComponent(payload.trim())}`);
 }
 
 // ---- #13–#19 contractors (F24) ----

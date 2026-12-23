@@ -13,7 +13,7 @@ export const EMAIL_RELATIONSHIPS = ["reporter", "subscriber", "technician", "adm
 export type EmailRelationship = (typeof EMAIL_RELATIONSHIPS)[number];
 
 export const EMAIL_GROUPS = [
-  "created", "assess_reminder", "subscribed", "schedule", "repairer", "progress", "resolved", "sent_back", "closed", "transfer", "category_admin",
+  "created", "assess_reminder", "date_reminder", "subscribed", "schedule", "repairer", "progress", "resolved", "sent_back", "closed", "transfer", "category_admin",
 ] as const;
 export type EmailGroup = (typeof EMAIL_GROUPS)[number];
 
@@ -41,6 +41,16 @@ export const EMAIL_GROUP_SPEC: Record<EmailGroup, { label: string; hint: string;
     cells: {
       reporter: { kind: "na", reason: "เตือนเฉพาะ Admin ผู้ดูแล" }, subscriber: { kind: "na", reason: "เตือนเฉพาะ Admin ผู้ดูแล" },
       technician: { kind: "na", reason: "ยังไม่มีผู้รับผิดชอบงาน" }, admin: OPTION,
+    },
+  },
+  // CR-093 (owner 2026-12-18): started but no expected date yet (รอประเมินงาน) — every Monday and Thursday 09:00 one mail
+  // per responsible technician with all such jobs, the jobs' Admin ผู้ดูแล in CC (no technician → to the Admin ผู้ดูแล).
+  date_reminder: {
+    label: "เตือน · รอประเมินงาน (ยังไม่ระบุวันที่คาดว่าจะเสร็จ)", hint: "เริ่มดำเนินการแล้วแต่ยังไม่กำหนดวันเสร็จ · ส่งทุกวันจันทร์และพฤหัสบดี 09.00 น.",
+    events: ["date_reminder"],
+    cells: {
+      reporter: { kind: "na", reason: "เตือนเฉพาะผู้รับผิดชอบงานและ Admin ผู้ดูแล" }, subscriber: { kind: "na", reason: "เตือนเฉพาะผู้รับผิดชอบงานและ Admin ผู้ดูแล" },
+      technician: OPTION, admin: OPTION,
     },
   },
   subscribed: {

@@ -537,7 +537,7 @@ export default function AdminVehiclesPage() {
                         <button
                           type="button"
                           onClick={() => openParkingMap(v)}
-                          className="group relative mt-1.5 inline-flex items-center gap-1 overflow-hidden rounded-2xl border border-slate-300/85 bg-gradient-to-t from-[#cfd7e3] via-[#e9eef5] to-white px-2 py-1 text-[12px] font-semibold text-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(15,23,42,0.08)] transition-all hover:border-slate-400 hover:brightness-[1.03] active:translate-y-[1px]"
+                          className="group relative mt-1.5 inline-flex items-center gap-1 overflow-hidden rounded-lg border border-slate-300/85 bg-gradient-to-t from-[#cfd7e3] via-[#e9eef5] to-white px-1.5 py-0 text-[10px] font-semibold text-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(15,23,42,0.08)] transition-all hover:border-slate-400 hover:brightness-[1.03] active:translate-y-[1px]"
                         >
                           <span
                             aria-hidden="true"
@@ -832,7 +832,7 @@ export default function AdminVehiclesPage() {
       {/* 3D Parking Map Modal */}
       {mapVehicle && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4">
-          <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl">
+          <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl lg:h-[calc(100dvh-3rem)] lg:max-w-6xl">
             <div className="flex items-center justify-between border-b px-4 py-3">
               <div>
                 <h3 className="text-base font-bold text-foreground">

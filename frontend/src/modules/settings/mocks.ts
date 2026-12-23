@@ -854,7 +854,7 @@ export function mockLabelAssets(query: LabelAssetsQuery): LabelAsset[] {
     rows.push({
       id: a.id, code: a.code, name: a.name,
       building: { id: p.building.id, name: p.building.name }, floor: { id: p.floor.id, name: p.floor.name, level: p.floor.level },
-      room: { id: p.room.id, name: p.room.name }, ...labelOf(a),
+      room: { id: p.room.id, name: p.room.name }, ...labelOf(a), qrPayload: `BAM1.${a.code}.${"m".repeat(22)}`, // CR-094: mock signature
     });
   }
   rows.sort((x, y) => x.floor.level - y.floor.level || x.room.name.localeCompare(y.room.name, "th") || x.code.toLowerCase().localeCompare(y.code.toLowerCase()));

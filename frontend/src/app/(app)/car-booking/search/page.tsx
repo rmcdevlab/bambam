@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Calendar, CarFront, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Coins, MapPin, Car, Phone, UserCheck } from "lucide-react";
 import { useMe } from "@/components/shared/me-provider";
+import { UserAvatar } from "@/components/shared/user-avatar";
 import { useBookingContact } from "@/modules/car_booking/use-booking-contact";
 import { Navigation, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
 import { ParkingMap3D } from "../_components/parking-map-3d";
@@ -90,11 +91,93 @@ const mapAdminToSearchVehicle = (v: AdminVehicle): SearchVehicle => {
   };
 };
 
+function SearchFlipCountdown({ createdAt, nowMs }: { createdAt?: number; nowMs: number }) {
+  const [hh, mm, ss] = formatApprovalRemaining(createdAt, nowMs).split(":");
+  const groups = [hh || "00", mm || "00", ss || "00"];
+  return (
+    <span className="rgb-countdown inline-flex" aria-label={`เหลือเวลา ${groups.join(":")}`}>
+      <style jsx>{`
+        @property --rgb-angle {
+          syntax: "<angle>";
+          initial-value: 0deg;
+          inherits: false;
+        }
+        @keyframes rgb-border-spin {
+          to {
+            --rgb-angle: 360deg;
+          }
+        }
+        .rgb-countdown {
+          position: relative;
+          isolation: isolate;
+          border-radius: 8px;
+          padding: 2px;
+          background: conic-gradient(
+            from var(--rgb-angle),
+            #849cd8,
+            #929fdd,
+            #9c90d9,
+            #8970c8,
+            #b0bce3,
+            #a7c4e3,
+            #5c95d5,
+            #8da3db
+          );
+          animation: rgb-border-spin 2s linear infinite;
+        }
+        .rgb-countdown::before {
+          content: "";
+          position: absolute;
+          inset: -3px;
+          z-index: -1;
+          border-radius: 11px;
+          background: inherit;
+          filter: blur(7px);
+          opacity: 0.75;
+        }
+        @keyframes calendarFlip {
+          0% {
+            transform: perspective(220px) rotateX(-90deg);
+            opacity: 0.4;
+          }
+          100% {
+            transform: perspective(220px) rotateX(0deg);
+            opacity: 1;
+          }
+        }
+        .flip-digit {
+          transform-origin: center bottom;
+          animation: calendarFlip 360ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+      `}</style>
+      <span className="inline-flex items-center gap-1 rounded-[6px] bg-[#1a375a] px-1.5 py-0.5">
+        <Clock className="size-3 shrink-0 text-[#7ba0d2]" aria-hidden />
+        <span className="inline-flex items-center gap-0.5">
+          {groups.map((grp, gi) => (
+            <span key={gi} className="inline-flex items-center gap-0.5">
+              {gi > 0 && <span className="px-0.5 text-[10px] font-extrabold text-white">:</span>}
+              {grp.split("").map((ch, di) => (
+                <span
+                  key={`${gi}-${di}-${ch}`}
+                  className="flip-digit relative inline-flex h-5 w-3.5 items-center justify-center overflow-hidden rounded-[3px] border border-black/5 bg-[#1a375a] font-mono text-[14px] font-extrabold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                >
+                  <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-black/5" />
+                  <span className="relative">{ch}</span>
+                </span>
+              ))}
+            </span>
+          ))}
+        </span>
+      </span>
+    </span>
+  );
+}
+
 const VEHICLES: SearchVehicle[] = [
-  { id: "v1", name: "Toyota Corolla Altis 1.6 G", plate: "กข 1234 กรุงเทพฯ", meta: "5 ที่นั่ง · Sedan", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 1", status: "available", image: "/brand/Toyota%20Corolla%20Altis%201.6%20G.webp" },
-  { id: "v2", name: "Toyota Vios 1.5 Entry AT", plate: "กข 5678 กรุงเทพฯ", meta: "5 ที่นั่ง · Sedan", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดรอบอาคาร 2", status: "available", image: "/brand/Gemini_Generated_Image_qv5wu8qv5wu8qv5w.png" },
-  { id: "v3", name: "Toyota Yaris 1.2", plate: "3ขค 9012 กรุงเทพฯ", meta: "5 ที่นั่ง · Sedan", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดช่อง 3", status: "available", image: "/brand/Toyota%20Yaris%201.2%20.png" },
-  { id: "v4", name: "Toyota Hilux Revo 2.4 Entry", plate: "ขค 5678 กรุงเทพฯ", meta: "4 ที่นั่ง · Pickup", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 3", status: "pending", image: "/brand/Toyota%20Hilux%20Revo%202.4%20Entry.webp" },
+  { id: "v1", name: "TOYOTA Altis 1.6G 2WD A/T", plate: "4ขย-5932 กรุงเทพฯ", meta: "5 ที่นั่ง · Sedan", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 1", status: "available", image: "/brand/Toyota%20Corolla%20Altis%201.6%20G.webp" },
+  { id: "v2", name: "TOYOTA VIOS Minor Change 2019 1.5 Entry A/T", plate: "2ขจ-409 กรุงเทพฯ", meta: "5 ที่นั่ง · Sedan", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดรอบอาคาร 2", status: "available", image: "/brand/Toyota%20Vios%201.5%20Entry%20AT.png" },
+  { id: "v3", name: "TOYOTA Yaris Ativ 1.2 Sport 2WD A/T", plate: "4ขต-5483 กรุงเทพฯ", meta: "5 ที่นั่ง · Sedan", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดช่อง 3", status: "available", image: "/brand/Toyota%20Yaris%201.2%20.png" },
+  { id: "v4", name: "TOYOTA CAMRY 2.5 Sport 2WD A/T", plate: "3ขข-5504 กรุงเทพฯ", meta: "5 ที่นั่ง · Sedan", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 3", status: "pending", image: "/brand/camry.png" },
 ];
 
 const TIME_SLOTS = Array.from({ length: 24 * 4 }, (_, i) => {
@@ -382,6 +465,7 @@ export default function CarBookingSearchPage() {
       meName={me?.name || "กมล"}
       meEmail={me?.email || ""}
       meRole={me?.role || "employee"}
+      mePictureUrl={me?.pictureUrl ?? null}
     />
   );
 }
@@ -390,10 +474,12 @@ function CarBookingSearchForm({
   meName,
   meEmail,
   meRole,
+  mePictureUrl,
 }: {
   meName: string;
   meEmail: string;
   meRole: string;
+  mePictureUrl: string | null;
 }) {
   const router = useRouter();
   const contact = useBookingContact();
@@ -471,6 +557,7 @@ function CarBookingSearchForm({
   const [agreeMileage, setAgreeMileage] = useState(false);
 
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [previewBookingNumber, setPreviewBookingNumber] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
@@ -491,7 +578,7 @@ function CarBookingSearchForm({
       ),
     [storedBookings, meEmail, meName, startDate, endDate],
   );
-  const requiresAdminApproval = consecutiveStreakDays > maxAutoApproveDays;
+  const requiresAdminApproval = true;
   const canSubmit = Boolean(
     selectedVehicleId &&
       startDate &&
@@ -677,15 +764,13 @@ function CarBookingSearchForm({
       startDate,
       endDate,
     );
-    const needsApproval = latestStreak.consecutiveStreakDays > maxAutoApproveDays;
-    const approverEmail =
-      approverUser.trim() ||
-      (needsApproval ? "" : `อนุมัติอัตโนมัติ (จองต่อเนื่องไม่เกิน ${maxAutoApproveDays} วัน)`);
+    const needsApproval = true;
+    const approverEmail = approverUser.trim();
     const { number: plateNum, province: plateProv } = splitPlate(selectedVehicle.plate);
     const nextRecord: StoredBookingItem = {
       id: `booking-session-${Date.now()}`,
       createdAt: Date.now(),
-      bookingNumber: `CB-2569-${String(Date.now()).slice(-6)}`,
+      bookingNumber: previewBookingNumber || `CB-2569-${String(Date.now()).slice(-6)}`,
       vehicleId: selectedVehicle.id,
       vehicle: selectedVehicle.name,
       plate: plateNum,
@@ -974,22 +1059,39 @@ function CarBookingSearchForm({
               พบรถว่าง {availableCount} คัน · รออนุมัติ {pendingCount} คัน
             </p>
           </div>
-          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 lg:grid lg:grid-cols-4 lg:overflow-visible">
+          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
             {visibleVehicles.map((v) => {
               const active = selectedVehicleId === v.id;
               const { number: plateNumber, province: plateProvince } = splitPlate(v.plate);
               return (
                 <article
                   key={v.id}
-                  className={`flex w-[82%] shrink-0 snap-start flex-col gap-3 z-10 rounded-2xl border-b border-slate-300/85 bg-[linear-gradient(135deg,#d8e0ea_0%,#ffffff_28%,#e6ecf3_50%,#ffffff_74%,#cfd8e3_100%)] px-3.5 pt-3 pb-2 shadow-[inset_0_1px_1px_rgba(255,255,255,1),inset_0_-6px_14px_rgba(100,116,139,0.14),0_20px_25px_-5px_rgba(15,23,42,0.10)] p-3.5 shadow-xs lg:w-auto ${active ? "" : ""}`}
+                  className={`flex w-[82%] shrink-0 snap-start flex-col gap-3 overflow-hidden z-10 rounded-2xl border-b border-slate-300/85 bg-[linear-gradient(135deg,#d8e0ea_0%,#ffffff_28%,#e6ecf3_50%,#ffffff_74%,#cfd8e3_100%)] p-3.5 shadow-[inset_0_1px_1px_rgba(255,255,255,1),inset_0_-6px_14px_rgba(100,116,139,0.14),0_20px_25px_-5px_rgba(15,23,42,0.10)] sm:w-[300px] lg:w-[290px] ${active ? "" : ""}`}
                 >
-                  <div className="relative z-20 -mx-3.5 -mt-3.5 overflow-visible rounded-t-2xl border-b border-slate-300/85 bg-gradient-to-b from-slate-50 to-slate-100/80 px-3.5 pt-3 pb-2 shadow-[inset_0_1px_1px_rgba(255,255,255,1),inset_0_-6px_14px_rgba(100,116,139,0.14),0_20px_25px_-5px_rgba(15,23,42,0.10)]">
+                  <div className="relative z-20 -mx-3.5 -mt-3.5 overflow-hidden rounded-t-2xl border-b border-slate-300/85 bg-gradient-to-b from-slate-50 to-slate-100/80 px-3.5 pt-3 pb-2 shadow-[inset_0_1px_1px_rgba(255,255,255,1),inset_0_-6px_14px_rgba(100,116,139,0.14),0_20px_25px_-5px_rgba(15,23,42,0.10)]">
+                    {v.status === "pending" && (
+                      <div className="absolute top-2.5 left-3 z-30">
+                        <SearchFlipCountdown createdAt={v.pendingBooking?.createdAt} nowMs={nowMs} />
+                      </div>
+                    )}
                     <div className="relative flex h-24 items-center justify-between gap-2 sm:h-28">
-                      <div className="license-plate shrink-0 z-30 mt-16">
+                      <div className="license-plate shrink-0 z-30 mt-14">
                         <span className="plate-number ">{plateNumber}</span>
                         <span className="plate-province">{plateProvince}</span>
                       </div>
-                      <img src={resolveVehicleImage(v.image)} alt={v.name} className="relative z-20 -ml-16 mt-8 h-34 w-auto object-contain drop-shadow-sm sm:h-28" />
+                      <img
+                        src={resolveVehicleImage(v.image)}
+                        alt={v.name}
+                        className={`relative z-20 object-contain drop-shadow-sm ${
+                          v.name.toLowerCase().includes("yaris")
+                            ? "mt-5 h-32 max-w-[78%] sm:h-28"
+                            : v.name.toLowerCase().includes("altis")
+                              ? "mt-7 h-28 max-w-[74%] sm:h-32"
+                              : v.name.toLowerCase().includes("vios")
+                                ? "mt-6 h-24 max-w-[68%] sm:h-28"
+                                : "mt-5 h-24 max-w-[68%] sm:h-28"
+                        }`}
+                      />
                     </div>
                   </div>
                   <div className="relative">
@@ -1003,27 +1105,16 @@ function CarBookingSearchForm({
                     >
                       {v.status === "available" ? "ว่าง" : v.status === "pending" ? "รออนุมัติ" : "ถูกจองแล้ว"}
                     </span>
-                    <h3 className="text-[15px] font-bold lg:whitespace-nowrap lg:text-[14.5px]">{v.name}</h3>
+                    <h3 className="truncate text-[15px] font-bold lg:text-[14.5px]" title={v.name}>{v.name}</h3>
                     <p className="mt-1 text-[13px] text-muted-foreground">{v.meta}</p>
                     <button
                       type="button"
                       onClick={() => openParkingMap(v)}
-                      className="mt-1 inline-flex items-center gap-1 rounded-lg border border-slate-300/85 bg-gradient-to-t from-[#cfd7e3] via-[#e9eef5] to-white px-1.5 py-0.5 text-[12.5px] font-semibold text-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(15,23,42,0.08)] transition-all hover:border-slate-400 hover:brightness-[1.03] active:translate-y-[1px]"
+                      className="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-300/85 bg-gradient-to-t from-[#cfd7e3] via-[#e9eef5] to-white px-1.5 py-0.5 text-[12.5px] leading-5 font-semibold text-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(15,23,42,0.08)] transition-all hover:border-slate-400 hover:brightness-[1.03] active:translate-y-[1px]"
                     >
                       <MapPin className="size-3.5 shrink-0 text-muted-foreground " />
                       <span>{v.parkingSpot.toLowerCase().includes("riverside") || v.id === "v4" ? "จอดฝั่ง Riverside" : "จอดฝั่งอาคารสำนักงานใหญ่"}</span>
                     </button>
-                    {v.status === "pending" && (
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px] font-semibold text-amber-800">
-                        <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50/90 px-2 py-0.5">
-                          <Clock className="size-3 shrink-0 text-amber-600" />
-                          <span>
-                            {v.isOwnPending ? "คุณจองไว้ · " : ""}เหลือเวลา{" "}
-                            {formatApprovalRemaining(v.pendingBooking?.createdAt, nowMs)}
-                          </span>
-                        </span>
-                      </div>
-                    )}
                   </div>
                   <button
                     type="button"
@@ -1033,7 +1124,7 @@ function CarBookingSearchForm({
                       setSelectedVehicleId(v.id);
                       setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
                     }}
-                    className={`mt-auto h-11 w-full rounded-lg border text-sm font-semibold ${v.status === "pending"
+                    className={`h-11 w-full rounded-lg border text-sm font-semibold ${v.status === "pending"
                       ? "cursor-not-allowed border-amber-200 bg-amber-50/80 text-amber-800 opacity-90"
                       : v.status === "booked"
                         ? "cursor-not-allowed bg-muted text-muted-foreground opacity-75"
@@ -1073,7 +1164,17 @@ function CarBookingSearchForm({
                     <span className="plate-number">{num}</span>
                     <span className="plate-province">{prov}</span>
                   </div>
-                  <img src={resolveVehicleImage(selectedVehicle.image)} alt={selectedVehicle.name} className="relative z-20 -ml-6 mt-6 h-32 w-auto object-contain drop-shadow-sm sm:h-32 lg:mt-0 lg:ml-0 lg:h-36" />
+                  <img
+                    src={resolveVehicleImage(selectedVehicle.image)}
+                    alt={selectedVehicle.name}
+                    className={`relative z-20 mt-2 object-contain drop-shadow-sm lg:mt-0 lg:ml-0 lg:h-36 lg:max-w-none ${
+                      selectedVehicle.name.toLowerCase().includes("yaris")
+                        ? "h-32 max-w-[78%] sm:h-34"
+                        : selectedVehicle.name.toLowerCase().includes("camry")
+                          ? "h-28 max-w-[74%] sm:h-32"
+                          : "h-24 max-w-[68%] sm:h-28"
+                    }`}
+                  />
                 </div>
               );
             })()}
@@ -1087,8 +1188,16 @@ function CarBookingSearchForm({
                 <MapPin className="size-3.5 shrink-0 text-muted-foreground" />
                 <span>{selectedVehicle.id === "v4" ? "จอดฝั่ง Riverside" : "จอดฝั่งอาคารสำนักงานใหญ่"}</span>
               </button>
-              <div className="pt-1 text-muted-foreground">เวลารับรถ: {formatThaiDateSlash(startDate)} {startTime}</div>
-              <div className="text-muted-foreground">เวลาคืนรถ: {formatThaiDateSlash(endDate)} {endTime}</div>
+              <div className="mt-1 grid grid-cols-[14px_auto] items-center gap-x-1.5 text-left text-xs text-muted-foreground">
+                <Calendar className="size-3.5 shrink-0 text-slate-600" />
+                <p className="whitespace-nowrap">เวลารับรถ: {formatThaiDateSlash(startDate)} {startTime}</p>
+                <span className="flex justify-center py-0.5">
+                  <span className="-mt-1 -mb-1 h-2.5 w-px bg-slate-400" />
+                </span>
+                <span />
+                <Calendar className="size-3.5 shrink-0 text-slate-600" />
+                <p className="whitespace-nowrap">เวลาคืนรถ: {formatThaiDateSlash(endDate)} {endTime}</p>
+              </div>
             </div>
           </div>
 
@@ -1108,6 +1217,7 @@ function CarBookingSearchForm({
               if (!agreePolicy || !agreeMileage || !canSubmit) return;
               setSubmittedSuccess(false);
               setSubmitError("");
+              setPreviewBookingNumber(`CB-2569-${String(Date.now()).slice(-6)}`);
               setConfirmOpen(true);
             }}
             className="grid gap-3 lg:grid-cols-2"
@@ -1175,29 +1285,14 @@ function CarBookingSearchForm({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span>
                   ผู้อนุมัติ{" "}
-                  {requiresAdminApproval ? (
-                    <span className="text-destructive">*</span>
-                  ) : (
-                    <span className="text-xs font-normal text-emerald-700">
-                      (ไม่บังคับ · จองต่อเนื่องไม่เกิน {maxAutoApproveDays} วัน อนุมัติอัตโนมัติ)
-                    </span>
-                  )}
+                  {requiresAdminApproval && <span className="text-destructive">*</span>}
                 </span>
-                {requiresAdminApproval && (
-                  <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                    จองต่อเนื่อง {consecutiveStreakDays} วัน · ต้องให้แอดมินอนุมัติ
-                  </span>
-                )}
               </div>
               <AnimatedDropdown
                 allowFreeInput
                 value={approverUser}
                 options={approverOptions.map((item) => ({ value: item, label: item }))}
-                placeholder={
-                  requiresAdminApproval
-                    ? "เลือกอีเมลแอดมินผู้อนุมัติ (จำเป็นต้องระบุ)"
-                    : `อนุมัติอัตโนมัติ (จองต่อเนื่องไม่เกิน ${maxAutoApproveDays} วัน)`
-                }
+                placeholder="เลือกอีเมลแอดมินผู้อนุมัติ (จำเป็นต้องระบุ)"
                 icon={<UserCheck className="size-4 shrink-0 text-muted-foreground" />}
                 onChange={setApproverUser}
               />
@@ -1221,7 +1316,7 @@ function CarBookingSearchForm({
                 disabled={!canSubmit || !region}
                 className="h-11 rounded-lg px-5 text-sm font-semibold text-white border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] px-3.5 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)] transition-all hover:brightness-110 active:translate-y-[1px] active:shadow-[inset_0_1px_2px_rgba(0,0,0,0.25)] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {requiresAdminApproval ? "ส่งคำขออนุมัติไปยังแอดมิน" : "ยืนยันจองรถ (อนุมัติอัตโนมัติ)"}
+                ยืนยัน
               </button>
             </div>
           </form>
@@ -1229,63 +1324,217 @@ function CarBookingSearchForm({
       )}
 
       {confirmOpen && (
-        <div role="dialog" aria-modal="true" aria-label="ยืนยันการจองรถ" className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4">
-          <div className="w-full max-w-lg rounded-2xl border bg-white p-5 shadow-xl">
+        <div role="dialog" aria-modal="true" aria-label="ยืนยันการจองรถ" className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-3 backdrop-blur-[2px] sm:p-4">
+          <div className="max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto rounded-2xl border bg-white p-3 shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:p-4">
             {!submittedSuccess ? (
-              <div className="overflow-hidden rounded-2xl border bg-white">
-                <div className="flex items-center justify-between bg-primary px-4 py-3 text-white">
-                  <div className="flex items-center gap-2 font-bold">
-                    <span className="grid h-7 w-7 place-items-center rounded-full bg-white text-primary">
-                      <CarFront className="size-4" />
+              <div className="overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-sm">
+                {/* Ticket Header */}
+                <div className="flex items-center justify-between bg-[linear-gradient(115deg,#09123a_0%,#1b2c7c_50%,#3d3eb8_100%)] px-4 py-3.5 text-white">
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-full bg-gradient-to-b from-[#4da3ff] to-[#2654f5] text-white shadow-[0_0_16px_rgba(77,163,255,0.45)] ring-2 ring-white/25">
+                      <CarFront className="size-5" />
                     </span>
-                    <span>BAMBAM</span>
+                    <div className="leading-tight">
+                      <div className="text-base font-extrabold tracking-wide">BAMBAM</div>
+                      <div className="text-[10px] font-medium tracking-[0.14em] text-white/75 uppercase">
+                        Car Booking
+                      </div>
+                    </div>
                   </div>
-                  <span className="text-xs font-semibold tracking-wider uppercase opacity-90">Ticket</span>
+                  <div className="text-right">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold tracking-wider uppercase backdrop-blur-xs ring-1 ring-white/20">
+                      TICKET
+                    </span>
+                    <div className="mt-1 text-[11px] font-semibold tracking-wider text-white/90">
+                      REF: #{previewBookingNumber || "CB-2569-—"}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="p-4">
-                  <div className="text-xs text-muted-foreground">ผู้จอง</div>
-                  <div className="text-base font-bold text-foreground">{meName} · {phone}</div>
-
-                  <div className="my-3 grid grid-cols-[1fr_auto_1fr] items-start gap-2 rounded-xl bg-muted/40 p-3 text-center">
-                    <div>
-                      <div className="text-[11px] text-muted-foreground">รับรถ</div>
-                      <div className="text-sm font-bold text-primary">{formatThaiDateSlash(startDate)}</div>
-                      <div className="text-xs font-semibold text-foreground">{startTime}</div>
-                    </div>
-                    <div className="flex flex-col items-center pt-1">
-                      <Car className="size-5 text-primary" />
-                      <div className="mt-0.5 text-sm font-bold text-primary">→</div>
-                      <div className="text-[11px] font-semibold text-muted-foreground">{durationDays} วัน</div>
-                    </div>
-                    <div>
-                      <div className="text-[11px] text-muted-foreground">คืนรถ</div>
-                      <div className="text-sm font-bold text-primary">{formatThaiDateSlash(endDate)}</div>
-                      <div className="text-xs font-semibold text-foreground">{endTime}</div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
-                    <div><div className="text-muted-foreground">รุ่นรถ</div><div className="font-semibold">{selectedVehicle?.name}</div></div>
-                    <div><div className="text-muted-foreground">ทะเบียน</div><div className="font-semibold">{selectedVehicle?.plate}</div></div>
-                    <div><div className="text-muted-foreground">Cost Center</div><div className="font-semibold">{costCenter}</div></div>
-                    <div><div className="text-muted-foreground">ต้นทาง</div><div className="font-semibold">สำนักงานใหญ่</div></div>
-                    <div className="col-span-1 sm:col-span-2"><div className="text-muted-foreground">ปลายทาง</div><div className="font-semibold">{province} · {destination}</div></div>
-                    <div className="col-span-2 sm:col-span-3"><div className="text-muted-foreground">จุดจอด</div><div className="font-semibold">{selectedVehicle?.parkingSpot}</div></div>
-                    <div className="col-span-2 sm:col-span-3">
-                      <div className="text-muted-foreground">เงื่อนไขการอนุมัติ</div>
-                      <div className={`font-semibold ${requiresAdminApproval ? "text-amber-700" : "text-emerald-700"}`}>
-                        {requiresAdminApproval
-                          ? `จองต่อเนื่อง ${consecutiveStreakDays} วัน (เกิน ${maxAutoApproveDays} วัน) · รอแอดมินอนุมัติ (${approverUser.trim()})`
-                          : `จองต่อเนื่องไม่เกิน ${maxAutoApproveDays} วัน · อนุมัติอัตโนมัติ${approverUser.trim() ? ` (${approverUser.trim()})` : ""}`}
+                <div className="space-y-3.5 p-4">
+                  {/* Requester */}
+                  <div className="flex items-center gap-3">
+                    <UserAvatar
+                      name={meName || "ผู้ใช้งาน"}
+                      pictureUrl={mePictureUrl}
+                      className="size-10 border border-slate-200 bg-slate-100 text-sm font-bold text-slate-600"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs text-muted-foreground">ผู้จอง</div>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-base font-bold text-foreground">
+                        <span>{meName}</span>
+                        {phone && (
+                          <span className="inline-flex items-center gap-1 text-sm font-semibold text-foreground/90">
+                            <Phone className="size-3.5 shrink-0 text-muted-foreground" />
+                            <span>{phone}</span>
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
 
-                  {submitError && <p role="alert" className="mt-3 text-sm text-destructive">{submitError}</p>}
-                  <div className="mt-4 flex justify-end gap-2 border-t border-dashed pt-3">
-                    <button type="button" disabled={submitting} onClick={() => setConfirmOpen(false)} className="h-11 rounded-lg border px-4 text-sm font-semibold disabled:opacity-50">ยกเลิก</button>
-                    <button type="button" disabled={submitting || !canSubmit} onClick={handleConfirmSubmit} className="h-11 rounded-lg bg-primary px-5 text-sm font-semibold text-white disabled:opacity-50">{submitting ? "กำลังบันทึก..." : "ยืนยัน"}</button>
+                  {/* Date / Time Range */}
+                  <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 rounded-xl border border-[#dbe4fb] bg-[#f1f5ff] px-2.5 py-3 text-center sm:gap-2 sm:px-3">
+                    <div className="min-w-0">
+                      <div className="inline-flex items-center justify-center gap-1 text-[11px] text-slate-500">
+                        <Calendar className="size-3 shrink-0" />
+                        <span>รับรถ</span>
+                      </div>
+                      <div className="mt-0.5 text-xs font-extrabold whitespace-nowrap text-slate-900 sm:text-base">
+                        {formatThaiDateSlash(startDate)}
+                      </div>
+                      <div className="mt-0.5 inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-slate-600 sm:text-xs">
+                        <Clock className="size-3 shrink-0 text-slate-400" />
+                        <span>{startTime}</span>
+                      </div>
+                    </div>
+                    <div className="flex flex-col items-center px-0.5 sm:px-1">
+                      <Car className="size-4 text-[#2741fa]" />
+                      <div className="my-1 flex items-center gap-0.5 sm:gap-1">
+                        <span className="size-1.5 rounded-full bg-[#6d84ff]" />
+                        <span className="w-2.5 border-t border-dashed border-[#8ea1e8] sm:w-4" />
+                        <span className="rounded-full border border-[#c8d5fa] bg-white px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap text-slate-800 shadow-2xs sm:px-2.5 sm:text-[11px]">
+                          {durationDays} วัน
+                        </span>
+                        <span className="w-2.5 border-t border-dashed border-[#8ea1e8] sm:w-4" />
+                        <span className="size-1.5 rounded-full bg-[#6d84ff]" />
+                      </div>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="inline-flex items-center justify-center gap-1 text-[11px] text-slate-500">
+                        <Calendar className="size-3 shrink-0" />
+                        <span>คืนรถ</span>
+                      </div>
+                      <div className="mt-0.5 text-xs font-extrabold whitespace-nowrap text-slate-900 sm:text-base">
+                        {formatThaiDateSlash(endDate)}
+                      </div>
+                      <div className="mt-0.5 inline-flex items-center justify-center gap-1 text-[11px] font-semibold text-slate-600 sm:text-xs">
+                        <Clock className="size-3 shrink-0 text-slate-400" />
+                        <span>{endTime}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Vehicle Card with Image */}
+                  {selectedVehicle && (
+                    <div className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white sm:flex-row sm:items-center">
+                      <div className="grid h-24 w-full shrink-0 place-items-center bg-gradient-to-br from-slate-100 via-slate-50 to-white px-2 sm:h-24 sm:w-32">
+                        <img
+                          src={resolveVehicleImage(selectedVehicle.image)}
+                          alt={selectedVehicle.name}
+                          className="h-20 w-auto object-contain drop-shadow-sm"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1 border-t border-slate-100 p-3 sm:border-t-0 sm:border-l">
+                        <div className="text-[11px] text-muted-foreground">รุ่นรถ</div>
+                        <div className="truncate text-sm font-bold text-slate-900">
+                          {selectedVehicle.name}
+                        </div>
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-slate-700">
+                            <span>ทะเบียน:</span>
+                            <span className="font-bold text-slate-900">{selectedVehicle.plate}</span>
+                          </span>
+                          <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-slate-700">
+                            <Coins className="size-3 shrink-0 text-slate-400" />
+                            <span className="truncate">Cost Center: {costCenter}</span>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Origin -> Destination */}
+                  <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 px-1 pt-0.5 sm:gap-4 sm:px-4">
+                    <div className="min-w-0 justify-self-center text-center">
+                      <div className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                        <MapPin className="size-3.5 shrink-0 text-slate-400" />
+                        <span>ต้นทาง</span>
+                      </div>
+                      <div className="mt-0.5 text-sm font-bold text-slate-900">สำนักงานใหญ่</div>
+                    </div>
+                    <div className="mt-2.5 flex items-center px-2">
+                      <span className="size-1.5 rounded-full bg-slate-300" />
+                      <span className="w-10 border-t border-slate-300 sm:w-20" />
+                      <span className="size-1.5 rounded-full bg-slate-300" />
+                    </div>
+                    <div className="min-w-0 justify-self-center text-center">
+                      <div className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                        <MapPin className="size-3.5 shrink-0 text-slate-400" />
+                        <span>ปลายทาง</span>
+                      </div>
+                      <div className="mt-0.5 text-sm font-bold break-words text-slate-900">
+                        {province} · {destination}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Parking Spot */}
+                  <div className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+                    <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-slate-500 text-[10px] font-bold text-white">
+                      P
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="whitespace-nowrap text-slate-600">จุดจอด</div>
+                      <div className="mt-0.5 font-semibold text-slate-900">
+                        {(() => {
+                          const raw = (selectedVehicle?.parkingSpot || "").trim();
+                          if (!raw) return "—";
+                          const parts = raw.split(/\s*·\s*/).filter(Boolean);
+                          if (parts.length > 1) {
+                            return (
+                              <>
+                                <div>{parts[0]}</div>
+                                <div className="font-medium text-slate-700">{parts.slice(1).join(" · ")}</div>
+                              </>
+                            );
+                          }
+                          const m = raw.match(/^(จอด(?:รถ)?ฝั่ง[^\s]+)\s+(.+)$/);
+                          if (m) {
+                            return (
+                              <>
+                                <div>{m[1]}</div>
+                                <div className="font-medium text-slate-700">{m[2]}</div>
+                              </>
+                            );
+                          }
+                          return raw;
+                        })()}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Approver */}
+                  {approverUser.trim() && (
+                    <div className="pt-0.5">
+                      <div className="text-[11px] text-muted-foreground">ผู้อนุมัติ</div>
+                      <div className="mt-0.5 inline-flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                        <span>{approverUser.trim()}</span>
+                        <UserCheck className="size-4 shrink-0 text-emerald-500" />
+                      </div>
+                    </div>
+                  )}
+
+                  {submitError && <p role="alert" className="text-sm text-destructive">{submitError}</p>}
+                  <div className="relative mt-2 border-t border-dashed border-slate-200 pt-3.5">
+                    <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => setConfirmOpen(false)}
+                        className="h-11 rounded-lg border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                      >
+                        ยกเลิก
+                      </button>
+                      <button
+                        type="button"
+                        disabled={submitting || !canSubmit}
+                        onClick={handleConfirmSubmit}
+                        className="h-11 rounded-lg border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] px-6 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)] transition hover:brightness-110 active:translate-y-[1px] disabled:opacity-50"
+                      >
+                        {submitting ? "กำลังบันทึก..." : "ยืนยัน"}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1297,7 +1546,7 @@ function CarBookingSearchForm({
                   </svg>
                 </div>
                 <h3 className="text-lg font-bold text-foreground">
-                  {requiresAdminApproval ? "ส่งคำขอรออนุมัติแล้ว" : "อนุมัติการจองรถอัตโนมัติแล้ว"}
+                  ส่งคำขอรออนุมัติแล้ว
                 </h3>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {requiresAdminApproval
@@ -1321,7 +1570,7 @@ function CarBookingSearchForm({
         const routePath = `M ${startX} ${startY} Q ${ctrlX} ${ctrlY} ${endX} ${endY}`;
         return (
           <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4">
-            <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl">
+            <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl lg:h-[calc(100dvh-3rem)] lg:max-w-6xl">
               <div className="flex items-center justify-between border-b px-4 py-3">
                 <div>
                   <h3 className="text-base font-bold text-foreground">แผนที่จุดจอดรถ · {mapVehicle.name}</h3>

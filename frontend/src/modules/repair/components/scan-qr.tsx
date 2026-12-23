@@ -14,13 +14,14 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { canReport, repairHome } from "@/lib/platform/permissions";
 import { cn } from "@/lib/utils";
-import { lookupAsset } from "../api";
+import { lookupAsset, resolveAssetQr } from "../api";
 import { errorCode, GENERIC_ERROR } from "../errors";
-import { assetCodeFromQr, assetFormPath, createQrDecoder, useCanScanInApp } from "../qr";
+import { assetFormPath, createQrDecoder, looksLikeAssetQr, useCanScanInApp } from "../qr";
 
 // S16 สแกน QR แจ้งซ่อม (docs/modules/repair/ui/screens/S16-scan-qr.md, F13-B, CR-036). Phones (coarse pointer +
-// camera API): full-screen camera that reads only this origin's `/q/{code}` labels and opens S03 prefilled — no
-// lookup here, S03 handles "not found". Every other device: the manual-code card. Manual codes are looked up (#25).
+// camera API): full-screen camera that reads only signed BAMBAM labels (CR-094: `BAM1.<code>.<sig>`, confirmed by
+// #65) and opens S03 prefilled — S03 handles "not found". Every other device: the manual-code card. Manual codes are
+// looked up (#25).
 
 const NOT_BAMBAM = "QR นี้ไม่ใช่ของ BAMBAM";
 const SCAN_EVERY_MS = 200;
@@ -60,6 +61,7 @@ function CameraScan() {
     let stream: MediaStream | null = null;
     let timer = 0;
     let toasted = { text: "", at: 0 };
+    const refused = new Set<string>();
     const stop = () => {
       window.clearTimeout(timer);
       stream?.getTracks().forEach((t) => t.stop());
@@ -85,15 +87,24 @@ function CameraScan() {
         const text = paused.current ? null : await decode(el).catch(() => null);
         if (!active) return;
         if (text) {
-          const code = assetCodeFromQr(text);
-          if (code) {
-            active = false; stop();
-            navigator.vibrate?.(50);
-            router.push(assetFormPath(code));
-            return;
+          // CR-094: only a signed label opens the form; the server confirms the signature (#65).
+          let message = NOT_BAMBAM;
+          if (looksLikeAssetQr(text) && !refused.has(text)) {
+            try {
+              const { code } = await resolveAssetQr(text);
+              if (!active) return;
+              active = false; stop();
+              navigator.vibrate?.(50);
+              router.push(assetFormPath(code));
+              return;
+            } catch (err) {
+              if (!active) return;
+              if (errorCode(err) === "QR_INVALID") refused.add(text); // asked once per label, not every frame
+              else message = GENERIC_ERROR;
+            }
           }
           const now = Date.now();
-          if (text !== toasted.text || now - toasted.at > REPEAT_TOAST_MS) { toast.error(NOT_BAMBAM); toasted = { text, at: now }; }
+          if (text !== toasted.text || now - toasted.at > REPEAT_TOAST_MS) { toast.error(message); toasted = { text, at: now }; }
         }
         timer = window.setTimeout(tick, SCAN_EVERY_MS);
       };
@@ -173,14 +184,14 @@ function Blocked({ onRetry, onManual }: { onRetry: () => void; onManual: () => v
   </div>;
 }
 
-/** Desktop (and any device without the in-app camera): the printed QR is meant for the phone's own camera. */
+/** Desktop (and any device without the in-app camera): the printed QR is read only by the BAMBAM scanner on a phone (CR-094). */
 function DesktopScan() {
   return <div className="px-4 pt-3 pb-10 lg:px-0 lg:pt-0">
     <PageHead />
     <section aria-labelledby="scan-manual-title" data-testid="qr-manual-card" className="mx-auto mt-6 max-w-140 rounded-xl border bg-card p-5 shadow-card sm:p-8">
       <div className="flex flex-col items-center text-center">
         <span aria-hidden className="grid size-14 place-items-center rounded-full bg-secondary text-primary"><QrCode className="size-7" /></span>
-        <h2 id="scan-manual-title" className="mt-4 max-w-96 text-base leading-7 font-semibold text-balance">ใช้กล้องมือถือสแกน QR บนอุปกรณ์ได้เลย ไม่ต้องเปิดแอปก่อน</h2>
+        <h2 id="scan-manual-title" className="mt-4 max-w-96 text-base leading-7 font-semibold text-balance">สแกน QR บนอุปกรณ์ด้วยปุ่มสแกน QR ในแอป BAMBAM บนมือถือ</h2>
       </div>
       <ManualCode id="desktop-code" className="mt-6" autoFocus />
       <div className="mt-5 border-t pt-4 text-center"><Button asChild variant="link" className="h-9"><Link href="/repair/new">แจ้งซ่อมโดยไม่สแกน</Link></Button></div>
