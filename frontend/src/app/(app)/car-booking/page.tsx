@@ -357,9 +357,9 @@ export default function CarBookingPage() {
   useEffect(() => {
     setHeroImgSrc(`/brand/ezgif.com-video-to-webp-converter (1).webp?v=${Date.now()}`);
     const preload2 = new Image();
-    preload2.src = "/brand/Code_Generated_Image.webp";
+    preload2.src = "/brand/video_1_40frames_transparent-v2-ezgif.com-gif-to-webp-converter.webp";
     const endTimer = setTimeout(() => {
-      setHeroImgSrc("/brand/Code_Generated_Image.webp");
+      setHeroImgSrc("/brand/video_1_40frames_transparent-v2-ezgif.com-gif-to-webp-converter.webp");
     }, 5250);
     return () => clearTimeout(endTimer);
   }, []);
@@ -369,6 +369,7 @@ export default function CarBookingPage() {
       try {
         const parsed = sweepExpiredBookings(Date.now()) as unknown as BookingRecord[];
         const ownOnly = parsed.filter((x) => {
+          if (x.id === SAMPLE_WAITING_PICKUP.id) return true;
           const role = (x.requesterRole || "").toLowerCase();
           if (role === "admin" || role === "super_admin") return false;
           if (meEmail && x.requesterEmail && x.requesterEmail.toLowerCase() !== meEmail) {
@@ -405,6 +406,7 @@ export default function CarBookingPage() {
         });
         if (!hadExpiring) return prev;
         const ownOnly = swept.filter((x) => {
+          if (x.id === SAMPLE_WAITING_PICKUP.id) return true;
           const role = (x.requesterRole || "").toLowerCase();
           if (role === "admin" || role === "super_admin") return false;
           if (meEmail && x.requesterEmail && x.requesterEmail.toLowerCase() !== meEmail) {
@@ -1199,7 +1201,7 @@ export default function CarBookingPage() {
 
       {mapBooking && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4">
-          <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl">
+          <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl lg:h-[calc(100dvh-3rem)] lg:max-w-6xl">
             <div className="flex items-center justify-between border-b px-4 py-3">
               <div>
                 <h3 className="text-base font-bold text-foreground">แผนที่จุดจอดรถ · {mapBooking.vehicle}</h3>
