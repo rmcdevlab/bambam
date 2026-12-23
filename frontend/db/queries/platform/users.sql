@@ -66,10 +66,12 @@ VALUES (@actor_user_id, @action, @target_type, @target_id, @data);
 
 -- name: SearchUsers :many
 -- #8: q matches Thai / English name, employee code, email (case-insensitive); Thai name order.
-SELECT sqlc.embed(u), r.id AS role_id, r.key AS role_key, r.name AS role_name
+SELECT sqlc.embed(u), r.id AS role_id, r.key AS role_key, r.name AS role_name,
+       ubd.phone_number, ubd.cost_center
 FROM platform.users u
 LEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code
 JOIN platform.roles r ON r.id = ur.role_id OR (ur.role_id IS NULL AND r.key = 'employee')
+LEFT JOIN platform.user_booking_defaults ubd ON lower(ubd.email) = lower(u.email)
 WHERE NOT u.is_demo
   AND (sqlc.narg(role_id)::uuid IS NULL OR r.id = sqlc.narg(role_id)::uuid)
   AND (sqlc.narg(q)::text IS NULL
@@ -95,10 +97,12 @@ WHERE NOT u.is_demo
 
 -- name: GetUserAdmin :one
 -- #9 / #10: one real user with the role id, key and name.
-SELECT sqlc.embed(u), r.id AS role_id, r.key AS role_key, r.name AS role_name
+SELECT sqlc.embed(u), r.id AS role_id, r.key AS role_key, r.name AS role_name,
+       ubd.phone_number, ubd.cost_center
 FROM platform.users u
 LEFT JOIN platform.user_roles ur ON ur.employee_code = u.employee_code
 JOIN platform.roles r ON r.id = ur.role_id OR (ur.role_id IS NULL AND r.key = 'employee')
+LEFT JOIN platform.user_booking_defaults ubd ON lower(ubd.email) = lower(u.email)
 WHERE u.id = @id AND NOT u.is_demo;
 
 -- name: SetUserRole :exec

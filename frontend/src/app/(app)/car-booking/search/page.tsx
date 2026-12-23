@@ -91,11 +91,93 @@ const mapAdminToSearchVehicle = (v: AdminVehicle): SearchVehicle => {
   };
 };
 
+function SearchFlipCountdown({ createdAt, nowMs }: { createdAt?: number; nowMs: number }) {
+  const [hh, mm, ss] = formatApprovalRemaining(createdAt, nowMs).split(":");
+  const groups = [hh || "00", mm || "00", ss || "00"];
+  return (
+    <span className="rgb-countdown inline-flex" aria-label={`เหลือเวลา ${groups.join(":")}`}>
+      <style jsx>{`
+        @property --rgb-angle {
+          syntax: "<angle>";
+          initial-value: 0deg;
+          inherits: false;
+        }
+        @keyframes rgb-border-spin {
+          to {
+            --rgb-angle: 360deg;
+          }
+        }
+        .rgb-countdown {
+          position: relative;
+          isolation: isolate;
+          border-radius: 8px;
+          padding: 2px;
+          background: conic-gradient(
+            from var(--rgb-angle),
+            #849cd8,
+            #929fdd,
+            #9c90d9,
+            #8970c8,
+            #b0bce3,
+            #a7c4e3,
+            #5c95d5,
+            #8da3db
+          );
+          animation: rgb-border-spin 2s linear infinite;
+        }
+        .rgb-countdown::before {
+          content: "";
+          position: absolute;
+          inset: -3px;
+          z-index: -1;
+          border-radius: 11px;
+          background: inherit;
+          filter: blur(7px);
+          opacity: 0.75;
+        }
+        @keyframes calendarFlip {
+          0% {
+            transform: perspective(220px) rotateX(-90deg);
+            opacity: 0.4;
+          }
+          100% {
+            transform: perspective(220px) rotateX(0deg);
+            opacity: 1;
+          }
+        }
+        .flip-digit {
+          transform-origin: center bottom;
+          animation: calendarFlip 360ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+      `}</style>
+      <span className="inline-flex items-center gap-1 rounded-[6px] bg-[#1a375a] px-1.5 py-0.5">
+        <Clock className="size-3 shrink-0 text-[#7ba0d2]" aria-hidden />
+        <span className="inline-flex items-center gap-0.5">
+          {groups.map((grp, gi) => (
+            <span key={gi} className="inline-flex items-center gap-0.5">
+              {gi > 0 && <span className="px-0.5 text-[10px] font-extrabold text-white">:</span>}
+              {grp.split("").map((ch, di) => (
+                <span
+                  key={`${gi}-${di}-${ch}`}
+                  className="flip-digit relative inline-flex h-5 w-3.5 items-center justify-center overflow-hidden rounded-[3px] border border-black/5 bg-[#1a375a] font-mono text-[14px] font-extrabold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)]"
+                >
+                  <span className="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-black/5" />
+                  <span className="relative">{ch}</span>
+                </span>
+              ))}
+            </span>
+          ))}
+        </span>
+      </span>
+    </span>
+  );
+}
+
 const VEHICLES: SearchVehicle[] = [
-  { id: "v1", name: "Toyota Corolla Altis 1.6 G", plate: "กข 1234 กรุงเทพฯ", meta: "5 ที่นั่ง · Sedan", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 1", status: "available", image: "/brand/Toyota%20Corolla%20Altis%201.6%20G.webp" },
-  { id: "v2", name: "Toyota Vios 1.5 Entry AT", plate: "กข 5678 กรุงเทพฯ", meta: "5 ที่นั่ง · Sedan", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดรอบอาคาร 2", status: "available", image: "/brand/Gemini_Generated_Image_qv5wu8qv5wu8qv5w.png" },
-  { id: "v3", name: "Toyota Yaris 1.2", plate: "3ขค 9012 กรุงเทพฯ", meta: "5 ที่นั่ง · Sedan", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดช่อง 3", status: "available", image: "/brand/Toyota%20Yaris%201.2%20.png" },
-  { id: "v4", name: "Toyota Hilux Revo 2.4 Entry", plate: "ขค 5678 กรุงเทพฯ", meta: "4 ที่นั่ง · Pickup", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 3", status: "pending", image: "/brand/Toyota%20Hilux%20Revo%202.4%20Entry.webp" },
+  { id: "v1", name: "TOYOTA Altis 1.6G 2WD A/T", plate: "4ขย-5932 กรุงเทพฯ", meta: "5 ที่นั่ง · Sedan", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 1", status: "available", image: "/brand/Toyota%20Corolla%20Altis%201.6%20G.webp" },
+  { id: "v2", name: "TOYOTA VIOS Minor Change 2019 1.5 Entry A/T", plate: "2ขจ-409 กรุงเทพฯ", meta: "5 ที่นั่ง · Sedan", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดรอบอาคาร 2", status: "available", image: "/brand/Toyota%20Vios%201.5%20Entry%20AT.png" },
+  { id: "v3", name: "TOYOTA Yaris Ativ 1.2 Sport 2WD A/T", plate: "4ขต-5483 กรุงเทพฯ", meta: "5 ที่นั่ง · Sedan", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดช่อง 3", status: "available", image: "/brand/Toyota%20Yaris%201.2%20.png" },
+  { id: "v4", name: "TOYOTA CAMRY 2.5 Sport 2WD A/T", plate: "3ขข-5504 กรุงเทพฯ", meta: "5 ที่นั่ง · Sedan", parkingSpot: "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 3", status: "pending", image: "/brand/camry.png" },
 ];
 
 const TIME_SLOTS = Array.from({ length: 24 * 4 }, (_, i) => {
@@ -977,22 +1059,39 @@ function CarBookingSearchForm({
               พบรถว่าง {availableCount} คัน · รออนุมัติ {pendingCount} คัน
             </p>
           </div>
-          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 lg:grid lg:grid-cols-4 lg:overflow-visible">
+          <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
             {visibleVehicles.map((v) => {
               const active = selectedVehicleId === v.id;
               const { number: plateNumber, province: plateProvince } = splitPlate(v.plate);
               return (
                 <article
                   key={v.id}
-                  className={`flex w-[82%] shrink-0 snap-start flex-col gap-3 z-10 rounded-2xl border-b border-slate-300/85 bg-[linear-gradient(135deg,#d8e0ea_0%,#ffffff_28%,#e6ecf3_50%,#ffffff_74%,#cfd8e3_100%)] px-3.5 pt-3 pb-2 shadow-[inset_0_1px_1px_rgba(255,255,255,1),inset_0_-6px_14px_rgba(100,116,139,0.14),0_20px_25px_-5px_rgba(15,23,42,0.10)] p-3.5 shadow-xs lg:w-auto ${active ? "" : ""}`}
+                  className={`flex w-[82%] shrink-0 snap-start flex-col gap-3 overflow-hidden z-10 rounded-2xl border-b border-slate-300/85 bg-[linear-gradient(135deg,#d8e0ea_0%,#ffffff_28%,#e6ecf3_50%,#ffffff_74%,#cfd8e3_100%)] p-3.5 shadow-[inset_0_1px_1px_rgba(255,255,255,1),inset_0_-6px_14px_rgba(100,116,139,0.14),0_20px_25px_-5px_rgba(15,23,42,0.10)] sm:w-[300px] lg:w-[290px] ${active ? "" : ""}`}
                 >
-                  <div className="relative z-20 -mx-3.5 -mt-3.5 overflow-visible rounded-t-2xl border-b border-slate-300/85 bg-gradient-to-b from-slate-50 to-slate-100/80 px-3.5 pt-3 pb-2 shadow-[inset_0_1px_1px_rgba(255,255,255,1),inset_0_-6px_14px_rgba(100,116,139,0.14),0_20px_25px_-5px_rgba(15,23,42,0.10)]">
+                  <div className="relative z-20 -mx-3.5 -mt-3.5 overflow-hidden rounded-t-2xl border-b border-slate-300/85 bg-gradient-to-b from-slate-50 to-slate-100/80 px-3.5 pt-3 pb-2 shadow-[inset_0_1px_1px_rgba(255,255,255,1),inset_0_-6px_14px_rgba(100,116,139,0.14),0_20px_25px_-5px_rgba(15,23,42,0.10)]">
+                    {v.status === "pending" && (
+                      <div className="absolute top-2.5 left-3 z-30">
+                        <SearchFlipCountdown createdAt={v.pendingBooking?.createdAt} nowMs={nowMs} />
+                      </div>
+                    )}
                     <div className="relative flex h-24 items-center justify-between gap-2 sm:h-28">
-                      <div className="license-plate shrink-0 z-30 mt-16">
+                      <div className="license-plate shrink-0 z-30 mt-14">
                         <span className="plate-number ">{plateNumber}</span>
                         <span className="plate-province">{plateProvince}</span>
                       </div>
-                      <img src={resolveVehicleImage(v.image)} alt={v.name} className="relative z-20 -ml-16 mt-8 h-34 w-auto object-contain drop-shadow-sm sm:h-28" />
+                      <img
+                        src={resolveVehicleImage(v.image)}
+                        alt={v.name}
+                        className={`relative z-20 object-contain drop-shadow-sm ${
+                          v.name.toLowerCase().includes("yaris")
+                            ? "mt-5 h-32 max-w-[78%] sm:h-28"
+                            : v.name.toLowerCase().includes("altis")
+                              ? "mt-7 h-28 max-w-[74%] sm:h-32"
+                              : v.name.toLowerCase().includes("vios")
+                                ? "mt-6 h-24 max-w-[68%] sm:h-28"
+                                : "mt-5 h-24 max-w-[68%] sm:h-28"
+                        }`}
+                      />
                     </div>
                   </div>
                   <div className="relative">
@@ -1006,7 +1105,7 @@ function CarBookingSearchForm({
                     >
                       {v.status === "available" ? "ว่าง" : v.status === "pending" ? "รออนุมัติ" : "ถูกจองแล้ว"}
                     </span>
-                    <h3 className="text-[15px] font-bold lg:whitespace-nowrap lg:text-[14.5px]">{v.name}</h3>
+                    <h3 className="truncate text-[15px] font-bold lg:text-[14.5px]" title={v.name}>{v.name}</h3>
                     <p className="mt-1 text-[13px] text-muted-foreground">{v.meta}</p>
                     <button
                       type="button"
@@ -1016,17 +1115,6 @@ function CarBookingSearchForm({
                       <MapPin className="size-3.5 shrink-0 text-muted-foreground " />
                       <span>{v.parkingSpot.toLowerCase().includes("riverside") || v.id === "v4" ? "จอดฝั่ง Riverside" : "จอดฝั่งอาคารสำนักงานใหญ่"}</span>
                     </button>
-                    {v.status === "pending" && (
-                      <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[11px] font-semibold text-amber-800">
-                        <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50/90 px-2 py-0.5">
-                          <Clock className="size-3 shrink-0 text-amber-600" />
-                          <span>
-                            {v.isOwnPending ? "คุณจองไว้ · " : ""}เหลือเวลา{" "}
-                            {formatApprovalRemaining(v.pendingBooking?.createdAt, nowMs)}
-                          </span>
-                        </span>
-                      </div>
-                    )}
                   </div>
                   <button
                     type="button"
@@ -1036,7 +1124,7 @@ function CarBookingSearchForm({
                       setSelectedVehicleId(v.id);
                       setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
                     }}
-                    className={`mt-auto h-11 w-full rounded-lg border text-sm font-semibold ${v.status === "pending"
+                    className={`h-11 w-full rounded-lg border text-sm font-semibold ${v.status === "pending"
                       ? "cursor-not-allowed border-amber-200 bg-amber-50/80 text-amber-800 opacity-90"
                       : v.status === "booked"
                         ? "cursor-not-allowed bg-muted text-muted-foreground opacity-75"
@@ -1076,7 +1164,17 @@ function CarBookingSearchForm({
                     <span className="plate-number">{num}</span>
                     <span className="plate-province">{prov}</span>
                   </div>
-                  <img src={resolveVehicleImage(selectedVehicle.image)} alt={selectedVehicle.name} className="relative z-20 -ml-6 mt-6 h-32 w-auto object-contain drop-shadow-sm sm:h-32 lg:mt-0 lg:ml-0 lg:h-36" />
+                  <img
+                    src={resolveVehicleImage(selectedVehicle.image)}
+                    alt={selectedVehicle.name}
+                    className={`relative z-20 mt-2 object-contain drop-shadow-sm lg:mt-0 lg:ml-0 lg:h-36 lg:max-w-none ${
+                      selectedVehicle.name.toLowerCase().includes("yaris")
+                        ? "h-32 max-w-[78%] sm:h-34"
+                        : selectedVehicle.name.toLowerCase().includes("camry")
+                          ? "h-28 max-w-[74%] sm:h-32"
+                          : "h-24 max-w-[68%] sm:h-28"
+                    }`}
+                  />
                 </div>
               );
             })()}
@@ -1090,8 +1188,16 @@ function CarBookingSearchForm({
                 <MapPin className="size-3.5 shrink-0 text-muted-foreground" />
                 <span>{selectedVehicle.id === "v4" ? "จอดฝั่ง Riverside" : "จอดฝั่งอาคารสำนักงานใหญ่"}</span>
               </button>
-              <div className="pt-1 text-muted-foreground">เวลารับรถ: {formatThaiDateSlash(startDate)} {startTime}</div>
-              <div className="text-muted-foreground">เวลาคืนรถ: {formatThaiDateSlash(endDate)} {endTime}</div>
+              <div className="mt-1 grid grid-cols-[14px_auto] items-center gap-x-1.5 text-left text-xs text-muted-foreground">
+                <Calendar className="size-3.5 shrink-0 text-slate-600" />
+                <p className="whitespace-nowrap">เวลารับรถ: {formatThaiDateSlash(startDate)} {startTime}</p>
+                <span className="flex justify-center py-0.5">
+                  <span className="-mt-1 -mb-1 h-2.5 w-px bg-slate-400" />
+                </span>
+                <span />
+                <Calendar className="size-3.5 shrink-0 text-slate-600" />
+                <p className="whitespace-nowrap">เวลาคืนรถ: {formatThaiDateSlash(endDate)} {endTime}</p>
+              </div>
             </div>
           </div>
 
