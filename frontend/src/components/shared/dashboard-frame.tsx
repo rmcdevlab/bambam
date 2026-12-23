@@ -9,6 +9,7 @@ import { seesRepairQueue } from "@/lib/platform/permissions";
 import { periodSearch, readPeriod } from "@/lib/dashboard-period";
 import { cn } from "@/lib/utils";
 import { SERVICES, type Service } from "./service-icon";
+import { CarBookingDashboard } from "./car-booking-dashboard";
 
 // repair CR-092 (owner 2026-12-18): แดชบอร์ด has one tab per service — แจ้งซ่อม | จองรถ | จองห้องประชุม
 // (/dashboard/repair · /car · /room; /dashboard opens แจ้งซ่อม). The tabs carry the picked period (CR-091) from one
@@ -72,6 +73,7 @@ function ServiceTabs() {
 
 /** จองรถ / จองห้องประชุม tab until that service keeps its records on the server. */
 export function ServiceDashboardPending({ service }: { service: Exclude<Service, "repair"> }) {
+  if (service === "car") return <CarBookingDashboard />;
   const name = SERVICES[service].label;
   return (
     <div className="rounded-2xl border bg-card p-3 shadow-card sm:p-4" data-testid={`dashboard-${service}`}>

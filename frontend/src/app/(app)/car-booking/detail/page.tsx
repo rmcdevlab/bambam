@@ -38,9 +38,9 @@ const getDetailParkingZone = (id: string) => {
 
 const getVehicleImage = (vehicle: string) => {
   const v = (vehicle || "").toLowerCase();
+  if (v.includes("camry")) return "/brand/camry.png";
   if (v.includes("vios")) return "/brand/Toyota%20Vios%201.5%20Entry%20AT.png";
   if (v.includes("yaris")) return "/brand/Toyota%20Yaris%201.2%20.png";
-  if (v.includes("hilux") || v.includes("revo")) return "/brand/Toyota%20Hilux%20Revo%202.4%20Entry.webp";
   return "/brand/Toyota%20Corolla%20Altis%201.6%20G.webp";
 };
 
@@ -84,8 +84,8 @@ const HISTORY_MAP: Record<string, Record<string, string>> = {
   "booking-002": {
     id: "booking-002",
     bookingNumber: "CB-2569-000102",
-    vehicle: "Toyota Corolla Altis 1.6 G",
-    plate: "กข 1234",
+    vehicle: "TOYOTA Altis 1.6G 2WD A/T",
+    plate: "4ขย-5932",
     vehicleProvince: "กรุงเทพฯ",
     period: "รับ 09-12-2569 08:00 · คืน 10-12-2569 17:00",
     state: "waitingPickup",
@@ -105,8 +105,8 @@ const HISTORY_MAP: Record<string, Record<string, string>> = {
   "booking-004": {
     id: "booking-004",
     bookingNumber: "CB-2569-000044",
-    vehicle: "Toyota Hilux Revo 2.4 Entry",
-    plate: "ฉช 1357",
+    vehicle: "TOYOTA CAMRY 2.5 Sport 2WD A/T",
+    plate: "3ขข-5504",
     vehicleProvince: "กรุงเทพฯ",
     period: "รับ 20/11/2569 08:00 · คืน 21/11/2569 17:00",
     state: "returned",
@@ -126,8 +126,8 @@ const HISTORY_MAP: Record<string, Record<string, string>> = {
   "booking-005": {
     id: "booking-005",
     bookingNumber: "CB-2569-000045",
-    vehicle: "Toyota Yaris 1.2",
-    plate: "ทธ 9876",
+    vehicle: "TOYOTA Yaris",
+    plate: "4ขฮ-580",
     vehicleProvince: "กรุงเทพฯ",
     period: "รับ 10/11/2569 08:00 · คืน 11/11/2569 17:00",
     state: "cancelled",
@@ -409,9 +409,7 @@ function BookingDetail({ id }: { id: string }) {
           const zone = getDetailParkingZone(booking.id || id);
           const pickupSpotText = booking.parkingSpot || zone.label;
           const returnSpotText = booking.returnSpot || booking.parkingSpot || zone.label;
-          const isPickupRiverside =
-            pickupSpotText.toLowerCase().includes("riverside") ||
-            (booking.vehicle || "").toLowerCase().includes("revo");
+          const isPickupRiverside = pickupSpotText.toLowerCase().includes("riverside");
           const isReturnRiverside = returnSpotText.toLowerCase().includes("riverside");
           const isDifferentSide =
             booking.state === "returned" &&

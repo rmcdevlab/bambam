@@ -68,28 +68,15 @@ const PARKING_ZONES = [
 ];
 
 const getParkingZone = (r: BookingRecord) => {
-  const v = (r.vehicle || "").toLowerCase();
-  if (v.includes("hilux") || v.includes("revo")) {
-    return {
-      id: "rv-cctc",
-      label: "จอดฝั่ง Riverside · หน้า-หลัง อ.CCTC",
-      short: "หน้า-หลัง อ.CCTC",
-      color: "#10b981",
-      x: 52,
-      y: 66,
-      lat: 13.8185,
-      lng: 100.5157,
-    };
-  }
   const idx = Math.abs(r.id.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0)) % PARKING_ZONES.length;
   return PARKING_ZONES[idx];
 };
 
 const getVehicleImage = (vehicle: string) => {
   const v = vehicle.toLowerCase();
+  if (v.includes("camry")) return "/brand/camry.png";
   if (v.includes("vios")) return "/brand/Gemini_Generated_Image_qv5wu8qv5wu8qv5w.png";
   if (v.includes("yaris")) return "/brand/Toyota%20Yaris%201.2%20.png";
-  if (v.includes("hilux") || v.includes("revo")) return "/brand/Toyota%20Hilux%20Revo%202.4%20Entry.webp";
   return "/brand/Toyota%20Corolla%20Altis%201.6%20G.webp";
 };
 
@@ -212,8 +199,8 @@ function FlipCountdown({ createdAt, nowMs }: { createdAt?: number; nowMs: number
 const SAMPLE_WAITING_PICKUP: BookingRecord = {
   id: "booking-002",
   bookingNumber: "CB-2569-000102",
-  vehicle: "Toyota Corolla Altis 1.6 G",
-  plate: "กข 1234",
+  vehicle: "TOYOTA Altis 1.6G 2WD A/T",
+  plate: "4ขย-5932",
   vehicleProvince: "กรุงเทพฯ",
   period: "รับ 09-12-2569 08:00 · คืน 10-12-2569 17:00",
   state: "waitingPickup",
@@ -226,8 +213,8 @@ const HISTORY_RECORDS: BookingRecord[] = [
   {
     id: "booking-004",
     bookingNumber: "CB-2569-000044",
-    vehicle: "Toyota Hilux Revo 2.4 Entry",
-    plate: "ฉช 1357",
+    vehicle: "TOYOTA CAMRY 2.5 Sport 2WD A/T",
+    plate: "3ขข-5504",
     vehicleProvince: "กรุงเทพฯ",
     period: "20-11-2569, 08:00 – 21-11-2569, 17:00",
     state: "returned",
@@ -235,8 +222,8 @@ const HISTORY_RECORDS: BookingRecord[] = [
   {
     id: "booking-005",
     bookingNumber: "CB-2569-000045",
-    vehicle: "Toyota Yaris 1.2",
-    plate: "ทธ 9876",
+    vehicle: "TOYOTA Yaris",
+    plate: "4ขฮ-580",
     vehicleProvince: "กรุงเทพฯ",
     period: "10-11-2569, 08:00 – 11-11-2569, 17:00",
     state: "cancelled",
@@ -368,7 +355,10 @@ export default function CarBookingPage() {
   useEffect(() => {
     const load = () => {
       try {
-        const parsed = sweepExpiredBookings(Date.now()) as unknown as BookingRecord[];
+        const parsed = (sweepExpiredBookings(Date.now()) as unknown as BookingRecord[]).filter((b) => {
+          const v = (b.vehicle || "").toLowerCase();
+          return !v.includes("hilux") && !v.includes("revo");
+        });
         const ownOnly = parsed.filter((x) => {
           if (x.id === SAMPLE_WAITING_PICKUP.id) return true;
           const role = (x.requesterRole || "").toLowerCase();
