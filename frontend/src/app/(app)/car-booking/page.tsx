@@ -270,6 +270,7 @@ export default function CarBookingPage() {
   const [mapOffset, setMapOffset] = useState({ x: 0, y: 0 });
   const [mapDragging, setMapDragging] = useState(false);
   const [mapDragStart, setMapDragStart] = useState({ x: 0, y: 0 });
+
   const [navigating, setNavigating] = useState(false);
   const [gpsProgress, setGpsProgress] = useState(0);
   const [userMapPos, setUserMapPos] = useState<{ x: number; y: number }>({ x: REF_X, y: REF_Y });
