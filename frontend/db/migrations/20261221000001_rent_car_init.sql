@@ -157,7 +157,7 @@ INSERT INTO rent_car.vehicles (
     ('11111111-1111-4111-8111-111111111101', 'กข-1234', 'กรุงเทพฯ', 'Toyota Corolla Altis 1.6 G',  'Sedan',  'เก๋ง',  5, 'All',  'active',   'อาคาร 2 (ฝั่งสำนักงานใหญ่) / คุณอนันตพร ส. / 063-485-1959',          'bldg2',   '/brand/Toyota%20Corolla%20Altis%201.6%20G.webp'),
     ('11111111-1111-4111-8111-111111111102', 'กข-5678', 'กรุงเทพฯ', 'Toyota Vios 1.5 Entry AT',    'Sedan',  'เก๋ง',  5, 'All',  'active',   'ที่จอดรอบอาคาร 2 (ฝั่งสำนักงานใหญ่) / คุณอนันตพร ส. / 063-485-1959',  'bldg2',   '/brand/Toyota%20Vios%201.5%20Entry%20AT.png'),
     ('11111111-1111-4111-8111-111111111103', '3ขค-9012','กรุงเทพฯ', 'Toyota Yaris 1.2',            'Sedan',  'เก๋ง',  5, 'CPAC', 'active',   'หน้าอาคารสถานพยาบาล (ฝั่งสำนักงานใหญ่) / คุณอนันตพร ส. / 063-485-1959','nurse',   '/brand/Toyota%20Yaris%201.2%20.png'),
-    ('11111111-1111-4111-8111-111111111104', 'ขค-5678', 'กรุงเทพฯ', 'Toyota Hilux Revo 2.4 Entry', 'Pickup', 'กระบะ', 4, 'CPAC', 'inactive', 'หน้า-หลัง อ.CCTC (ฝั่ง Riverside) / คุณสุรชัย ว. / 081-234-5678',       'rv-cctc', '/brand/Toyota%20Hilux%20Revo%202.4%20Entry.webp')
+    ('11111111-1111-4111-8111-111111111104', '3ขข-5504', 'กรุงเทพฯ', 'TOYOTA CAMRY 2.5 Sport 2WD A/T', 'Sedan', 'car', 5, 'All', 'active', 'หน้า-หลัง อ.CCTC (ฝั่ง Riverside) / คุณสุรชัย ว. / 081-234-5678',       'rv-cctc', '/brand/camry.png')
 ON CONFLICT (code) DO NOTHING;
 
 -- Seed sample bookings (matches SAMPLE_WAITING_PICKUP & SAMPLE_WRONG_SIDE_RETURN)

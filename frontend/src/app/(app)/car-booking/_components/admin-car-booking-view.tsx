@@ -54,9 +54,9 @@ type AdminBookingRow = {
 
 const getVehicleImage = (vehicle: string) => {
   const v = vehicle.toLowerCase();
+  if (v.includes("camry")) return appPath("/brand/camry.png");
   if (v.includes("vios")) return appPath("/brand/Toyota%20Vios%201.5%20Entry%20AT.png");
   if (v.includes("yaris")) return appPath("/brand/Toyota%20Yaris%201.2%20.png");
-  if (v.includes("revo") || v.includes("hilux")) return appPath("/brand/Toyota%20Hilux%20Revo%202.4%20Entry.webp");
   return appPath("/brand/Toyota%20Corolla%20Altis%201.6%20G.webp");
 };
 
@@ -250,8 +250,8 @@ export function AdminCarBookingView() {
         {
           id: "booking-002",
           bookingNumber: "CB-2569-000102",
-          vehicle: "Toyota Corolla Altis 1.6 G",
-          plate: "กข 1234",
+          vehicle: "TOYOTA Altis 1.6G 2WD A/T",
+          plate: "4ขย-5932",
           vehicleProvince: "กรุงเทพฯ",
           period: "รับ 09-12-2569 08:00 · คืน 10-12-2569 17:00",
           state: "waitingPickup",
@@ -271,8 +271,8 @@ export function AdminCarBookingView() {
         {
           id: "admin-demo-pending",
           bookingNumber: "CB-2569-001001",
-          vehicle: "Toyota Corolla Altis 1.6 G",
-          plate: "กข 1234",
+          vehicle: "TOYOTA Altis 1.6G 2WD A/T",
+          plate: "4ขย-5932",
           vehicleProvince: "กรุงเทพฯ",
           period: "รับ 22 ธ.ค. 2569 08:00 · คืน 25 ธ.ค. 2569 17:00",
           state: "pendingApproval",
@@ -292,8 +292,8 @@ export function AdminCarBookingView() {
         {
           id: "admin-demo-waiting-pickup",
           bookingNumber: "CB-2569-001002",
-          vehicle: "Toyota Vios 1.5 Entry AT",
-          plate: "2กค 5678",
+          vehicle: "TOYOTA VIOS Minor Change 2019 1.5 Entry A/T",
+          plate: "2ขจ-409",
           vehicleProvince: "กรุงเทพฯ",
           period: "รับ 21 ธ.ค. 2569 13:00 · คืน 22 ธ.ค. 2569 17:00",
           state: "waitingPickup",
@@ -313,8 +313,8 @@ export function AdminCarBookingView() {
         {
           id: "admin-demo-approved",
           bookingNumber: "CB-2569-001003",
-          vehicle: "Toyota Yaris 1.2",
-          plate: "3ขค 4512",
+          vehicle: "TOYOTA Yaris Ativ 1.2 Sport 2WD A/T",
+          plate: "4ขต-5483",
           vehicleProvince: "กรุงเทพฯ",
           period: "รับ 23 ธ.ค. 2569 09:00 · คืน 23 ธ.ค. 2569 18:00",
           state: "approved",
@@ -334,8 +334,8 @@ export function AdminCarBookingView() {
         {
           id: "admin-demo-in-use",
           bookingNumber: "CB-2569-001004",
-          vehicle: "Toyota Hilux Revo 2.4 Entry",
-          plate: "1ฒก 7890",
+          vehicle: "TOYOTA CAMRY 2.5 Sport 2WD A/T",
+          plate: "3ขข-5504",
           vehicleProvince: "กรุงเทพฯ",
           period: "รับ 21 ธ.ค. 2569 08:00 · คืน 21 ธ.ค. 2569 18:30",
           state: "inUse",
@@ -355,8 +355,8 @@ export function AdminCarBookingView() {
         {
           id: "admin-demo-returned-ok",
           bookingNumber: "CB-2569-001005",
-          vehicle: "Toyota Corolla Altis 1.6 G",
-          plate: "4กข 3321",
+          vehicle: "TOYOTA Altis 1.6G 2WD A/T",
+          plate: "4ขย-5932",
           vehicleProvince: "กรุงเทพฯ",
           period: "รับ 18 ธ.ค. 2569 08:30 · คืน 19 ธ.ค. 2569 16:45",
           state: "returned",
@@ -378,8 +378,8 @@ export function AdminCarBookingView() {
         {
           id: "booking-wrong-side-demo",
           bookingNumber: "CB-2569-000999",
-          vehicle: "Toyota Yaris 1.2",
-          plate: "3ขค 9012",
+          vehicle: "TOYOTA Yaris",
+          plate: "4ขฮ-580",
           vehicleProvince: "กรุงเทพฯ",
           period: "รับ 19 ธ.ค. 2569 08:30 · คืน 20 ธ.ค. 2569 17:15",
           state: "returned",
@@ -401,8 +401,8 @@ export function AdminCarBookingView() {
         {
           id: "admin-demo-not-approved",
           bookingNumber: "CB-2569-001006",
-          vehicle: "Toyota Vios 1.5 Entry AT",
-          plate: "2กค 1188",
+          vehicle: "TOYOTA Vios 1.5 Entry A/T",
+          plate: "2ขษ-2960",
           vehicleProvince: "กรุงเทพฯ",
           period: "รับ 24 ธ.ค. 2569 08:00 · คืน 27 ธ.ค. 2569 17:00",
           state: "notApproved",
@@ -421,8 +421,8 @@ export function AdminCarBookingView() {
         {
           id: "admin-demo-cancelled",
           bookingNumber: "CB-2569-001007",
-          vehicle: "Toyota Hilux Revo 2.4 Entry",
-          plate: "1ฒก 2299",
+          vehicle: "TOYOTA CAMRY 2.5 Sport 2WD A/T",
+          plate: "4ขจ-3848",
           vehicleProvince: "กรุงเทพฯ",
           period: "รับ 20 ธ.ค. 2569 09:00 · คืน 20 ธ.ค. 2569 16:00",
           state: "cancelled",
@@ -443,21 +443,40 @@ export function AdminCarBookingView() {
     const syncBookings = () => {
       const t = Date.now();
       setNowMs(t);
-      const list = sweepExpiredBookings(t) as AdminBookingRow[];
-      const existingIds = new Set(list.map((b) => b.id));
-      const missingSamples = ADMIN_DEMO_BOOKINGS.filter((s) => !existingIds.has(s.id));
-      if (missingSamples.length > 0) {
-        const next = [...missingSamples, ...list];
-        try {
-          const json = JSON.stringify(next);
-          localStorage.setItem("bambam.carBooking.bookings", json);
-          sessionStorage.setItem("bambam.carBooking.bookings", json);
-        } catch {
-          // Ignore storage errors.
+      const list = (sweepExpiredBookings(t) as AdminBookingRow[]).filter((b) => {
+        const v = (b.vehicle || "").toLowerCase();
+        return !v.includes("hilux") && !v.includes("revo");
+      });
+      const isDemoBooking = (b: AdminBookingRow) =>
+        b.id.startsWith("admin-demo-") || b.id === "booking-wrong-side-demo";
+      const realBookings = list.filter((b) => !isDemoBooking(b));
+      if (realBookings.length > 0) {
+        if (realBookings.length !== list.length) {
+          try {
+            const json = JSON.stringify(realBookings);
+            localStorage.setItem("bambam.carBooking.bookings", json);
+            sessionStorage.setItem("bambam.carBooking.bookings", json);
+          } catch {
+            // Ignore storage errors.
+          }
         }
-        setBookings(next);
+        setBookings(realBookings);
       } else {
-        setBookings(list);
+        const existingIds = new Set(list.map((b) => b.id));
+        const missingSamples = ADMIN_DEMO_BOOKINGS.filter((s) => !existingIds.has(s.id));
+        if (missingSamples.length > 0) {
+          const next = [...missingSamples, ...list];
+          try {
+            const json = JSON.stringify(next);
+            localStorage.setItem("bambam.carBooking.bookings", json);
+            sessionStorage.setItem("bambam.carBooking.bookings", json);
+          } catch {
+            // Ignore storage errors.
+          }
+          setBookings(next);
+        } else {
+          setBookings(list);
+        }
       }
     };
     syncBookings();
@@ -771,7 +790,7 @@ export function AdminCarBookingView() {
                   (hasTrailingProv ? plateParts[plateParts.length - 1] : "กรุงเทพฯ");
 
                 const [pickupText, returnText] = (b.period || "").split("·").map((s) => s.trim());
-                const isRiverside = b.vehicle.toLowerCase().includes("revo") || b.vehicle.toLowerCase().includes("hilux");
+                const isRiverside = (b.parkingSpot || "").toLowerCase().includes("riverside");
 
                 return (
                   <article
@@ -795,14 +814,25 @@ export function AdminCarBookingView() {
                       </div>
 
                       <div className="relative -mt-1 flex items-end justify-between gap-2">
-                        <div className="license-plate z-40 mb-8 shrink-0">
+                        <div
+                          className={`license-plate z-40 shrink-0 ${
+                            b.vehicle.toLowerCase().includes("camry") || b.vehicle.toLowerCase().includes("vios")
+                              ? "mb-4"
+                              : "mb-8"
+                          }`}
+                        >
                           <span className="plate-number">{plateNum}</span>
                           <span className="plate-province">{plateProv}</span>
                         </div>
                         <img
                           src={getVehicleImage(b.vehicle)}
                           alt={b.vehicle}
-                          className="relative z-20 -ml-16 h-34 w-[82%] object-contain object-right drop-shadow-md"
+                          className={`relative z-20 -ml-16 w-[82%] object-contain object-right drop-shadow-md ${b.vehicle.toLowerCase().includes("camry")
+                            ? "-mt-2 h-30"
+                            : b.vehicle.toLowerCase().includes("vios")
+                              ? "h-24 mt-4"
+                              : "h-34"
+                            }`}
                         />
                       </div>
                     </div>
@@ -831,7 +861,7 @@ export function AdminCarBookingView() {
                           </button>
                         </div>
 
-                        <div className="grid shrink-0 grid-cols-[10px_auto] items-center gap-x-1.5 text-left text-[10px] text-slate-800">
+                        <div className="mt-6 grid shrink-0 grid-cols-[10px_auto] items-center gap-x-1.5 text-left text-[10px] text-slate-800 lg:mt-0">
                           {(() => {
                             const [rawPickup = "", rawReturn = ""] = (b.period || "")
                               .split("·")
@@ -854,7 +884,7 @@ export function AdminCarBookingView() {
                         </div>
                       </div>
 
-                      <div className="mt-2.5 space-y-1 text-[11px] font-semibold text-slate-700">
+                      <div className="-mt-5 space-y-1 text-[11px] font-semibold text-slate-700">
                         <div className="flex items-center gap-1.5">
                           <User className="size-3.5 shrink-0 text-[#5b6676]" />
                           <span className="truncate">{b.requesterName || "ผู้ใช้งาน"}</span>
@@ -911,7 +941,7 @@ export function AdminCarBookingView() {
                     <th className="px-3 py-3 font-medium">เวลารับรถ</th>
                     <th className="px-3 py-3 font-medium">เวลาคืนรถ</th>
                     <th className="px-3 py-3 font-medium">สถานะล่าสุด</th>
-                    <th className="px-3 py-3 font-medium">จอดรถถูกฝั่ง</th>
+                    <th className="min-w-[130px] px-3 py-3 font-medium whitespace-nowrap">จอดรถถูกฝั่ง</th>
                     <th className="px-3 py-3 font-medium">ระยะเวลาอนุมัติ</th>
                     <th className="px-3 py-3 font-medium">ผู้จอง / ปลายทาง</th>
                     <th className="py-3 pr-6 pl-3 text-right font-medium">รายละเอียด</th>
@@ -954,7 +984,7 @@ export function AdminCarBookingView() {
                       <tr key={b.id} className="transition hover:bg-slate-50/70">
                         <td className="py-4 pr-3 pl-6">
                           <div className="min-w-0">
-                            <div className="font-bold text-foreground">{b.vehicle}</div>
+                            <div className="whitespace-nowrap font-bold text-foreground">{b.vehicle}</div>
                             <div className="text-xs text-muted-foreground">{b.bookingNumber}</div>
                           </div>
                         </td>
@@ -1059,10 +1089,7 @@ export function AdminCarBookingView() {
 
       {/* 3D Parking Map Popup */}
       {mapBooking && (() => {
-        const pickupIsRiverside =
-          (mapBooking.parkingSpot || "").toLowerCase().includes("riverside") ||
-          mapBooking.vehicle.toLowerCase().includes("revo") ||
-          mapBooking.vehicle.toLowerCase().includes("hilux");
+        const pickupIsRiverside = (mapBooking.parkingSpot || "").toLowerCase().includes("riverside");
         const returnIsRiverside = mapBooking.returnSpot
           ? mapBooking.returnSpot.toLowerCase().includes("riverside")
           : pickupIsRiverside;
