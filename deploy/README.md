@@ -56,10 +56,9 @@ security middleware allows same-origin QR camera scanning.
 
 ## Photos on CPAC BOX (repair CR-098)
 
-Moves the repair photos from `data/photos/` to CPAC BOX. Nothing here deletes a
-disk file. Every command runs inside the running container from the
-installation root; detail lines go to the report file, the summary to the
-screen. Send each summary to the developer before the next step.
+Copies the repair photos from `data/photos/` to CPAC BOX. Disk files are never
+changed or deleted, and every row keeps its disk keys, so no backup is needed.
+Commands run inside the running container from the installation root.
 
 ```sh
 cd /opt/rmc-deploy/bambam
@@ -67,34 +66,29 @@ R=backups/cr098; mkdir -p "$R"
 box() { docker exec bambam node --conditions=react-server --import tsx scripts/cpacbox-photos.mts "$@"; }
 ```
 
-1. Deploy the release with CR-098 (the pipeline applies the migration and the
-   `box.cipcloud.net` host entry). Nothing changes yet: `FILE_STORAGE` unset = disk.
-2. Add `CPACBOX_API_TOKEN=<token from the handoff>` to `env/production.env`,
-   then recreate the container so it reads the file:
+1. Add `CPACBOX_API_TOKEN=<token from the handoff>` to `env/production.env`, then
    `docker compose up -d --no-build --no-deps --force-recreate --wait app`.
-3. `box check > "$R/check.jsonl"` must print upload ok / download ok / test file
-   deleted. A failure here = token or network (`192.168.1.75:443`); stop.
-4. Back up: `docker run --rm --env-file env/production.env postgres:17-alpine sh -c 'pg_dump "$DATABASE_URL" -Fc' > "$R/before.dump"`
-   and `tar -czf "$R/photos-before.tgz" data/photos`. Both files must be non-empty.
-5. In CPAC BOX, switch image compression / resizing **off** (sha256 must match).
-6. `box manifest > "$R/manifest.jsonl"` (read-only). Expected: `missing_file`
-   rows that lost their files before (D-174, about 41).
-7. `box migrate --dry-run > "$R/dry-run.jsonl"`, then
-   `box migrate --limit 10 > "$R/migrate-10.jsonl"`, then
-   `box verify > "$R/verify-10.jsonl"` → `RESULT: OK`. Open a few of those tickets in the app.
-8. `box migrate --all > "$R/migrate-all.jsonl"` (safe to re-run: moved rows are
-   skipped, failed rows stay on disk and are retried), then
-   `box verify > "$R/verify-all.jsonl"` → `RESULT: OK`, and the photo-row sum adds up.
-9. New uploads to CPAC BOX: add `FILE_STORAGE=cpacbox` to `env/production.env`,
-   recreate the container (step 2), upload one photo in the app, `box verify` again
-   (`uploaded straight to CPAC BOX` = 1 or more).
-10. Switch CPAC BOX compression back on.
-11. Keep `data/photos/` and the step-4 backups until the owner confirms (at least
-    30 days). Deleting the disk copies is a separate, later change.
+2. `box check > "$R/check.jsonl"` → upload ok / download ok / test file deleted.
+3. Switch CPAC BOX image compression / resizing **off** (sha256 must match).
+4. `box migrate > "$R/migrate.jsonl"`: every attached disk photo, one at a time:
+   upload → download it back → same sha256 + size → only then the row gets the
+   CPAC BOX ids. A photo that fails stays on disk (row untouched, its upload
+   removed) and keeps working; it is listed as `failed`. Run `box migrate` again to
+   retry (moved rows are skipped). It stops early after 3 failures in a row or a
+   refused token. Rows whose disk file was already missing (D-174) are `skipped`.
+5. `box verify > "$R/verify.jsonl"` → `RESULT: OK` and the photo-row sum adds up.
+6. New uploads to CPAC BOX: add `FILE_STORAGE=cpacbox` to `env/production.env` and
+   recreate the container (step 1). Switch CPAC BOX compression back on.
+7. Keep `data/photos/` until the owner confirms. Deleting the disk copies is a
+   separate, later change.
 
-Roll back: `box revert --all` points every moved photo back to its disk copy
-(CPAC BOX files are kept); remove `FILE_STORAGE` (or set `local`) and recreate the
-container. Photos uploaded straight to CPAC BOX have no disk copy and stay there.
+If the run is interrupted (network, restart): run `box migrate` again. Rows are
+switched only after the read-back check, so at worst one uploaded file has no
+row; `verify` lists it as `in_cpacbox_but_no_row` (it only uses quota).
+
+Roll back: `box revert --all` points every moved photo back to its disk copy;
+remove `FILE_STORAGE` (or set `local`) and recreate the container. Photos uploaded
+straight to CPAC BOX have no disk copy and stay there.
 
 ## SSO and paths
 

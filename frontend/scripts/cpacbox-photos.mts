@@ -6,8 +6,10 @@
  *
  *   check                      token, network and one round trip (upload a tiny test image, download, delete)
  *   manifest                   read-only: every photo row, its disk files (exists / size / sha256), unreferenced files
- *   migrate --dry-run          read-only: what would be moved
- *   migrate --limit N | --all  move attached disk photos; a row switches only when CPAC BOX has the same sha256 + size
+ *   migrate                    move every attached disk photo, one at a time: upload → download it back → same
+ *                              sha256 + size → only then the row gets the CPAC BOX ids. A failed photo stays on disk
+ *                              (row untouched, its upload removed); run migrate again to retry. Safe to re-run.
+ *   migrate --dry-run          read-only: what would be moved          (optional: --limit N = only the first N)
  *   verify                     download every CPAC BOX photo through the app's read code, compare with the disk copy,
  *                              reconcile with the CPAC BOX file list; exit code 1 on any problem
  *   revert --id <uuid> | --all point moved photos back to their disk copy (CPAC BOX files are kept)
@@ -64,7 +66,8 @@ async function walk(root: string, dir = root): Promise<string[]> {
   return found;
 }
 
-/** Upload with up to 3 tries on no answer / 5xx; then the same sha256 and size, or the upload is removed again. */
+/** Upload with up to 3 tries on no answer / 5xx; CPAC BOX must report the same sha256 and size, and the file downloaded
+ * back must have the same sha256 — otherwise the upload is removed again and the photo stays on disk. */
 async function uploadExact(data: Buffer, name: string, contentType: string): Promise<BoxFile> {
   let file: BoxFile | undefined;
   for (let attempt = 1; !file; attempt++) {
@@ -78,6 +81,13 @@ async function uploadExact(data: Buffer, name: string, contentType: string): Pro
   if (String(file.sha256).toLowerCase() !== sha256(data) || Number(file.size_bytes) !== data.length) {
     await boxDelete(file.id).catch(() => undefined);
     throw new BoxError(201, `sha256_or_size_mismatch(box ${file.size_bytes} bytes ${file.sha256})`);
+  }
+  let back: { sha256: string; size: number };
+  try { back = await hashStream((await boxContent(file.id)).body ?? new Uint8Array()); }
+  catch (error) { await boxDelete(file.id).catch(() => undefined); throw error instanceof BoxError ? new BoxError(error.status, `read_back_failed ${error.code}`) : error; }
+  if (back.sha256 !== sha256(data) || back.size !== data.length) {
+    await boxDelete(file.id).catch(() => undefined);
+    throw new BoxError(200, `read_back_mismatch(${back.size} bytes ${back.sha256})`);
   }
   return file;
 }
@@ -125,13 +135,13 @@ async function manifest() {
 }
 
 async function migrate() {
-  const dry = flag("--dry-run"), all = flag("--all"), limit = Number(option("--limit"));
-  if ([dry, all, Number.isInteger(limit) && limit > 0].filter(Boolean).length !== 1) { say("migrate needs exactly one of --dry-run, --limit N, --all"); return 2; }
+  const dry = flag("--dry-run"), limit = option("--limit") === undefined ? Infinity : Number(option("--limit"));
+  if (!(limit > 0) || (limit !== Infinity && !Number.isInteger(limit))) { say("--limit needs a whole number above 0"); return 2; }
   if (!dry && !boxSettings().token) { say("CPACBOX_API_TOKEN is missing"); return 2; }
   const candidates = await photos("storage = 'local' AND attached_at IS NOT NULL");
   let moved = 0, failed = 0, skipped = 0, inARow = 0, aborted = false;
   for (const r of candidates) {
-    if (!dry && !all && moved >= limit) break;
+    if (moved >= limit) break;
     const files = await Promise.all(keysOf(r).map(disk));
     if (files.some(f => !f.exists)) { skipped++; out({ id: r.id, status: "skipped", reason: "missing_file", files: files.map(shown) }); continue; }
     if (dry) { moved++; out({ id: r.id, status: "would_migrate", files: files.map(shown) }); continue; }
@@ -215,7 +225,7 @@ async function revert() {
 const commands: Record<string, () => Promise<number>> = { check, manifest, migrate, verify, revert };
 let code = 2;
 try {
-  if (!commands[command]) say("usage: cpacbox-photos.mts check | manifest | migrate (--dry-run | --limit N | --all) | verify | revert (--id <uuid> | --all)");
+  if (!commands[command]) say("usage: cpacbox-photos.mts check | manifest | migrate [--dry-run] [--limit N] | verify | revert (--id <uuid> | --all)");
   else code = await commands[command]();
 } catch (error) {
   say(`failed: ${error instanceof BoxError ? `CPAC BOX ${error.status} ${error.code}` : error instanceof Error ? error.message : String(error)}`);
