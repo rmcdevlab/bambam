@@ -21,6 +21,8 @@ Thumbs.db
 
 # SSO handoff from RMC SSO Admin (contains Client Secret) — never commit
 bam-sso-handoff.md
+# CPAC BOX API handoff (contains the project API token) — never commit (repair CR-098)
+bambam-api-handoff.md
 
 # playwright demo-user sessions
 frontend/e2e/.auth/

@@ -248,6 +248,7 @@ Response 201 `{ "data": <Photo> }`. An uploaded photo that is not attached to an
 |---|---|---|---|
 | 400 | `PHOTO_TYPE_NOT_ALLOWED` | not an allowed image type | รองรับเฉพาะไฟล์รูปภาพ |
 | 400 | `PHOTO_TOO_LARGE` | over the limit | รูปนี้ใหญ่เกิน 10 MB |
+| 500 | `PHOTO_STORAGE_FAILED` | CPAC BOX did not take or serve the file (CR-098) | บันทึกรูปไม่สำเร็จ ลองใหม่อีกครั้ง |
 
 ### 4. GET /api/v1/repair/photos/{id}?size=thumb|full
 Returns the image bytes (`Cache-Control: private, max-age=86400`). 403 `FORBIDDEN` when the viewer cannot see the ticket (or is not the uploader of an unattached photo); 404 `PHOTO_NOT_FOUND`.
@@ -722,6 +723,7 @@ Definitions (CR-076): SLA = the expected date the technician set (`expected_done
 | `PHOTO_NOT_FOUND` | 404 / 422 | missing or not attachable | มีรูปที่อัปโหลดไม่สำเร็จ ลองใหม่หรือลบรูปนั้น |
 | `PHOTO_TYPE_NOT_ALLOWED` | 400 | | รองรับเฉพาะไฟล์รูปภาพ |
 | `PHOTO_TOO_LARGE` | 400 | | รูปนี้ใหญ่เกิน 10 MB |
+| `PHOTO_STORAGE_FAILED` | 500 | upload or photo read when CPAC BOX fails (CR-098) | บันทึกรูปไม่สำเร็จ ลองใหม่อีกครั้ง |
 | `MASTER_DATA_CHANGED` | 422 | category / symptom / floor changed | ข้อมูลบางอย่างเปลี่ยนไป กรุณาเลือกใหม่ |
 | `TEAM_HANDLED_NOT_ALLOWED` | 403 | non-lead sent `teamHandled` | คุณไม่มีสิทธิ์ทำรายการนี้ |
 | `NOT_TECHNICIAN` | 403 | technician-only action | เฉพาะช่างเท่านั้นที่ทำรายการนี้ได้ |

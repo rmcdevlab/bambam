@@ -1,9 +1,10 @@
 -- name: InsertPhoto :exec
-INSERT INTO repair.photos (id, uploader_id, content_type, size_bytes, storage_key, thumb_key, thumb_content_type)
-VALUES (@id, @uploader_id, @content_type, @size_bytes, @storage_key, @thumb_key, @thumb_content_type);
+-- CR-098: storage = local (disk keys) or cpacbox (CPAC BOX file ids).
+INSERT INTO repair.photos (id, uploader_id, content_type, size_bytes, storage, storage_key, thumb_key, box_file_id, box_thumb_id, thumb_content_type)
+VALUES (@id, @uploader_id, @content_type, @size_bytes, @storage, sqlc.narg('storage_key'), sqlc.narg('thumb_key'), sqlc.narg('box_file_id'), sqlc.narg('box_thumb_id'), @thumb_content_type);
 
 -- name: GetPhoto :one
-SELECT p.id, p.uploader_id, p.content_type, p.storage_key, p.thumb_key, p.thumb_content_type, tp.ticket_id,
+SELECT p.id, p.uploader_id, p.content_type, p.storage, p.storage_key, p.thumb_key, p.box_file_id, p.box_thumb_id, p.thumb_content_type, tp.ticket_id,
        tp.kind, t.status AS ticket_status
 FROM repair.photos p
 LEFT JOIN repair.ticket_photos tp ON tp.photo_id = p.id
@@ -32,4 +33,4 @@ ORDER BY kind, sort_order;
 -- name: DeleteUnattachedPhotos :many
 DELETE FROM repair.photos
 WHERE attached_at IS NULL AND created_at < @older_than
-RETURNING storage_key, thumb_key;
+RETURNING storage_key, thumb_key, box_file_id, box_thumb_id;

@@ -12,6 +12,7 @@ const messages: Partial<Record<RepairErrorCode, string>> = {
   PHOTO_NOT_FOUND: "มีรูปที่อัปโหลดไม่สำเร็จ ลองใหม่หรือลบรูปนั้น",
   PHOTO_TYPE_NOT_ALLOWED: "รองรับเฉพาะไฟล์รูปภาพ",
   PHOTO_TOO_LARGE: "รูปนี้ใหญ่เกิน 10 MB",
+  PHOTO_STORAGE_FAILED: "บันทึกรูปไม่สำเร็จ ลองใหม่อีกครั้ง", // CR-098: CPAC BOX did not answer
   MASTER_DATA_CHANGED: "ข้อมูลบางอย่างเปลี่ยนไป กรุณาเลือกใหม่",
   CATEGORY_NOT_FOR_BUILDING: "หมวดงานนี้ไม่มีในอาคารที่เลือก กรุณาเลือกใหม่", // CR-025 (#5)
   TEAM_HANDLED_NOT_ALLOWED: "คุณไม่มีสิทธิ์ทำรายการนี้",

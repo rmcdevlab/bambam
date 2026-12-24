@@ -390,19 +390,22 @@
     ]
   },
   "repair.InsertPhoto": {
-    "sql": "INSERT INTO repair.photos (id, uploader_id, content_type, size_bytes, storage_key, thumb_key, thumb_content_type)\r\nVALUES ($1, $2, $3, $4, $5, $6, $7);",
+    "sql": "\nINSERT INTO repair.photos (id, uploader_id, content_type, size_bytes, storage, storage_key, thumb_key, box_file_id, box_thumb_id, thumb_content_type)\r\nVALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);",
     "params": [
       "id",
       "uploader_id",
       "content_type",
       "size_bytes",
+      "storage",
       "storage_key",
       "thumb_key",
+      "box_file_id",
+      "box_thumb_id",
       "thumb_content_type"
     ]
   },
   "repair.GetPhoto": {
-    "sql": "SELECT p.id, p.uploader_id, p.content_type, p.storage_key, p.thumb_key, p.thumb_content_type, tp.ticket_id,\r\n       tp.kind, t.status AS ticket_status\r\nFROM repair.photos p\r\nLEFT JOIN repair.ticket_photos tp ON tp.photo_id = p.id\r\nLEFT JOIN repair.tickets t ON t.id = tp.ticket_id\r\nWHERE p.id = $1;",
+    "sql": "SELECT p.id, p.uploader_id, p.content_type, p.storage, p.storage_key, p.thumb_key, p.box_file_id, p.box_thumb_id, p.thumb_content_type, tp.ticket_id,\r\n       tp.kind, t.status AS ticket_status\r\nFROM repair.photos p\r\nLEFT JOIN repair.ticket_photos tp ON tp.photo_id = p.id\r\nLEFT JOIN repair.tickets t ON t.id = tp.ticket_id\r\nWHERE p.id = $1;",
     "params": [
       "id"
     ]
@@ -437,7 +440,7 @@
     ]
   },
   "repair.DeleteUnattachedPhotos": {
-    "sql": "DELETE FROM repair.photos\r\nWHERE attached_at IS NULL AND created_at < $1\r\nRETURNING storage_key, thumb_key;",
+    "sql": "DELETE FROM repair.photos\r\nWHERE attached_at IS NULL AND created_at < $1\r\nRETURNING storage_key, thumb_key, box_file_id, box_thumb_id;",
     "params": [
       "older_than"
     ]

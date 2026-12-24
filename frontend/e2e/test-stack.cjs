@@ -25,6 +25,11 @@ const apiEnv = {
   // CR-063: e-mail stays queued-only in tests — the real SMTP settings in frontend/.env must never send test mail
   // (Next.js does not override a variable that is already set, even when empty).
   SMTP_HOST: "", MAIL_HOST: "",
+  // repair CR-098: tests store photos on disk and never reach the real CPAC BOX (its quota is production's), even when
+  // frontend/.env has a token. E2E_FILE_STORAGE / E2E_CPACBOX_* point a run at a fake CPAC BOX on purpose.
+  FILE_STORAGE: testEnv.E2E_FILE_STORAGE ?? "local",
+  CPACBOX_API_URL: testEnv.E2E_CPACBOX_API_URL ?? "http://127.0.0.1:9/api/v1",
+  ...(testEnv.E2E_CPACBOX_API_TOKEN ? { CPACBOX_API_TOKEN: testEnv.E2E_CPACBOX_API_TOKEN } : {}),
 };
 const webEnv = { ...apiEnv, NEXT_PUBLIC_USE_MOCKS: "false", NEXT_PUBLIC_ROLE_SWITCHER: "true", NEXT_DIST_DIR: testEnv.E2E_DIST_DIR ?? ".next-e2e" };
 

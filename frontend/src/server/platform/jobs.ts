@@ -3,7 +3,7 @@ import { pool } from "./db";
 import { query,rows,type Row } from "./query";
 import { config } from "./config";
 import { deleteOldEmails,expireStaleEmails,kickEmails,startMailer } from "./mailer";
-import { deleteFile } from "../repair/photos";
+import { deleteStored } from "../repair/photo-store";
 import { notifyAssessReminder,notifyTicket } from "../repair/notify";
 import { cancelOnClose } from "../repair/transfers";
 import { runSlaDigest } from "../repair/sla";
@@ -58,7 +58,7 @@ export async function maintenance({forceSlaDigest=false,forceDateReminder=false,
   if(closed.length||reminded.length||slaDigest||dateReminder)kickEmails();
   const expired=await query("platform.DeleteExpiredSessions",{},db);
   const orphaned=await rows("repair.DeleteUnattachedPhotos",{older_than:new Date(Date.now()-24*3600000)},db);
-  for(const p of orphaned)for(const key of new Set([p.storage_key,p.thumb_key]))await deleteFile(key);
+  for(const p of orphaned)await deleteStored(p as Parameters<typeof deleteStored>[0]); // CR-098: disk and / or CPAC BOX
   const expiredEmails=await expireStaleEmails(db);
   const deletedEmails=await deleteOldEmails(db); // CR-078: outbox retention (90 days)
   return {closed:closed.length,assessReminders:reminded.length,slaDigest,dateReminder,holidaySync,expiredSessions:expired.rowCount,orphanedPhotos:orphaned.length,expiredEmails,deletedEmails};
