@@ -118,3 +118,8 @@ Buttons `ยกเลิก` · **`บันทึก`**. Deactivate = `AlertDia
 - [ ] Edit mode: drag-add, drag-move with undo, edit, deactivate, add without dragging
 - [ ] Executive sees no edit controls
 - [ ] three.js loads only on this page (lazy) and renders on demand (no constant animation loop)
+
+## CR-099 — links open งานทั้งหมด filtered (owner 2026-12-24)
+- Home tiles: แจ้งซ่อมวันนี้ → S11 `reported=today..today`; งานค้างทั้งหมด → `status=assess,date,repair,rating,team`; เลยกำหนดเสร็จ → `due=overdue`.
+- แดชบอร์ด (`/dashboard/repair`): every link carries `reported=<period>` + อาคาร / ชั้น / ประเภทงาน / ผู้รับผิดชอบ (`owner`) / ประเภทช่าง / การแก้ไข: งานแจ้งทั้งหมด (no status) · งานคงค้าง, สถานะงานคงค้าง, อายุงานคงค้าง (every open status) · งานปิดแล้ว (`status=closed`) · donut rows (their status) · SLA Watchlist ดูรายการทั้งหมด (`due=watch|overdue|soon` by the tab).
+- Service tabs แจ้งซ่อม / จองรถ / จองห้องประชุม only for the services the account may use (`car_booking.use`, `room_booking.use`); one service → no tab row.

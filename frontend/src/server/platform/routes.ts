@@ -1,7 +1,7 @@
 import "server-only";
 // Public route surface retained from the approved API contracts. Dynamic values stay one segment.
 const repair = [
- "GET categories", "GET buildings", "GET me/recent-places", "POST photos", "GET photos/:id",
+ "GET categories", "GET buildings", "GET me/recent-places", "POST photos", "GET photos/:id", "POST videos", "GET videos/:id",
  "POST tickets", "GET tickets", "GET tickets/counts", "GET tickets/mine", "GET tickets/duplicates", "GET tickets/:id",
  ...["assess","resolve","confirm","send-back","close","follow","handover","team-close","progress","repairer"].map(action=>`POST tickets/:id/${action}`),
  "GET technicians", "GET admins",

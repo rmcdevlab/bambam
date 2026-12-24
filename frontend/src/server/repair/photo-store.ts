@@ -51,3 +51,8 @@ export async function deleteStored(p:Pick<StoredPhoto,"storage_key"|"thumb_key"|
   catch(error){console.error(JSON.stringify({event:"cpacbox_delete_failed",fileId:id,status:error instanceof BoxError?error.status:0}));}
  }
 }
+
+/** CR-099: removes a clip's file (disk and / or CPAC BOX); a CPAC BOX failure is logged, like photos. */
+export async function deleteStoredVideo(v:{storage_key:string|null;box_file_id:string|null}) {
+ await deleteStored({storage_key:v.storage_key,thumb_key:null,box_file_id:v.box_file_id,box_thumb_id:null});
+}

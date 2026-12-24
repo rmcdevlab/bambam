@@ -35,6 +35,7 @@ import type { AssetLookup, Building, Category, DuplicateTicket, Floor, Photo, Re
 import { DuplicateCard, DuplicateDialog } from "./duplicate-dialog";
 import { CategoryTile, categoryIcon } from "./category-icon";
 import { forgetUploads, keptPhoto, photoBlocker, PhotoListLightbox, PhotoPicker, PhotoTile, uploadKeptPhotos, usePhotoList, type PhotoItem } from "./photo-picker";
+import { clipBlocker, ClipField, forgetClip, sendClip, type ClipItem } from "./video-picker";
 import { RoomPlanPicker } from "./room-plan-picker";
 import { floorLabel, listDate, timeOf } from "./ticket-presentation";
 import { useUnsavedGuard } from "@/components/shared/use-unsaved-guard";
@@ -95,6 +96,7 @@ const FIELD_STEP: Record<string, StepKey> = {
   duplicateSpot: "problem",
   photoIds: "send", details: "send",
   "teamHandled.note": "send", "teamHandled.photoIds": "send",
+  videoId: "send", "teamHandled.videoId": "send", // CR-099
 };
 
 /**
@@ -204,6 +206,9 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
   const [values, setValues] = useState<Values>(initial);
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [teamPhotos, setTeamPhotos] = useState<PhotoItem[]>([]);
+  // CR-099: one clip with the report, one with the team result. Not kept in the draft (too large): picked again after a reload.
+  const [clip, setClip] = useState<ClipItem | null>(null);
+  const [teamClip, setTeamClip] = useState<ClipItem | null>(null);
   const [matches, setMatches] = useState<{ key: string; room: string; tickets: DuplicateTicket[] }>({ key: "", room: "", tickets: [] });
   /** CR-034: the room + category for which a blocking duplicate was seen — the extra spot stays required (`*`) for it. */
   const [blockedRoom, setBlockedRoom] = useState("");
@@ -237,7 +242,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
   const submitting = useRef(false);
   const frame = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const dirty = isDirty(values, photos) || teamPhotos.length > 0;
+  const dirty = isDirty(values, photos) || teamPhotos.length > 0 || !!clip || !!teamClip;
   // CR-057: leaving with input asks with the browser dialog; agreeing drops the stored draft.
   const guard = useUnsavedGuard(dirty, () => dropDraft());
   const roomKey = JSON.stringify([values.categoryId, values.floorId, values.roomId]);
@@ -320,7 +325,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
   useEffect(() => () => {
     setValues(initial); setPhotos([]); setStep("location"); setAttempted([]); setServerErrors({}); setSubmitError(""); setCategoryCleared(false);
     setMasterError(false); setReady(false); setRestoredAt(null); setPhotosLost(false); setSending("");
-    setTeamPhotos([]); setDuplicateDialog(null); setFollowing(null); setMatches({ key: "", room: "", tickets: [] });
+    setTeamPhotos([]); setClip(null); setTeamClip(null); setDuplicateDialog(null); setFollowing(null); setMatches({ key: "", room: "", tickets: [] });
     setQr(null); qrApplied.current = false;
     submitting.current = false; setBusy(false);
   }, []);
@@ -422,6 +427,9 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
       ? { title: "ยืนยันบันทึกงานทีม?", description: `${place} — บันทึกเป็นงานที่ทีมทำเสร็จแล้ว`, action: "บันทึกงานทีม" }
       : { title: "ยืนยันส่งแจ้งซ่อม?", description: `${place} — ตรวจสอบสถานที่และอาการให้ถูกต้องก่อนส่ง`, action: "ส่งแจ้งซ่อม" });
     if (!ok) { submitting.current = false; return; }
+    const withTeamClip = team && !teamOpen;
+    const clipWait = clipBlocker(clip) ?? clipBlocker(withTeamClip ? teamClip : null);
+    if (clipWait) { const field = clipBlocker(clip) ? "videoId" : "teamHandled.videoId"; go("send", field); setServerErrors({ [field]: clipWait }); submitting.current = false; return; }
     setBusy(true);
     let photoIds: string[], teamPhotoIds: string[];
     try {
@@ -435,6 +443,14 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
       setSending(""); submitting.current = false; setBusy(false); return;
     }
     setSending("");
+    // CR-099: then the clips (#66), one at a time.
+    const sent = await sendClip(clip, setClip, setSending);
+    const teamSent = withTeamClip && !sent.error ? await sendClip(teamClip, setTeamClip, setSending) : { id: null, error: undefined };
+    if (sent.error || teamSent.error) {
+      const field = sent.error ? "videoId" : "teamHandled.videoId";
+      go("send", field); setServerErrors({ [field]: (sent.error ?? teamSent.error)! }); // go() clears the banner
+      submitting.current = false; setBusy(false); return;
+    }
     try {
       const ticket = await createTicket({
         categoryId: values.categoryId,
@@ -446,7 +462,8 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
         ...(values.locationDetail.trim() ? { locationDetail: values.locationDetail.trim() } : {}),
         ...(values.details.trim() ? { details: values.details.trim() } : {}),
         photoIds,
-        teamHandled: teamOpen ? { mode: "open" } : team ? { mode: "close", note: values.teamNote.trim(), photoIds: teamPhotoIds } : null,
+        videoId: sent.id,
+        teamHandled: teamOpen ? { mode: "open" } : team ? { mode: "close", note: values.teamNote.trim(), photoIds: teamPhotoIds, videoId: teamSent.id } : null,
         ...(qr?.status === "found" ? { assetCode: qr.asset.code } : {}),
       });
       dropDraft();
@@ -468,6 +485,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
       if (field && FIELD_STEP[field]) go(FIELD_STEP[field], field);
       // The uploads of this attempt are no longer usable: the next submit sends the kept files again.
       if (code === "PHOTO_NOT_FOUND") { setPhotos(forgetUploads); setTeamPhotos(forgetUploads); setServerErrors({ photoIds: errorMessage(err) }); go("send", "photoIds"); }
+      if (code === "VIDEO_NOT_FOUND") { setClip(forgetClip); setTeamClip(forgetClip); go("send", "videoId"); setServerErrors({ videoId: errorMessage(err) }); }
       if (code === "MASTER_DATA_CHANGED" || code === "CATEGORY_NOT_FOR_BUILDING") {
         // Reload the master and keep what is still valid; open the first step that needs a new pick.
         // CATEGORY_NOT_FOR_BUILDING (CR-025): the category always goes, even if the reloaded master still lists it.
@@ -497,13 +515,13 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
     dropDraft(); if (qr) dropQr();
     setValues(initial); setPhotos([]); setStep("location"); setAttempted([]); setServerErrors({}); setSubmitError(""); setCategoryCleared(false);
     setRestoredAt(null); setPhotosLost(false); setResetOpen(false);
-    setTeamPhotos([]); setDuplicateDialog(null);
+    setTeamPhotos([]); setClip(null); setTeamClip(null); setDuplicateDialog(null);
     focusStep("location");
   }
 
   async function follow(ticket: DuplicateTicket) {
     if (submitting.current) return;
-    const wait = photoBlocker(photos);
+    const wait = photoBlocker(photos) ?? clipBlocker(clip);
     if (wait) { toast.error(wait); return; }
     submitting.current = true; setFollowing(ticket.id);
     let photoIds: string[];
@@ -513,8 +531,10 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
     } catch {
       toast.error("ส่งไม่สำเร็จ ลองอีกครั้ง"); submitting.current = false; setFollowing(null); return;
     }
+    const sent = await sendClip(clip, setClip, () => {}); // CR-099: the form's clip goes with the follow (#23)
+    if (sent.error) { toast.error(sent.error); submitting.current = false; setFollowing(null); return; }
     try {
-      const result = await followTicket(ticket.id, { note: values.details.trim() || undefined, photoIds });
+      const result = await followTicket(ticket.id, { note: values.details.trim() || undefined, photoIds, videoId: sent.id });
       toast.success(`คุณติดตามเคส ${result.ticketNo} แล้ว`);
       dropDraft(); guard.finish(`/repair/tickets/${encodeURIComponent(result.id)}`);
     } catch (err) {
@@ -523,6 +543,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
         toast.error(errorMessage(err)); dropDraft(); guard.finish(`/repair/tickets/${encodeURIComponent(ticket.id)}`); return;
       }
       if (code === "PHOTO_NOT_FOUND") setPhotos(forgetUploads);
+      if (code === "VIDEO_NOT_FOUND") setClip(forgetClip);
       if (code === "TICKET_CLOSED") {
         toast.error(errorMessage(err, { ticketClosed: "follow" }));
         setMatches(old => ({ ...old, tickets: old.tickets.filter(t => t.id !== ticket.id) }));
@@ -566,6 +587,10 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
       <Label id="team-photos-label" required>รูปหลังทำ</Label>
       <PhotoPicker id="team-photoIds" describedBy="team-photos-error" value={teamPhotos} onChange={next => { setTeamPhotos(next); setServerErrors(old => { const result = { ...old }; delete result["teamHandled.photoIds"]; return result; }); }} disabled={busy || following !== null} invalid={!!shown["teamHandled.photoIds"]} />
       <FieldError id="team-photos-error" message={shown["teamHandled.photoIds"]} />
+    </div>
+    <div data-field="teamHandled.videoId">
+      <ClipField value={teamClip} onChange={next => { setTeamClip(next); setServerErrors(old => { const result = { ...old }; delete result["teamHandled.videoId"]; return result; }); }}
+        disabled={busy || following !== null} error={shown["teamHandled.videoId"]} id="team-video" />
     </div>
     </div>
   </section> : null;
@@ -654,6 +679,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
           {panel("send", <>
             {stepHeading("send", "รูปภาพและตรวจสอบก่อนส่ง", "แนบรูปอย่างน้อย 1 รูป เล่าเพิ่มได้ถ้าต้องการ แล้วตรวจข้อมูลก่อนกดส่ง")}
             <SendStep photos={photos} onPhotosChange={(next) => { setPhotos(next); setServerErrors((old) => { const n = { ...old }; delete n.photoIds; return n; }); }}
+              clip={clip} onClipChange={(next) => { setClip(next); setServerErrors((old) => { const n = { ...old }; delete n.videoId; return n; }); }}
               disabled={busy || following !== null} errors={shown} details={values.details} onDetails={(details) => update({ details })} teamFields={teamFields} team={team}
               summary={<><ReviewList category={category} values={values} priority={priority} building={building} floor={floor} room={room} asset={qrAsset} team={team} onEdit={(key) => go(key)} />{duplicateCard && <div className="mt-4">{duplicateCard}</div>}</>} />
           </>)}
@@ -923,8 +949,9 @@ function RoomChoice({ rooms, value, invalid, onPick }: {
   return <div role="radiogroup" aria-labelledby="room-label" aria-describedby="roomId-error" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{rooms.map(card)}</div>;
 }
 
-function SendStep({ photos, onPhotosChange, disabled, errors, details, onDetails, summary, teamFields, team }: {
+function SendStep({ photos, onPhotosChange, clip, onClipChange, disabled, errors, details, onDetails, summary, teamFields, team }: {
   photos: PhotoItem[]; onPhotosChange: React.Dispatch<React.SetStateAction<PhotoItem[]>>; disabled?: boolean; errors: Record<string, string>;
+  clip: ClipItem | null; onClipChange: React.Dispatch<React.SetStateAction<ClipItem | null>>;
   details: string; onDetails: (value: string) => void; summary: ReactNode; teamFields: ReactNode; team: boolean;
 }) {
   const gallery = useRef<HTMLInputElement>(null);
@@ -960,6 +987,7 @@ function SendStep({ photos, onPhotosChange, disabled, errors, details, onDetails
         <p>แนบอย่างน้อย 1 รูป สูงสุด 5 รูป</p>
       </div>
       <PhotoListLightbox items={photos} opened={opened} onOpened={setOpened} />
+      <div className="mt-5" data-field="videoId"><ClipField value={clip} onChange={onClipChange} disabled={disabled} error={errors.videoId} id="report-video" hint="ถ่ายให้เห็นอาการที่รูปบอกไม่ได้ เช่น เสียงดัง น้ำหยด ไฟกะพริบ" /></div>
     </div>
 
     <div className="min-w-0 space-y-4">

@@ -21,6 +21,7 @@ import { errorCode, errorMessage, fieldErrors, resolveFieldMessages } from "../e
 import type { Contractor, CostType, TicketDetail } from "../types";
 import { PhotoLightbox } from "./photo-gallery";
 import { forgetUploads, photoBlocker, PhotoListLightbox, PhotoTile, uploadKeptPhotos, usePhotoList, type PhotoItem } from "./photo-picker";
+import { clipBlocker, ClipField, forgetClip, sendClip, type ClipItem } from "./video-picker";
 import { StarInput } from "./star-input";
 import { COST_LABELS, ticketHref, ticketTitle } from "./ticket-presentation";
 import { TicketFailure, TicketSkeleton } from "./ticket-ui";
@@ -61,6 +62,7 @@ export function ResolveFields({ ticket, onDone, cancel, onStale, onDirtyChange }
   const camera = useRef<HTMLInputElement>(null);
   const [note, setNote] = useState("");
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
+  const [clip, setClip] = useState<ClipItem | null>(null); // CR-099
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState("");
   // CR-062: start from the previous result's cost during a rework.
@@ -79,7 +81,7 @@ export function ResolveFields({ ticket, onDone, cancel, onStale, onDirtyChange }
   const uploads = usePhotoList(photos, (next) => { setPhotos(next); setErrors((e) => { const x = { ...e }; delete x.photoIds; return x; }); }, busy);
   const before = ticket.photos[0];
   const costChanged = costType !== (previous?.type ?? "") || budget !== (previous?.budget != null ? String(previous.budget) : "") || poNo !== (previous?.poNo ?? "");
-  const dirty = !!note.trim() || photos.length > 0 || rating > 0 || !!comment.trim() || costChanged;
+  const dirty = !!note.trim() || photos.length > 0 || !!clip || rating > 0 || !!comment.trim() || costChanged;
   const needsBudget = costType === "ga" || costType === "capex";
   const clearField = (name: string) => setErrors((e) => { const x = { ...e }; delete x[name]; return x; });
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
@@ -89,6 +91,8 @@ export function ResolveFields({ ticket, onDone, cancel, onStale, onDirtyChange }
     const wait = photoBlocker(photos);
     if (wait) e.photoIds = wait;
     else if (!photos.length) e.photoIds = "ถ่ายหรือแนบรูปหลังซ่อมอย่างน้อย 1 รูป";
+    const clipWait = clipBlocker(clip);
+    if (clipWait) e.videoId = clipWait;
     if (!note.trim()) e.note = "กรุณาใส่รายละเอียดการซ่อม";
     if (!costType) e.costType = "เลือกประเภทค่าใช้จ่าย";
     if (needsBudget && !budget.trim()) e.costBudget = "กรอก Budget";
@@ -114,9 +118,11 @@ export function ResolveFields({ ticket, onDone, cancel, onStale, onDirtyChange }
       setSubmitError("ส่งไม่สำเร็จ ลองอีกครั้ง"); setSending(""); setBusy(false); return;
     }
     setSending("");
+    const sent = await sendClip(clip, setClip, setSending);
+    if (sent.error !== undefined) { setErrors({ videoId: sent.error }); setBusy(false); return; }
     try {
       onDone(await resolveTicket(ticket.id, {
-        note: note.trim(), photoIds,
+        note: note.trim(), photoIds, videoId: sent.id,
         ...(contractorJob && rating ? { contractorRating: rating, contractorRatingComment: comment.trim() || undefined } : {}),
         costType: costType as CostType,
         ...(needsBudget ? { costBudget: budgetValue(budget) } : {}),
@@ -128,6 +134,7 @@ export function ResolveFields({ ticket, onDone, cancel, onStale, onDirtyChange }
       setSubmitError(Object.keys(fields).length ? "" : errorMessage(err, { ticketClosed: "resolve" }));
       if (errorCode(err) === "TICKET_CLOSED" || errorCode(err) === "INVALID_STATE") onStale?.();
       if (errorCode(err) === "PHOTO_NOT_FOUND") setPhotos(forgetUploads);
+      if (errorCode(err) === "VIDEO_NOT_FOUND") setClip(forgetClip);
     } finally { setBusy(false); }
   }
   const err = (name: string) => errors[name] && <p id={`${name}-error`} role="alert" className="mt-1.5 flex items-start gap-1 text-sm text-destructive"><AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />{errors[name]}</p>;
@@ -156,6 +163,7 @@ export function ResolveFields({ ticket, onDone, cancel, onStale, onDirtyChange }
       <div data-resolve-field="note"><label htmlFor="resolve-note" className="mb-1.5 block text-[15px] font-semibold">รายละเอียดการซ่อม <span className="text-destructive">*</span></label>
         <Textarea id="resolve-note" value={note} onChange={(e) => { setNote(e.target.value); setErrors((x) => { const n = { ...x }; delete n.note; return n; }); }} maxLength={500} rows={3} placeholder="เช่น ล้างแผงคอยล์เย็น เปลี่ยนท่อน้ำทิ้งที่แตก" aria-invalid={!!errors.note} aria-describedby="note-error" className="rounded-sm bg-card px-3.5 py-2.5 text-base" />
         {err("note")}</div>
+      <div data-resolve-field="videoId"><ClipField value={clip} onChange={setClip} disabled={busy} error={errors.videoId} id="resolve-video" hint="เช่น ให้เห็นว่าเครื่องกลับมาทำงานปกติแล้ว" /></div>
       {/* CR-062: the cost of this repair — staff only. */}
       <section aria-labelledby="cost-title" data-resolve-field="costType" className="space-y-3">
         <div>

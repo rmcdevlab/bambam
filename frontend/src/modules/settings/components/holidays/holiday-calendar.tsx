@@ -14,7 +14,9 @@ import type { Holiday } from "../../types";
 // three or more days off with a holiday in it gets "หยุดยาว n วัน". A free day adds, a holiday opens แก้ไข / ลบ.
 
 const MONTH = new Intl.DateTimeFormat("th-TH", { month: "long", timeZone: "UTC" });
-const WEEK = ["จ", "อ", "พ", "พฤ", "ศ", "ส", "อา"];
+// CR-099 (owner 2026-12-24): weeks start on Sunday, like the car-booking calendars.
+const WEEK = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
+const isWeekendColumn = (i: number) => i === 0 || i === 6;
 const pad = (n: number) => String(n).padStart(2, "0");
 export const longDay = (day: string) => formatLongDate(`${day}T00:00:00+07:00`);
 
@@ -89,7 +91,7 @@ export function HolidayCalendar({ year, items, today, fresh, onAdd, onEdit, onRe
 }
 
 function MonthGrid({ year, month, byDay, today, fresh, onAdd, onEdit, onRemove }: Omit<Props, "items"> & { month: number; byDay: Map<string, Holiday> }) {
-  const first = `${year}-${pad(month)}-01`, lead = (weekday(first) + 6) % 7, count = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const first = `${year}-${pad(month)}-01`, lead = weekday(first), count = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const cells: (string | null)[] = [...Array.from({ length: lead }, () => null), ...Array.from({ length: count }, (_, i) => `${year}-${pad(month)}-${pad(i + 1)}`)];
   while (cells.length % 7) cells.push(null);
   const weeks = Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
@@ -97,14 +99,14 @@ function MonthGrid({ year, month, byDay, today, fresh, onAdd, onEdit, onRemove }
   return (
     <table className="w-full table-fixed border-separate border-spacing-y-1 text-sm">
       <thead>
-        <tr>{WEEK.map((d, i) => <th key={d} scope="col" className={cn("pb-1 text-xs font-medium", i >= 5 ? "text-muted-foreground" : "text-foreground")}><abbr title={`วัน${FULL_WEEK[i]}`} className="no-underline">{d}</abbr></th>)}</tr>
+        <tr>{WEEK.map((d, i) => <th key={d} scope="col" className={cn("pb-1 text-xs font-medium", isWeekendColumn(i) ? "text-muted-foreground" : "text-foreground")}><abbr title={`วัน${FULL_WEEK[i]}`} className="no-underline">{d}</abbr></th>)}</tr>
       </thead>
       <tbody>
         {weeks.map((week, w) => (
           <tr key={w}>
             {week.map((day, i) => {
               if (!day) return <td key={i} />;
-              const h = byDay.get(day), weekend = i >= 5, past = day < today, isToday = day === today;
+              const h = byDay.get(day), weekend = isWeekendColumn(i), past = day < today, isToday = day === today;
               // A ribbon: neighbouring holidays in the same week join (no gap, no inner corners).
               const joinL = !!h && i > 0 && byDay.has(shiftDay(day, -1)), joinR = !!h && i < 6 && byDay.has(shiftDay(day, 1));
               const face = (
@@ -139,7 +141,7 @@ function MonthGrid({ year, month, byDay, today, fresh, onAdd, onEdit, onRemove }
   );
 }
 
-const FULL_WEEK = ["จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์", "อาทิตย์"];
+const FULL_WEEK = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
 
 function HolidayMenu({ h, onEdit, onRemove, children }: { h: Holiday; onEdit: (h: Holiday) => void; onRemove: (h: Holiday) => void; children: ReactNode }) {
   return (

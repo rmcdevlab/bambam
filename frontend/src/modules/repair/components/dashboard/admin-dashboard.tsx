@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { getOverview } from "../../api";
 import { errorCode } from "../../errors";
 import type { Overview, TicketSummary } from "../../types";
-import { placeLine, ticketHref, ticketTitle } from "../ticket-presentation";
+import { placeLine, ticketHref, ticketTitle, todayBangkok } from "../ticket-presentation";
 import { AdminHero } from "./admin-hero";
 import { attentionReason, autoCloseSoonest, greeting, hasWebGL, oldestText, REASON_CHIP, SITE_SIDES, type SiteSide } from "./dashboard-ui";
 import type { ModelFocus } from "./building-card";
@@ -156,9 +156,10 @@ export function AdminDashboard() {
         {/* the numbers card takes any height left over, so the service cards stay as tall as their content */}
         <section aria-label="ภาพรวมงานซ่อมทุกอาคาร" className="grid flex-1 grid-cols-3 items-center rounded-2xl border bg-card px-1 py-4 shadow-card sm:px-2 sm:py-5">
           {!overview ? [...Array(3)].map((_, i) => <div key={i} className="px-3 sm:px-4"><Skeleton className="h-20" /></div>) : <>
-            <Metric href={`${QUEUE}?status=assess`} label="แจ้งซ่อมวันนี้" value={overview.counts.reportedToday} />
-            <Metric href={QUEUE} label="งานค้างทั้งหมด" value={overview.counts.open} tone="primary" />
-            <Metric href={`${QUEUE}?status=repair`} label="เลยกำหนดเสร็จ" value={overview.counts.overdue} tone={overview.counts.overdue > 0 ? "attention" : undefined} />
+            {/* CR-099: each number opens งานทั้งหมด filtered to the tickets it counts (reported today · every open step · past the expected date) */}
+            <Metric href={`${QUEUE}?reported=${todayBangkok()}..${todayBangkok()}`} label="แจ้งซ่อมวันนี้" value={overview.counts.reportedToday} />
+            <Metric href={`${QUEUE}?status=assess,date,repair,rating,team`} label="งานค้างทั้งหมด" value={overview.counts.open} tone="primary" />
+            <Metric href={`${QUEUE}?due=overdue`} label="เลยกำหนดเสร็จ" value={overview.counts.overdue} tone={overview.counts.overdue > 0 ? "attention" : undefined} />
           </>}
         </section>
         <p className="text-xs text-muted-foreground">เลือกบริการที่อยากดูแลวันนี้</p>

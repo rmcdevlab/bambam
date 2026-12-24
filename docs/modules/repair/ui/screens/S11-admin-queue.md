@@ -177,3 +177,7 @@ Mobile (<1024px, secondary): white top bar "คิวงาน"; pill tabs (hori
 - [ ] Uses only design-system tokens and shadcn components
 - [ ] Keyboard and screen-reader basics (drag announcements in Thai: "ย้าย {ticket_no} ไปลำดับ {n}")
 - [ ] Works with mocks (`NEXT_PUBLIC_USE_MOCKS=true`) for admin and executive
+
+## CR-099 — filters from แดชบอร์ด / Home (owner 2026-12-24)
+- New filters (sheet + removable chips + URL): วันที่แจ้ง `reported=from..to` (ทุกวัน · วันนี้ · 7 วันล่าสุด · 30 วันล่าสุด · เดือนนี้ · the range a link brought), ชั้น `floor` (with one อาคาร), งานที่ดูแล also `owner=<Admin id>` (`งานของ {name}`), กำหนดเสร็จ `due` (เลยวันที่คาดว่าจะเสร็จ · ใกล้ครบกำหนด · เลยกำหนด หรือใกล้ครบกำหนด; not with ปิดแล้ว only), การแก้ไข `source` (ส่งช่าง · ทีมแก้เอง), ประเภทช่าง `workBy` (ช่างของบริษัท · ช่างภายนอก / CPO).
+- Every แดชบอร์ด link opens S11 with the dashboard's period and scope filters + its own status / due (see S29 / CR-099).

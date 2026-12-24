@@ -93,6 +93,12 @@ S12's floor ticket list reuses #6 (`scope=all&floorId=…&status=in_progress,res
 { "id": "c7e4b1d2-8a3f-4c6e-9d10-2b5a7f8e9c44", "thumbUrl": "/api/v1/repair/photos/c7e4b1d2-8a3f-4c6e-9d10-2b5a7f8e9c44?size=thumb", "url": "/api/v1/repair/photos/c7e4b1d2-8a3f-4c6e-9d10-2b5a7f8e9c44?size=full" }
 ```
 
+### `Video` (CR-099)
+```json
+{ "id": "5b2e…", "url": "/api/v1/repair/videos/5b2e…", "durationSec": 12.3, "sizeBytes": 8123456 }
+```
+`TicketDetail.video` (the report's clip), `TicketDetail.result.video` and `TimelineEvent.video` (the clip sent with that step) — `null` when none. (CR-099)
+
 ### `TicketSummary` (lists, cards) (CR-005)
 ```json
 {
@@ -253,6 +259,22 @@ Response 201 `{ "data": <Photo> }`. An uploaded photo that is not attached to an
 ### 4. GET /api/v1/repair/photos/{id}?size=thumb|full
 Returns the image bytes (`Cache-Control: private, max-age=86400`). 403 `FORBIDDEN` when the viewer cannot see the ticket (or is not the uploader of an unattached photo); 404 `PHOTO_NOT_FOUND`.
 
+### 66. POST /api/v1/repair/videos (CR-099)
+`multipart/form-data`, field `file`: one clip, MP4 / MOV / M4V (ISO-BMFF), max **50 MB**, max **20 s** — the server reads the length from the file (`mvhd`) and accepts up to 20.5 s (phones label that 0:20). Sent like photos: only when the form is submitted, then attached by the action with `videoId` (one clip per submission); not attached within 24 h → deleted. Stored like photos (`FILE_STORAGE`, CR-098).
+Response 201 `{ "data": <Video> }`.
+
+| Status | code | When | Thai message |
+|---|---|---|---|
+| 400 | `VIDEO_TYPE_NOT_ALLOWED` | not MP4 / MOV, or no readable length | รองรับเฉพาะคลิป MP4 หรือ MOV |
+| 400 | `VIDEO_TOO_LARGE` | over 50 MB | คลิปนี้ใหญ่เกิน 50 MB |
+| 400 | `VIDEO_TOO_LONG` | over 20 s | คลิปยาวเกิน 20 วินาที ตัดให้สั้นลงก่อนแนบ |
+| 500 | `VIDEO_STORAGE_FAILED` | CPAC BOX did not take or serve the file | บันทึกคลิปไม่สำเร็จ ลองใหม่อีกครั้ง |
+
+### 67. GET /api/v1/repair/videos/{id} (CR-099)
+The clip's bytes with `Accept-Ranges: bytes`: no `Range` → 200 whole file; `Range: bytes=a-b` / `a-` / `-n` → **206** + `Content-Range` (iOS Safari plays only with 206; CPAC BOX itself has no Range, so the server reads from the start and stops after the range); past the end → 416. Same access as #4; 404 `VIDEO_NOT_FOUND`.
+
+**`videoId` (CR-099):** optional on #5 (the report; `teamHandled.videoId` for a team result, not with `mode: "open"`), #9 send-back, #10 resolve, #23 follow, #37 progress, #44 team-close. Must be the caller's own unattached upload from the last 24 h, else 422 `VIDEO_NOT_FOUND`.
+
 ### 5. POST /api/v1/repair/tickets
 Request (normal):
 ```json
@@ -297,7 +319,8 @@ Query: `scope=mine|all` (default `mine`) · `status` (comma list of statuses) ·
 - `category.icon` (CR-019, additive, also on #8 / #27 attention rows): the category's lucide icon, `wrench` when unset, so lists draw the category tile without loading the master (#1).
 - `all` = every ticket (technician, admin — CR-005, CR-024).
 - (CR-065) `transfer=to_me` (scope `all`, needs `repair.ticket.transfer`): only open tickets whose pending transfer targets the caller; default order = oldest transfer first (`transferAt:asc`). Other roles → 403 `FORBIDDEN`.
-- (CR-075) `adminOwner=me` (also on #7 counts): only tickets the caller looks after — the owner Admin of a moved job while still an Admin, else an Admin of its category (`repair.category_admins`); no every-Admin fallback. Any other value → 400 `adminOwner: INVALID`. A non-Admin simply gets none.
+- (CR-075) `adminOwner=me` (also on #7 counts): only tickets the caller looks after — the owner Admin of a moved job while still an Admin, else an Admin of its category (`repair.category_admins`); no every-Admin fallback. Any other value → 400 `adminOwner: INVALID`. A non-Admin simply gets none. (CR-099) Also an Admin's id with `scope=all` (the แดชบอร์ด ผู้รับผิดชอบ, same rule).
+- (CR-099, also on #7) the แดชบอร์ด's own filters, same rules as #44: `source=technician|team` · `workBy=in_house|outside` (contractor or CPO) · `dueState=overdue|soon|watch` — open in repair (`in_progress`) with the expected date before today (`overdue`), today up to the next working day (`soon`, holiday calendar), or either (`watch`). Bad values → 400.
 
 ```json
 { "data": [ <TicketSummary> ], "meta": { "page": 1, "pageSize": 20, "total": 3 } }
@@ -490,7 +513,7 @@ Built in Stage 3: works from any open status (BR-F08B-1); writes event `admin_cl
 Rules: `02-flows.md` F32. Every call below returns `<TicketDetail>` (except #39), writes one timeline event and queues the transfer e-mail (BR-F32-6) in the same transaction. A ticket closed in any way while a transfer waits cancels it (`transfer_cancelled`, `data.auto: true`, no e-mail).
 
 ### 39. GET /api/v1/repair/admins?ticketId=
-Targets for the `โยกให้` list: active users whose role has `repair.ticket.transfer` (super_admin always; demo users only while the role switcher is on) (CR-068), by name; with `ticketId` the caller and that ticket's owner Admin are left out. Needs `repair.ticket.transfer`, else 403 `FORBIDDEN`.
+Targets for the `โยกให้` list: active users whose role has `repair.ticket.transfer` (super_admin always; demo users only while the role switcher is on) (CR-068), by name; with `ticketId` the caller and that ticket's owner Admin are left out. Needs `repair.ticket.transfer`, else 403 `FORBIDDEN`. (CR-099) `scope=all`: every Admin (the caller too, `categories: []`) for the S11 filter งานที่ดูแล; needs `repair.ticket.view_all`.
 ```json
 { "data": [ { "id": "e7…", "name": "ชไมพร รัตนพันธ์", "department": "ศูนย์จัดการงานอาคาร", "categories": [ { "id": "6f1c…", "name": "ระบบปรับอากาศ" } ] } ] }
 ```
@@ -720,6 +743,7 @@ Definitions (CR-076): SLA = the expected date the technician set (`expected_done
 | `VALIDATION_FAILED` | 400 | field errors in `fields` | per field, from the screen spec |
 | `FORBIDDEN` | 403 | role / ownership not allowed | คุณไม่มีสิทธิ์ทำรายการนี้ (action) · forbidden state (page) |
 | `TICKET_NOT_FOUND` | 404 | | ไม่พบงานนี้ |
+| `VIDEO_NOT_FOUND` | 404 / 422 | #67 no such clip · `videoId` not the caller's unattached upload (CR-099) | คลิปหมดอายุหรือไม่พบ กรุณาแนบคลิปใหม่ |
 | `PHOTO_NOT_FOUND` | 404 / 422 | missing or not attachable | มีรูปที่อัปโหลดไม่สำเร็จ ลองใหม่หรือลบรูปนั้น |
 | `PHOTO_TYPE_NOT_ALLOWED` | 400 | | รองรับเฉพาะไฟล์รูปภาพ |
 | `PHOTO_TOO_LARGE` | 400 | | รูปนี้ใหญ่เกิน 10 MB |

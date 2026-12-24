@@ -5,6 +5,7 @@ import type { User } from "../platform/service";
 import * as svc from "./service";
 import * as dash from "./dashboard";
 import * as photos from "./photos";
+import * as videos from "./videos";
 import * as contractors from "./contractors";
 import * as transfers from "./transfers";
 import * as slaDash from "./sla-dashboard";
@@ -15,6 +16,11 @@ export async function repair(request:NextRequest,u:User,path:string[],body:Row) 
  if(resource==="photos"){
   if(method==="POST"&&!id)return NextResponse.json({data:await photos.upload(request,u)},{status:201});
   if(method==="GET"&&id)return photos.open(uuid(id),url.searchParams.get("size")==="thumb",u);
+ }
+ // CR-099: #66 upload a clip · #67 play it (HTTP Range)
+ if(resource==="videos"){
+  if(method==="POST"&&!id)return NextResponse.json({data:await videos.upload(request,u)},{status:201});
+  if(method==="GET"&&id)return videos.open(uuid(id),request,u);
  }
  if(method==="GET"){
   if(resource==="categories"&&!id)return svc.categories();if(resource==="buildings"&&!id)return svc.buildings();

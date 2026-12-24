@@ -5,7 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import type { MouseEvent, ReactNode } from "react";
 import { useCurrentUser } from "@/components/shared/me-provider";
 import { EmptyState, ForbiddenState } from "@/components/shared/states";
-import { seesRepairQueue } from "@/lib/platform/permissions";
+import { seesRepairQueue, usesService } from "@/lib/platform/permissions";
+import { serviceForbidden } from "./service-gate";
 import { periodSearch, readPeriod } from "@/lib/dashboard-period";
 import { cn } from "@/lib/utils";
 import { SERVICES, type Service } from "./service-icon";
@@ -41,6 +42,7 @@ export function DashboardFrame({ children }: { children: ReactNode }) {
  * layout's hooks do not see: each tab reads the address when it is clicked and carries the period along.
  */
 function ServiceTabs() {
+  const me = useCurrentUser();
   const pathname = usePathname();
   const router = useRouter();
   const go = (e: MouseEvent<HTMLAnchorElement>, href: string) => {
@@ -49,10 +51,13 @@ function ServiceTabs() {
     const search = periodSearch(readPeriod(new URLSearchParams(window.location.search)));
     router.push(search ? `${href}?${search}` : href);
   };
+  // CR-099: only the services this account may use (role-permission matrix); one service → no tab row.
+  const tabs = DASHBOARD_TABS.filter((t) => t.service === "repair" || usesService(me, t.service));
+  if (tabs.length < 2) return null;
   return (
     <nav aria-label="แดชบอร์ดตามบริการ" className="w-full sm:w-auto">
-      <ul className="grid grid-cols-3 gap-1 rounded-2xl border bg-card p-1 shadow-card sm:inline-grid">
-        {DASHBOARD_TABS.map(({ service, href }) => {
+      <ul className={cn("grid gap-1 rounded-2xl border bg-card p-1 shadow-card sm:inline-grid", tabs.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
+        {tabs.map(({ service, href }) => {
           const { label, icon: Icon } = SERVICES[service];
           const active = pathname === href || pathname.startsWith(`${href}/`);
           return (
@@ -73,6 +78,8 @@ function ServiceTabs() {
 
 /** จองรถ / จองห้องประชุม tab until that service keeps its records on the server. */
 export function ServiceDashboardPending({ service }: { service: Exclude<Service, "repair"> }) {
+  const me = useCurrentUser();
+  if (!usesService(me, service)) return <ForbiddenState reason={serviceForbidden(service)} />; // CR-099
   if (service === "car") return <CarBookingDashboard />;
   const name = SERVICES[service].label;
   return (

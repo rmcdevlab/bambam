@@ -227,3 +227,9 @@ Desktop (≥1024px) (CR-002): sidebar + top bar (title "แจ้งซ่อม
 - [ ] Submit keeps all data on failure; photo upload errors stay per tile
 - [ ] Keyboard and screen-reader basics (radio cards and chips reachable by keyboard, labels, error text linked with `aria-describedby`)
 - [ ] Works with mocks (`NEXT_PUBLIC_USE_MOCKS=true`), including a mock that returns duplicates and one asset code that is not found
+
+## CR-099 — คลิปวิดีโอ (owner 2026-12-24)
+- Step รูปภาพและส่ง, under the photos: field **คลิปวิดีโอ** (ไม่บังคับ · 1 คลิป ไม่เกิน 20 วินาที). Empty: dashed tile `แนบคลิป` / `ไม่เกิน 20 วินาที · 50 MB · 1 คลิป`; picked: preview player + length badge + ลบคลิป. Hint: ถ่ายให้เห็นอาการที่รูปบอกไม่ได้ เช่น เสียงดัง น้ำหยด ไฟกะพริบ.
+- Browser checks: MP4 / MOV only (`รองรับเฉพาะคลิป MP4 หรือ MOV`), ≤ 50 MB (`คลิปนี้ใหญ่เกิน 50 MB`), ≤ 20 s (`คลิปยาว m:ss นาที · แนบได้ไม่เกิน 20 วินาที ตัดให้สั้นลงก่อนแนบ`). The server checks again.
+- Sent with the form after the photos (button `กำลังส่งคลิป n%…`); not kept in the draft — after a reload pick it again.
+- Team mode (ทำเสร็จแล้ว): a second คลิปวิดีโอ field under รูปหลังทำ (the team result's clip). The clip also goes with ติดตามเคส (S04).

@@ -96,6 +96,10 @@ export type PersonRef = { id: string; name: string; department: string | null };
 export type StaffRef = { id: string; name: string; roleName: string };
 
 export type Photo = { id: string; thumbUrl: string; url: string };
+/** CR-099: one video clip (≤ 20 s, ≤ 50 MB). `url` plays it (#67, HTTP Range). */
+export type Video = { id: string; url: string; durationSec: number; sizeBytes: number };
+/** CR-099 `videoId`: one clip uploaded with #66, or none. */
+export type WithVideo = { videoId?: string | null };
 
 /** Lists and cards. */
 export type TicketSummary = {
@@ -165,6 +169,8 @@ export type OwnerAdmin = { kind: "owner" | "category" | "all"; admins: PersonRef
 export type TicketResult = {
   note: string;
   photos: Photo[];
+  /** CR-099 */
+  video?: Video | null;
   by: PersonRef | null;
   at: string | null;
   /** Staff only. */
@@ -210,6 +216,8 @@ export type TimelineEvent = {
   at: string;
   note: string | null;
   photos: Photo[];
+  /** CR-099: the clip sent with this step. */
+  video?: Video | null;
   data: TimelineEventData;
 };
 
@@ -218,6 +226,8 @@ export type BlockedActions = Partial<Record<"resolve" | "assess", BlockedReason>
 export type TicketDetail = TicketSummary & {
   details: string | null;
   photos: Photo[];
+  /** CR-099: the report's clip. */
+  video?: Video | null;
   asset: { code: string; name: string } | null;
   subscriberCount: number;
   result: TicketResult | null;
@@ -291,6 +301,8 @@ export type CreateTicketRequest = {
   locationDetail?: string;
   details?: string;
   photoIds: string[];
+  /** CR-099: the report's clip. */
+  videoId?: string | null;
   /** Filled from QR (Stage 5). */
   assetCode?: string;
   /**
@@ -306,12 +318,12 @@ export type CreateTicketRequest = {
  * `photoIds` (→ `teamHandled.photoIds` INVALID).
  */
 export type TeamHandledRequest =
-  | { mode?: "close"; note: string; photoIds: string[] }
+  | { mode?: "close"; note: string; photoIds: string[]; videoId?: string | null }
   /** CR-079: open the case now; what the team did + after photos come with #44 `team-close` (sending them here → 422 `OPEN_HAS_RESULT`). */
   | { mode: "open" };
 
 /** #44 POST /repair/tickets/{id}/team-close (CR-079): what the team did (1–500) + 1–5 after photos (BR-F04-2). */
-export type TeamCloseRequest = { note: string; photoIds: string[] };
+export type TeamCloseRequest = { note: string; photoIds: string[] } & WithVideo;
 
 // ---- #6 GET /repair/tickets, #7 GET /repair/tickets/counts ----
 
@@ -346,8 +358,14 @@ export type TicketListQuery = {
   sort?: TicketSort;
   /** CR-065: `to_me` = open tickets moved to the caller, waiting for them (`repair.ticket.transfer`). */
   transfer?: "to_me";
-  /** CR-075: `me` = tickets the caller looks after (owner Admin of a moved job, else an Admin of its category). */
-  adminOwner?: "me";
+  /** CR-075: `me` = tickets the caller looks after (owner Admin of a moved job, else an Admin of its category). CR-099: or an Admin's id (scope all). */
+  adminOwner?: "me" | (string & {});
+  /** CR-099 (แดชบอร์ด → S11): การแก้ไข — went to a technician, or team-handled. */
+  source?: DashboardSource;
+  /** CR-099: ประเภทช่าง — ช่างของบริษัท, or ช่างภายนอก / CPO. */
+  workBy?: DashboardWorkBy;
+  /** CR-099: open in repair and past the expected date (`overdue`), due today up to the next working day (`soon`), or both (`watch`). */
+  dueState?: "overdue" | "soon" | "watch";
 };
 
 export type TicketCountsQuery = Omit<TicketListQuery, "status" | "step" | "page" | "pageSize" | "sort">;
@@ -417,7 +435,7 @@ export type RecentPlace = { building: Ref; floor: Ref; room: Ref; locationDetail
  * `contractorRating` is required for a contractor job that has no rating yet. CR-062: `costType` required;
  * `costBudget` (baht, > 0, 2 decimals) for GA / CAPEX; `costPoNo` (1–30) for CAPEX.
  */
-export type ResolveRequest = {
+export type ResolveRequest = WithVideo & {
   note: string;
   photoIds: string[];
   contractorRating?: number;
@@ -434,12 +452,12 @@ export type ChangeRepairerRequest = { workBy: WorkBy; contractorId?: string; ass
 
 export type ConfirmRequest = { rating: number; comment?: string };
 
-export type SendBackRequest = { reason: string; photoIds: string[] };
+export type SendBackRequest = { reason: string; photoIds: string[] } & WithVideo;
 
 // ---- #37 POST /repair/tickets/{id}/progress (CR-059) ----
 
 /** `note` 1–500 (required), `photoIds` 0–5 uploaded photos. */
-export type ProgressRequest = { note: string; photoIds: string[] };
+export type ProgressRequest = { note: string; photoIds: string[] } & WithVideo;
 
 // ---- #21 POST /repair/tickets/{id}/close (admin, F08-B) ----
 
@@ -654,7 +672,7 @@ export type OwnTicketAwaitingRatingDetails = { ticketId: string };
 export type ContractorNameTakenDetails = { contractorId: string; isActive: boolean };
 
 /** #23 body: note ≤ 500 and 0–5 photos, both optional → event `subscribed`. */
-export type FollowRequest = { note?: string; photoIds: string[] };
+export type FollowRequest = { note?: string; photoIds: string[] } & WithVideo;
 
 /** #24 body: reason 1–500 (required). */
 export type HandoverRequest = { reason: string };
@@ -694,6 +712,7 @@ export type RepairErrorCode =
   | "PHOTO_TYPE_NOT_ALLOWED"
   | "PHOTO_TOO_LARGE"
   | "PHOTO_STORAGE_FAILED" // CR-098
+  | "VIDEO_TYPE_NOT_ALLOWED" | "VIDEO_TOO_LARGE" | "VIDEO_TOO_LONG" | "VIDEO_STORAGE_FAILED" | "VIDEO_NOT_FOUND" // CR-099
   | "MASTER_DATA_CHANGED"
   | "CATEGORY_NOT_FOR_BUILDING" // CR-025
   | "TEAM_HANDLED_NOT_ALLOWED"

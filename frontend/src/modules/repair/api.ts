@@ -66,6 +66,7 @@ import type {
   MyTicketsQuery,
   Overview,
   Photo,
+  Video,
   RecentPlace,
   Ref,
   ResolveRequest,
@@ -137,6 +138,22 @@ export async function uploadPhoto(file: File, opts: UploadOptions = {}): Promise
   const form = new FormData();
   form.append("file", file, file.name);
   return http.upload<Photo>(`${BASE}/photos`, form, opts);
+}
+
+/** CR-099: one clip per submission — at most 20 s (the server reads 20.5 s from the file) and 50 MB; MP4 / MOV. */
+export const MAX_VIDEO_SECONDS = 20;
+export const MAX_VIDEO_MB = 50;
+export const VIDEO_ACCEPT = "video/mp4,video/quicktime,video/x-m4v,.mp4,.mov,.m4v";
+
+/** #66: upload a clip (sent with the form, like photos); attach it with `videoId` on the request. */
+export async function uploadVideo(file: File, opts: UploadOptions = {}): Promise<Video> {
+  if (env.useMocks) {
+    const photo = await mockUpload(file, opts);
+    return { id: photo.id, url: photo.url, durationSec: 0, sizeBytes: file.size };
+  }
+  const form = new FormData();
+  form.append("file", file, file.name);
+  return http.upload<Video>(`${BASE}/videos`, form, opts);
 }
 
 async function resizeForUpload(file: File): Promise<Blob> {
@@ -277,6 +294,12 @@ function transfersChanged<T>(p: Promise<T>): Promise<T> {
 export async function getTransferTargets(ticketId: string): Promise<TransferTarget[]> {
   if (env.useMocks) return mock(() => mockTransferTargets, { read: true, needsData: false });
   return http.get<TransferTarget[]>(`${BASE}/admins?ticketId=${encodeURIComponent(ticketId)}`);
+}
+
+/** #39 `scope=all` (CR-099): every Admin, for the S11 filter ผู้รับผิดชอบ (no categories). */
+export async function getAdmins(): Promise<TransferTarget[]> {
+  if (env.useMocks) return mock(() => mockTransferTargets, { read: true, needsData: false });
+  return http.get<TransferTarget[]>(`${BASE}/admins?scope=all`);
 }
 
 /** #40: move the job to another Admin; it waits until they accept. */
