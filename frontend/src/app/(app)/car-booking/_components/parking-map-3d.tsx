@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
-import { ArrowRight, MapPin, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeft, ArrowRight, MapPin, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import { BuildingEngine } from "@/modules/repair/components/dashboard/scene/engine";
 import { siteAnchor, type SiteBlockSpec } from "@/modules/repair/components/dashboard/scene/site";
 import { SIDE_CROSSING } from "@/modules/repair/components/dashboard/scene/site-ground";
@@ -144,8 +144,33 @@ export function ParkingMap3D({
   const [engine, setEngine] = useState<BuildingEngine | null>(null);
   const [side, setSide] = useState<1 | 2>(1);
   const [selectedSpot, setSelectedSpot] = useState("all");
+  const [crossingAnim, setCrossingAnim] = useState<{ to: 1 | 2; dir: "right" | "left" } | null>(null);
   const [apiBlocks, setApiBlocks] = useState<{ hq: NamedBlock[]; riverside: NamedBlock[] } | null>(null);
   const [userPos, setUserPos] = useState<{ x: number; z: number }>({ x: 0, z: 0 });
+  const crossTimersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      crossTimersRef.current.forEach((id) => window.clearTimeout(id));
+      crossTimersRef.current = [];
+    };
+  }, []);
+
+  function crossToSide(target: 1 | 2) {
+    if (crossingAnim || target === side) return;
+    crossTimersRef.current.forEach((id) => window.clearTimeout(id));
+    crossTimersRef.current = [];
+    const dir: "right" | "left" = side === 1 ? "right" : "left";
+    setCrossingAnim({ to: target, dir });
+    setSelectedSpot("all");
+    const swapId = window.setTimeout(() => {
+      setSide(target);
+    }, 800);
+    const doneId = window.setTimeout(() => {
+      setCrossingAnim(null);
+    }, 1600);
+    crossTimersRef.current = [swapId, doneId];
+  }
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) return;
@@ -325,18 +350,16 @@ export function ParkingMap3D({
           >
             <button
               type="button"
-              onClick={() => {
-                setSelectedSpot("all");
-                setSide(crossing.to);
-              }}
+              onClick={() => crossToSide(crossing.to)}
               aria-label={`ไป${SITE_SIDE_NAMES[crossing.to]}`}
-              className="flex items-center gap-1.5 rounded-full border-2 border-white bg-slate-900 py-1 pr-2 pl-3 text-xs font-semibold text-white shadow-lg transition-transform hover:-translate-y-0.5"
+              className={`flex items-center gap-1.5 rounded-full border-2 border-white bg-slate-900 py-1 text-xs font-semibold text-white shadow-lg transition-transform hover:-translate-y-0.5 ${crossing.to === 2 ? "pr-3 pl-2" : "pr-2 pl-3"}`}
             >
+              {crossing.to === 2 && <ArrowLeft className="size-3.5 shrink-0" aria-hidden />}
               <span className="flex flex-col items-start leading-tight">
                 <span className="whitespace-nowrap">ไป{SITE_SIDE_NAMES[crossing.to]}</span>
                 <small className="text-[10px] font-normal whitespace-nowrap opacity-75">ข้าม{crossing.road}</small>
               </span>
-              <ArrowRight className="size-3.5" aria-hidden />
+              {crossing.to !== 2 && <ArrowRight className="size-3.5 shrink-0" aria-hidden />}
             </button>
           </Anchor>
         )}
@@ -506,14 +529,20 @@ export function ParkingMap3D({
       {/* ปุ่มข้ามฝั่งมุมซ้ายล่าง (กดได้ตลอดแม้เลื่อนกล้องหนีถนน) */}
       <button
         type="button"
-        onClick={() => {
-          setSelectedSpot("all");
-          setSide((s) => (s === 1 ? 2 : 1));
-        }}
+        onClick={() => crossToSide(side === 1 ? 2 : 1)}
         className="absolute bottom-3 left-3 z-20 inline-flex items-center gap-2 rounded-xl border border-white/20 bg-slate-900/90 px-3.5 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur-xs transition hover:bg-slate-900"
       >
-        <span>{side === 1 ? "ไปฝั่ง Riverside" : "กลับฝั่งสำนักงานใหญ่"}</span>
-        <ArrowRight className="size-3.5" />
+        {side === 1 ? (
+          <>
+            <span>ไปฝั่ง Riverside</span>
+            <ArrowRight className="size-3.5 shrink-0" />
+          </>
+        ) : (
+          <>
+            <ArrowLeft className="size-3.5 shrink-0" />
+            <span>กลับฝั่งสำนักงานใหญ่</span>
+          </>
+        )}
       </button>
 
       {/* ปุ่มซูมและรีเซ็ตมุมขวาล่าง */}
@@ -546,6 +575,74 @@ export function ParkingMap3D({
           <RotateCcw className="size-4" />
         </button>
       </div>
+      {/* Overlay animation while crossing between HQ and Riverside */}
+      {crossingAnim && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center overflow-hidden bg-slate-950/35 backdrop-blur-[2px]"
+        >
+          <div className="relative flex w-full max-w-xl flex-col items-center px-4">
+            <div className="mb-2 rounded-full border border-white/25 bg-slate-900/85 px-4 py-1.5 text-sm font-semibold text-white shadow-lg">
+              {crossingAnim.to === 2 ? "กำลังข้ามไปฝั่ง Riverside..." : "กำลังกลับฝั่งสำนักงานใหญ่..."}
+            </div>
+            <div className="relative h-72 w-full overflow-hidden">
+              <div
+                className={
+                  crossingAnim.dir === "right"
+                    ? "leopard-run-right absolute bottom-2 left-0"
+                    : "leopard-run-left absolute right-0 bottom-2"
+                }
+              >
+                <div
+                  className={`leopard-sprite ${crossingAnim.dir === "left" ? "scale-x-[-1]" : ""}`}
+                />
+              </div>
+            </div>
+          </div>
+          <style jsx>{`
+            .leopard-sprite {
+              width: 176px;
+              height: 270px;
+              background-image: url("/brand/bam-leopard-walking.webp");
+              background-repeat: no-repeat;
+              background-size: 1232px auto;
+              background-position: 0px 50%;
+              filter: drop-shadow(0 8px 12px rgba(15, 23, 42, 0.45));
+              animation: leopardFrames 0.9s steps(7) infinite;
+            }
+            @keyframes leopardFrames {
+              from {
+                background-position: 0px 50%;
+              }
+              to {
+                background-position: -1232px 50%;
+              }
+            }
+            .leopard-run-right {
+              animation: leopardRunRight 1.6s linear forwards;
+            }
+            .leopard-run-left {
+              animation: leopardRunLeft 1.6s linear forwards;
+            }
+            @keyframes leopardRunRight {
+              from {
+                transform: translateX(-180px);
+              }
+              to {
+                transform: translateX(620px);
+              }
+            }
+            @keyframes leopardRunLeft {
+              from {
+                transform: translateX(180px);
+              }
+              to {
+                transform: translateX(-620px);
+              }
+            }
+          `}</style>
+        </div>
+      )}
     </div>
   );
 }
