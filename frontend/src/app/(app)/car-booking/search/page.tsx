@@ -1060,7 +1060,7 @@ function CarBookingSearchForm({
             </p>
           </div>
           <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
-            {visibleVehicles.map((v) => {
+            {visibleVehicles.filter((v) => v.status !== "booked").map((v) => {
               const active = selectedVehicleId === v.id;
               const { number: plateNumber, province: plateProvince } = splitPlate(v.plate);
               return (
@@ -1086,7 +1086,7 @@ function CarBookingSearchForm({
                           v.name.toLowerCase().includes("yaris")
                             ? "mt-5 h-32 max-w-[78%] sm:h-28"
                             : v.name.toLowerCase().includes("altis")
-                              ? "mt-7 h-28 max-w-[74%] sm:h-32"
+                              ? "-ml-3 mt-7 h-24 max-w-[66%] sm:h-28"
                               : v.name.toLowerCase().includes("vios")
                                 ? "mt-6 h-24 max-w-[68%] sm:h-28"
                                 : "mt-5 h-24 max-w-[68%] sm:h-28"
@@ -1416,13 +1416,23 @@ function CarBookingSearchForm({
                   </div>
 
                   {/* Vehicle Card with Image */}
-                  {selectedVehicle && (
-                    <div className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white sm:flex-row sm:items-center">
-                      <div className="grid h-24 w-full shrink-0 place-items-center bg-gradient-to-br from-slate-100 via-slate-50 to-white px-2 sm:h-24 sm:w-32">
+                  {selectedVehicle && (() => {
+                    const { number: ticketPlateNum, province: ticketPlateProv } = splitPlate(selectedVehicle.plate);
+                    return (
+                    <div className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white sm:flex-row sm:items-stretch">
+                      <div className="relative grid h-24 w-full shrink-0 place-items-center bg-gradient-to-br from-slate-100 via-slate-50 to-white px-2 sm:h-auto sm:w-36 sm:self-stretch">
+                        <span className="absolute bottom-3.5 left-16 z-30 inline-flex min-w-[64px] flex-col items-center justify-center rounded-[4px] border-[1.5px] border-[#343a40] bg-[linear-gradient(180deg,#ffffff_0%,#fdfdfd_20%,#f5f6f7_52%,#edf0f3_80%,#dce1e6_100%)] px-1.5 py-0.5 leading-none shadow-[0_1px_2px_rgba(0,0,0,0.20),0_4px_8px_rgba(0,0,0,0.10),inset_0_1px_1px_rgba(255,255,255,1),inset_0_-1px_2px_rgba(100,110,120,0.16)] sm:bottom-4 sm:left-2">
+                          <span className="text-[10.5px] font-extrabold tracking-wide text-[#111827]">
+                            {ticketPlateNum}
+                          </span>
+                          <span className="mt-[1px] text-[7.5px] font-semibold text-[#374151]">
+                            {ticketPlateProv}
+                          </span>
+                        </span>
                         <img
                           src={resolveVehicleImage(selectedVehicle.image)}
                           alt={selectedVehicle.name}
-                          className="h-20 w-auto object-contain drop-shadow-sm"
+                          className="relative z-20 h-20 w-auto object-contain drop-shadow-sm"
                         />
                       </div>
                       <div className="min-w-0 flex-1 border-t border-slate-100 p-3 sm:border-t-0 sm:border-l">
@@ -1431,18 +1441,15 @@ function CarBookingSearchForm({
                           {selectedVehicle.name}
                         </div>
                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-slate-700">
-                            <span>ทะเบียน:</span>
-                            <span className="font-bold text-slate-900">{selectedVehicle.plate}</span>
-                          </span>
-                          <span className="inline-flex max-w-full items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-slate-700">
+                          <span className="inline-flex min-w-0 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-slate-700">
                             <Coins className="size-3 shrink-0 text-slate-400" />
                             <span className="truncate">Cost Center: {costCenter}</span>
                           </span>
                         </div>
                       </div>
                     </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Origin -> Destination */}
                   <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-2 px-1 pt-0.5 sm:gap-4 sm:px-4">
@@ -1571,16 +1578,19 @@ function CarBookingSearchForm({
         return (
           <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4">
             <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl lg:h-[calc(100dvh-3rem)] lg:max-w-6xl">
-              <div className="flex items-center justify-between border-b px-4 py-3">
-                <div>
-                  <h3 className="text-base font-bold text-foreground">แผนที่จุดจอดรถ · {mapVehicle.name}</h3>
+              <div className="flex items-start justify-between gap-3 border-b px-4 py-3">
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-foreground">
+                    แผนที่จุดจอดรถ
+                    <span className="block text-sm font-semibold text-foreground/90">{mapVehicle.name}</span>
+                  </h3>
                   <p className="text-xs text-muted-foreground">{zone.label} · ทะเบียน {mapVehicle.plate}</p>
                 </div>
                 <button
                   type="button"
                   aria-label="ปิดแผนที่"
                   onClick={() => setMapVehicle(null)}
-                  className="grid h-8 w-8 place-items-center rounded-full border bg-slate-50 text-slate-600 hover:bg-slate-100"
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full border bg-slate-50 text-slate-600 hover:bg-slate-100"
                 >
                   <X className="size-4" />
                 </button>

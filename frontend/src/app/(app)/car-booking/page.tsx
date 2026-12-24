@@ -759,7 +759,7 @@ export default function CarBookingPage() {
                         <img
                           src={appPath(getVehicleImage(r.vehicle))}
                           alt={r.vehicle}
-                          className="relative z-20  mt-8 -ml-10 h-38 w-auto object-contain drop-shadow-sm"
+                          className="relative z-20  mt-6 -ml-10 h-38 w-auto object-contain drop-shadow-sm"
                         />
                       </div>
                     </div>
@@ -785,7 +785,7 @@ export default function CarBookingPage() {
                             </span>
                           </button>
                         </div>
-                        <div className="grid shrink-0 grid-cols-[10px_auto] items-center gap-x-1.5 text-left text-[10px] text-slate-1000">
+                        <div className="grid shrink-0 grid-cols-[10px_auto] items-center gap-x-1.5 text-left text-[10px] text-slate-1000 mt-6 lg:mt-0">
                           {pickupPart && (
                             <>
                               <Calendar className="h-[10px] w-[10px] text-slate-1000" />
@@ -809,7 +809,7 @@ export default function CarBookingPage() {
                         </div>
                       </div>
 
-                      <div className="mt-2 -mb-1 space-y-1 text-[11px] min-w-40">
+                      <div className="-mt-4 -mb-1 space-y-1 text-[11px] min-w-40">
                         <div className="flex items-center gap-1.5">
                           <UserRound className="size-3.5 shrink-0 text-[#5b6676]" />
                           <div className="whitespace-nowrap font-semibold text-foreground">
@@ -1046,7 +1046,7 @@ export default function CarBookingPage() {
                     <img
                       src={appPath(getVehicleImage(r.vehicle))}
                       alt={r.vehicle}
-                      className="h-44 w-auto object-contain drop-shadow-sm -ml-20"
+                      className="h-38 w-auto object-contain drop-shadow-sm -ml-20"
                     />
                   </div>
                 </div>
@@ -1073,7 +1073,7 @@ export default function CarBookingPage() {
                       </button>
                     </div>
 
-                    <div className="grid shrink-0 grid-cols-[10px_auto] items-center gap-x-1.5 text-left text-[10px] text-slate-1000">
+                    <div className="grid shrink-0 grid-cols-[10px_auto] items-center gap-x-1.5 text-left text-[10px] text-slate-1000 mt-6 lg:mt-0">
                       <Calendar className="h-[10px] w-[10px] text-slate-1000" />
                       <p>รับรถ: {formatDatePart(pDate)} {pTime}</p>
                       <span className="flex justify-center py-0.5">
@@ -1084,7 +1084,7 @@ export default function CarBookingPage() {
                       <p>คืนรถ: {formatDatePart(rDate)} {rTime}</p>
                     </div>
                   </div>
-                  <div className="mt-1 -mb-1 space-y-1 text-[11px] min-w-40">
+                  <div className="-mt-4 -mb-1 space-y-1 text-[11px] min-w-40">
                     <div className="flex items-center gap-1.5">
                       <UserRound className="size-3.5 shrink-0 text-[#5b6676]" />
                       <div className="whitespace-nowrap font-semibold text-foreground">
@@ -1193,16 +1193,19 @@ export default function CarBookingPage() {
       {mapBooking && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4">
           <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl lg:h-[calc(100dvh-3rem)] lg:max-w-6xl">
-            <div className="flex items-center justify-between border-b px-4 py-3">
-              <div>
-                <h3 className="text-base font-bold text-foreground">แผนที่จุดจอดรถ · {mapBooking.vehicle}</h3>
+            <div className="flex items-start justify-between gap-3 border-b px-4 py-3">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-foreground">
+                  แผนที่จุดจอดรถ
+                  <span className="block text-sm font-semibold text-foreground/90">{mapBooking.vehicle}</span>
+                </h3>
                 <p className="text-xs text-muted-foreground">{getParkingZone(mapBooking).label} · ทะเบียน {mapBooking.plate}</p>
               </div>
               <button
                 type="button"
                 aria-label="ปิดแผนที่"
                 onClick={() => setMapBooking(null)}
-                className="grid h-8 w-8 place-items-center rounded-full border bg-slate-50 text-slate-600 hover:bg-slate-100"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full border bg-slate-50 text-slate-600 hover:bg-slate-100"
               >
                 <X className="size-4" />
               </button>

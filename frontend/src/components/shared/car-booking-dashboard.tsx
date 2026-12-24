@@ -19,6 +19,15 @@ import {
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { appPath } from "@/lib/app-path";
+
+function getDashboardVehicleImage(vehicle?: string) {
+  const v = (vehicle || "").toLowerCase();
+  if (v.includes("camry")) return appPath("/brand/camry.png");
+  if (v.includes("vios")) return appPath("/brand/Toyota%20Vios%201.5%20Entry%20AT.png");
+  if (v.includes("yaris")) return appPath("/brand/Toyota%20Yaris%201.2%20.png");
+  return appPath("/brand/Toyota%20Corolla%20Altis%201.6%20G.webp");
+}
 
 type BookingLike = {
   id: string;
@@ -123,6 +132,7 @@ export function CarBookingDashboard() {
   const [allBookings, setAllBookings] = useState<BookingLike[]>(() => buildFallbackBookings());
   const [updatedAt, setUpdatedAt] = useState("");
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const [selectedCc, setSelectedCc] = useState<string | null>(null);
   const [animKey, setAnimKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -338,17 +348,24 @@ export function CarBookingDashboard() {
   };
 
   // SVG Area Chart dimensions
-  const chartW = 680;
-  const chartH = 190;
-  const padX = 24;
-  const padY = 16;
+  const [yrNum, moNum] = month.split("-").map(Number);
+  const daysInMonth = yrNum && moNum ? new Date(yrNum, moNum, 0).getDate() : 31;
+  const chartW = 760;
+  const chartH = 200;
+  const padLeft = 34;
+  const padRight = 14;
+  const padY = 18;
   const maxY = Math.max(3, ...stats.days.map((d) => d.total));
-  const xAt = (i: number) => padX + (i / 30) * (chartW - padX * 2);
+  const yTicks = Array.from({ length: maxY <= 6 ? maxY + 1 : 5 }, (_, i) =>
+    maxY <= 6 ? i : Math.round((i / 4) * maxY),
+  );
+  const dayCount = Math.max(1, daysInMonth - 1);
+  const xAt = (i: number) => padLeft + (i / dayCount) * (chartW - padLeft - padRight);
   const yAt = (v: number) => chartH - padY - (v / maxY) * (chartH - padY * 2);
   const linePath = (vals: number[]) =>
-    vals.map((v, i) => `${i === 0 ? "M" : "L"}${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(" ");
+    vals.slice(0, daysInMonth).map((v, i) => `${i === 0 ? "M" : "L"}${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`).join(" ");
   const areaPath = (vals: number[]) =>
-    `${linePath(vals)} L${xAt(30).toFixed(1)},${(chartH - padY).toFixed(1)} L${xAt(0).toFixed(1)},${(chartH - padY).toFixed(1)} Z`;
+    `${linePath(vals)} L${xAt(daysInMonth - 1).toFixed(1)},${(chartH - padY).toFixed(1)} L${xAt(0).toFixed(1)},${(chartH - padY).toFixed(1)} Z`;
 
   const donutRadius = 54;
   const donutCirc = 2 * Math.PI * donutRadius;
@@ -434,7 +451,7 @@ export function CarBookingDashboard() {
             animation: dashBarGrow 750ms cubic-bezier(0.22, 1, 0.36, 1) both;
           }
           .dash-slice {
-            animation: dashDonutSweep 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: dashDonutSweep 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
           }
         `}</style>
         {/* Header inside card with larger Month Picker */}
@@ -451,67 +468,79 @@ export function CarBookingDashboard() {
             </div>
           </div>
 
-          <div ref={monthPickerRef} className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                const [y] = month.split("-").map(Number);
-                if (y) setPickerYear(y);
-                setMonthPickerOpen((v) => !v);
-              }}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition hover:bg-slate-50 sm:gap-2 sm:px-4 sm:text-sm"
+          <div className="flex shrink-0 items-center gap-2">
+            <Link
+              href="/car-booking/admin/demand"
+              aria-label="ความต้องการรถ"
+              title="ความต้องการรถ"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-2.5 text-xs font-semibold whitespace-nowrap text-amber-800 shadow-2xs transition hover:bg-amber-100 sm:px-3.5 sm:text-sm"
             >
-              <Calendar className="size-4 shrink-0 text-muted-foreground" />
-              <span className="sm:hidden">{formatMonthShortLabel(month)}</span>
-              <span className="hidden sm:inline">{formatMonthLabel(month)}</span>
-            </button>
-            {monthPickerOpen && (
-              <div className="absolute top-full right-0 z-40 mt-1.5 w-64 origin-top-right rounded-2xl border bg-white p-3 shadow-xl animate-in fade-in-0 zoom-in-95 duration-150">
-                <div className="mb-2.5 flex items-center justify-between">
-                  <button
-                    type="button"
-                    aria-label="ปีก่อนหน้า"
-                    onClick={() => setPickerYear((y) => y - 1)}
-                    className="grid size-8 place-items-center rounded-lg border bg-white text-slate-600 transition hover:bg-slate-50"
-                  >
-                    <ChevronLeft className="size-4" />
-                  </button>
-                  <span className="text-sm font-bold text-foreground">พ.ศ. {pickerYear + 543}</span>
-                  <button
-                    type="button"
-                    aria-label="ปีถัดไป"
-                    onClick={() => setPickerYear((y) => y + 1)}
-                    className="grid size-8 place-items-center rounded-lg border bg-white text-slate-600 transition hover:bg-slate-50"
-                  >
-                    <ChevronRight className="size-4" />
-                  </button>
+              <AlertTriangle className="size-4 shrink-0 text-amber-600" />
+              <span className="hidden sm:inline">ความต้องการรถ</span>
+            </Link>
+
+            <div ref={monthPickerRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const [y] = month.split("-").map(Number);
+                  if (y) setPickerYear(y);
+                  setMonthPickerOpen((v) => !v);
+                }}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold whitespace-nowrap text-foreground shadow-2xs transition hover:bg-slate-50 sm:gap-2 sm:px-4 sm:text-sm"
+              >
+                <Calendar className="size-4 shrink-0 text-muted-foreground" />
+                <span className="sm:hidden">{formatMonthShortLabel(month)}</span>
+                <span className="hidden sm:inline">{formatMonthLabel(month)}</span>
+              </button>
+              {monthPickerOpen && (
+                <div className="absolute top-full right-0 z-40 mt-1.5 w-64 origin-top-right rounded-2xl border bg-white p-3 shadow-xl animate-in fade-in-0 zoom-in-95 duration-150">
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <button
+                      type="button"
+                      aria-label="ปีก่อนหน้า"
+                      onClick={() => setPickerYear((y) => y - 1)}
+                      className="grid size-8 place-items-center rounded-lg border bg-white text-slate-600 transition hover:bg-slate-50"
+                    >
+                      <ChevronLeft className="size-4" />
+                    </button>
+                    <span className="text-sm font-bold text-foreground">พ.ศ. {pickerYear + 543}</span>
+                    <button
+                      type="button"
+                      aria-label="ปีถัดไป"
+                      onClick={() => setPickerYear((y) => y + 1)}
+                      className="grid size-8 place-items-center rounded-lg border bg-white text-slate-600 transition hover:bg-slate-50"
+                    >
+                      <ChevronRight className="size-4" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {THAI_MONTHS_SHORT.map((label, idx) => {
+                      const value = `${pickerYear}-${String(idx + 1).padStart(2, "0")}`;
+                      const active = month === value;
+                      return (
+                        <button
+                          key={label}
+                          type="button"
+                          onClick={() => {
+                            setMonth(value);
+                            setSelectedDay(null);
+                            setAnimKey((k) => k + 1);
+                            setMonthPickerOpen(false);
+                          }}
+                          className={`rounded-xl px-2 py-2 text-xs font-semibold transition ${active
+                            ? "bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] text-white shadow-sm"
+                            : "text-slate-700 hover:bg-slate-100"
+                            }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {THAI_MONTHS_SHORT.map((label, idx) => {
-                    const value = `${pickerYear}-${String(idx + 1).padStart(2, "0")}`;
-                    const active = month === value;
-                    return (
-                      <button
-                        key={label}
-                        type="button"
-                        onClick={() => {
-                          setMonth(value);
-                          setSelectedDay(null);
-                          setAnimKey((k) => k + 1);
-                          setMonthPickerOpen(false);
-                        }}
-                        className={`rounded-xl px-2 py-2 text-xs font-semibold transition ${active
-                          ? "bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] text-white shadow-sm"
-                          : "text-slate-700 hover:bg-slate-100"
-                          }`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
 
@@ -642,33 +671,61 @@ export function CarBookingDashboard() {
               </Link>
             </div>
             <div ref={trendScrollRef} className="w-full overflow-x-auto scroll-smooth">
-              <svg key={`trend-${animKey}-${month}`} viewBox={`0 0 ${chartW} ${chartH}`} className="h-48 w-full min-w-[460px]">
+              <svg key={`trend-${animKey}-${month}`} viewBox={`0 0 ${chartW} ${chartH}`} className="h-52 w-full min-w-[600px]">
                 <defs>
                   <linearGradient id="carTotalGrad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#2741fa" stopOpacity="0.24" />
                     <stop offset="100%" stopColor="#2741fa" stopOpacity="0.02" />
                   </linearGradient>
                 </defs>
-                {[0, 0.5, 1].map((t) => {
-                  const y = chartH - padY - t * (chartH - padY * 2);
+                {yTicks.map((val) => {
+                  const y = yAt(val);
                   return (
-                    <line
-                      key={t}
-                      x1={padX}
-                      x2={chartW - padX}
-                      y1={y}
-                      y2={y}
-                      stroke="#e2e8f0"
-                      strokeDasharray="3 3"
-                    />
+                    <g key={val}>
+                      <line
+                        x1={padLeft}
+                        x2={chartW - padRight}
+                        y1={y}
+                        y2={y}
+                        stroke="#e2e8f0"
+                        strokeDasharray={val === 0 ? undefined : "3 3"}
+                      />
+                      <text
+                        x={padLeft - 8}
+                        y={y + 3.5}
+                        textAnchor="end"
+                        className="fill-slate-400 text-[10px] font-medium tabular-nums"
+                      >
+                        {val}
+                      </text>
+                    </g>
                   );
                 })}
                 <path d={areaPath(stats.days.map((d) => d.total))} fill="url(#carTotalGrad)" className="dash-area" />
                 <path d={linePath(stats.days.map((d) => d.total))} fill="none" stroke="#2741fa" strokeWidth="2.2" className="dash-line" />
                 <path d={linePath(stats.days.map((d) => d.returned))} fill="none" stroke="#10b981" strokeWidth="1.8" className="dash-line" style={{ animationDelay: "120ms" }} />
                 <path d={linePath(stats.days.map((d) => d.cancelled))} fill="none" stroke="#ef4444" strokeWidth="1.8" className="dash-line" style={{ animationDelay: "220ms" }} />
-                {[0, 5, 10, 15, 20, 25, 30].map((idx) => (
-                  <text key={idx} x={xAt(idx)} y={chartH - 3} textAnchor="middle" className="fill-slate-400 text-[10px]">
+                {stats.days.slice(0, daysInMonth).map((d, i) => (
+                  <g key={`pt-${d.day}`}>
+                    {d.total > 0 && (
+                      <circle cx={xAt(i)} cy={yAt(d.total)} r="3.2" fill="#2741fa" stroke="#ffffff" strokeWidth="1.4" />
+                    )}
+                    {d.returned > 0 && (
+                      <circle cx={xAt(i)} cy={yAt(d.returned)} r="2.8" fill="#10b981" stroke="#ffffff" strokeWidth="1.2" />
+                    )}
+                    {d.cancelled > 0 && (
+                      <circle cx={xAt(i)} cy={yAt(d.cancelled)} r="2.8" fill="#ef4444" stroke="#ffffff" strokeWidth="1.2" />
+                    )}
+                  </g>
+                ))}
+                {Array.from({ length: daysInMonth }, (_, idx) => (
+                  <text
+                    key={idx}
+                    x={xAt(idx)}
+                    y={chartH - 3}
+                    textAnchor="middle"
+                    className="fill-slate-400 text-[9.5px] tabular-nums"
+                  >
                     {idx + 1}
                   </text>
                 ))}
@@ -693,38 +750,93 @@ export function CarBookingDashboard() {
               <div className="grid h-36 place-items-center text-xs text-muted-foreground">ไม่มีข้อมูลในเดือนนี้</div>
             ) : (
               <div className="flex flex-col items-center gap-3 sm:flex-row lg:flex-col xl:flex-row">
-                <svg key={`donut-${animKey}-${month}`} viewBox="0 0 140 140" className="size-36 shrink-0 -rotate-90">
-                  {stats.costCenters.map((cc, idx) => {
-                    const len = (cc.pct / 100) * donutCirc;
-                    const el = (
-                      <circle
-                        key={cc.name}
-                        cx="70"
-                        cy="70"
-                        r={donutRadius}
-                        fill="none"
-                        stroke={cc.color}
-                        strokeWidth="18"
-                        strokeDasharray={`${len} ${donutCirc - len}`}
-                        strokeDashoffset={-donutOffset}
-                        className="dash-slice"
-                        style={{ animationDelay: `${idx * 80}ms` }}
-                      />
-                    );
-                    donutOffset += len;
-                    return el;
-                  })}
-                </svg>
+                <div className="relative size-40 shrink-0">
+                  <svg key={`donut-${animKey}-${month}`} viewBox="0 0 156 156" className="size-full -rotate-90 overflow-visible">
+                    {stats.costCenters.map((cc, idx) => {
+                      const len = (cc.pct / 100) * donutCirc;
+                      const startOffset = donutOffset;
+                      const midAngle = ((startOffset + len / 2) / donutCirc) * Math.PI * 2;
+                      const isActive = selectedCc === cc.name;
+                      const shift = isActive ? 7 : 0;
+                      const dx = Math.cos(midAngle) * shift;
+                      const dy = Math.sin(midAngle) * shift;
+                      donutOffset += len;
+                      return (
+                        <circle
+                          key={cc.name}
+                          cx="78"
+                          cy="78"
+                          r={donutRadius}
+                          fill="none"
+                          stroke={cc.color}
+                          strokeLinecap="butt"
+                          strokeWidth={isActive ? 20 : 18}
+                          strokeDasharray={`${Math.max(0, len)} ${donutCirc}`}
+                          strokeDashoffset={-startOffset}
+                          onClick={() => setSelectedCc((cur) => (cur === cc.name ? null : cc.name))}
+                          className="dash-slice cursor-pointer transition-[transform,opacity] duration-150 ease-out"
+                          style={{
+                            animationDelay: `${idx * 40}ms`,
+                            transform: `translate3d(${dx}px, ${dy}px, 0)`,
+                            opacity: selectedCc && !isActive ? 0.35 : 1,
+                            willChange: "transform, opacity",
+                          }}
+                        />
+                      );
+                    })}
+                  </svg>
+                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
+                    {(() => {
+                      const activeCc = stats.costCenters.find((c) => c.name === selectedCc);
+                      if (!activeCc) {
+                        return (
+                          <>
+                            <span className="text-lg font-extrabold tabular-nums text-foreground">{stats.total}</span>
+                            <span className="text-[10px] font-medium text-muted-foreground">รายการ</span>
+                          </>
+                        );
+                      }
+                      return (
+                        <div key={activeCc.name} className="dash-num flex flex-col items-center">
+                          <span
+                            className="max-w-[78px] truncate text-[10px] font-bold"
+                            style={{ color: activeCc.color }}
+                          >
+                            {activeCc.name}
+                          </span>
+                          <span className="text-base font-extrabold leading-tight tabular-nums text-foreground">
+                            {activeCc.pct.toFixed(1)}%
+                          </span>
+                          <span className="text-[9.5px] text-muted-foreground">{activeCc.count} ครั้ง</span>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                </div>
                 <ul className="w-full min-w-0 space-y-1.5 text-xs">
-                  {stats.costCenters.slice(0, 6).map((cc) => (
-                    <li key={cc.name} className="flex items-center justify-between gap-2">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: cc.color }} />
-                        <span className="truncate font-medium text-foreground">{cc.name}</span>
-                      </span>
-                      <span className="shrink-0 tabular-nums text-muted-foreground">{cc.pct.toFixed(0)}%</span>
-                    </li>
-                  ))}
+                  {stats.costCenters.slice(0, 6).map((cc) => {
+                    const isActive = selectedCc === cc.name;
+                    return (
+                      <li key={cc.name}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCc((cur) => (cur === cc.name ? null : cc.name))}
+                          className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 transition ${isActive ? "bg-slate-100 ring-1 ring-slate-200" : "hover:bg-slate-50"
+                            }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: cc.color }} />
+                            <span className={`truncate ${isActive ? "font-bold text-foreground" : "font-medium text-foreground"}`}>
+                              {cc.name}
+                            </span>
+                          </span>
+                          <span className="shrink-0 font-semibold tabular-nums text-muted-foreground">
+                            {cc.pct.toFixed(1)}%
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}
@@ -890,81 +1002,64 @@ export function CarBookingDashboard() {
             <div className="space-y-3">
               {selectedDayBookings.map((b) => {
                 const st = STATUS_META.find((s) => s.key === b.state) || STATUS_META[0];
+                const rawPlate = (b.plate || "").trim();
+                const normalized = rawPlate
+                  .replace(/\s*(กรุงเทพมหานคร|กรุงเทพฯ|กรุงเทพ)\s*$/, " $1")
+                  .trim();
+                const parts = normalized.split(/\s+/).filter(Boolean);
+                const hasTrailingProv =
+                  parts.length > 1 && /กรุงเทพ/.test(parts[parts.length - 1]);
+                const plateNum = hasTrailingProv
+                  ? parts.slice(0, -1).join(" ")
+                  : normalized;
+                const plateProv = hasTrailingProv
+                  ? parts[parts.length - 1]
+                  : "กรุงเทพฯ";
                 return (
                   <Link
                     key={b.id}
                     href={`/car-booking/detail?id=${encodeURIComponent(b.id)}`}
-                    className="block rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xs transition hover:border-primary/40 hover:bg-slate-50/70 sm:p-4"
+                    className="block overflow-hidden rounded-2xl border border-slate-300/85 bg-[linear-gradient(135deg,#d8e0ea_0%,#ffffff_28%,#e6ecf3_50%,#ffffff_74%,#cfd8e3_100%)] shadow-[inset_0_1px_1px_rgba(255,255,255,1),inset_0_-6px_14px_rgba(100,116,139,0.14),0_20px_25px_-5px_rgba(15,23,42,0.10)] transition hover:border-primary/40"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-bold text-foreground sm:text-[15px]">
+                    {/* Top: Enlarged Vehicle Image + Floating License Plate + Status Badge */}
+                    <div className="relative px-3.5 pt-3 pb-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-bold text-slate-900 sm:text-[15px]">
                             {b.vehicle || "รถยนต์"}
-                          </span>
-                          {b.plate && (() => {
-                            const normalized = b.plate
-                              .trim()
-                              .replace(/\s*(กรุงเทพมหานคร|กรุงเทพฯ|กรุงเทพ)\s*$/, " $1")
-                              .trim();
-                            const parts = normalized.split(/\s+/).filter(Boolean);
-                            const hasTrailingProv =
-                              parts.length > 1 && /กรุงเทพ/.test(parts[parts.length - 1]);
-                            const plateNum = hasTrailingProv
-                              ? parts.slice(0, -1).join(" ")
-                              : normalized;
-                            const plateProv = hasTrailingProv
-                              ? parts[parts.length - 1]
-                              : "กรุงเทพฯ";
-                            return (
-                              <span className="hidden min-w-[68px] flex-col items-center justify-center rounded-md border-[1.5px] border-[#343a40] bg-[linear-gradient(180deg,#ffffff_0%,#fdfdfd_20%,#f5f6f7_52%,#edf0f3_80%,#dce1e6_100%)] px-2 py-0.5 leading-none shadow-[0_1px_2px_rgba(0,0,0,0.18),0_3px_6px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,1),inset_0_-1px_2px_rgba(100,110,120,0.16)] sm:inline-flex">
-                                <span className="text-[11px] font-extrabold tracking-wide text-[#111827]">
-                                  {plateNum}
-                                </span>
-                                <span className="mt-[1px] text-[8px] font-semibold text-[#374151]">
-                                  {plateProv}
-                                </span>
-                              </span>
-                            );
-                          })()}
+                          </div>
                         </div>
-                        <div className="mt-1 text-xs font-medium text-muted-foreground">
-                          รหัสจอง: <span className="font-semibold text-foreground">{b.bookingNumber || b.id}</span>
-                        </div>
-                      </div>
-                      <div className="flex shrink-0 flex-col items-end gap-1.5">
                         <span className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${st.badge}`}>
                           {st.label}
                         </span>
-                        {b.plate && (() => {
-                          const normalized = b.plate
-                            .trim()
-                            .replace(/\s*(กรุงเทพมหานคร|กรุงเทพฯ|กรุงเทพ)\s*$/, " $1")
-                            .trim();
-                          const parts = normalized.split(/\s+/).filter(Boolean);
-                          const hasTrailingProv =
-                            parts.length > 1 && /กรุงเทพ/.test(parts[parts.length - 1]);
-                          const plateNum = hasTrailingProv
-                            ? parts.slice(0, -1).join(" ")
-                            : normalized;
-                          const plateProv = hasTrailingProv
-                            ? parts[parts.length - 1]
-                            : "กรุงเทพฯ";
-                          return (
-                            <span className="inline-flex min-w-[68px] shrink-0 flex-col items-center justify-center rounded-md border-[1.5px] border-[#343a40] bg-[linear-gradient(180deg,#ffffff_0%,#fdfdfd_20%,#f5f6f7_52%,#edf0f3_80%,#dce1e6_100%)] px-2 py-0.5 leading-none shadow-[0_1px_2px_rgba(0,0,0,0.18),0_3px_6px_rgba(0,0,0,0.08),inset_0_1px_1px_rgba(255,255,255,1),inset_0_-1px_2px_rgba(100,110,120,0.16)] sm:hidden">
-                              <span className="text-[11px] font-extrabold tracking-wide text-[#111827]">
-                                {plateNum}
-                              </span>
-                              <span className="mt-[1px] text-[8px] font-semibold text-[#374151]">
-                                {plateProv}
-                              </span>
+                      </div>
+
+                      <div className="relative -mt-1 flex h-32 items-center justify-center gap-4 sm:h-48 sm:gap-8 lg:h-52">
+                        {rawPlate && (
+                          <span className="z-30 inline-flex min-w-[82px] shrink-0 translate-y-6 flex-col items-center justify-center rounded-[4px] border-[1.5px] border-[#343a40] bg-[linear-gradient(180deg,#ffffff_0%,#fdfdfd_20%,#f5f6f7_52%,#edf0f3_80%,#dce1e6_100%)] px-2.5 py-1 leading-none shadow-[0_2px_4px_rgba(0,0,0,0.20),0_5px_10px_rgba(0,0,0,0.10),inset_0_1px_1px_rgba(255,255,255,1),inset_0_-1px_2px_rgba(100,110,120,0.16)] sm:min-w-[104px] sm:px-3 sm:py-1.5">
+                            <span className="text-xs font-extrabold tracking-wide text-[#111827] sm:text-base">
+                              {plateNum}
                             </span>
-                          );
-                        })()}
+                            <span className="mt-[1px] text-[8.5px] font-semibold text-[#374151] sm:text-[10px]">
+                              {plateProv}
+                            </span>
+                          </span>
+                        )}
+                        <img
+                          src={getDashboardVehicleImage(b.vehicle)}
+                          alt={b.vehicle || "รถยนต์"}
+                          className={`relative z-20 object-contain drop-shadow-md ${(b.vehicle || "").toLowerCase().includes("altis")
+                            ? "h-full max-w-[68%] translate-y-3 sm:max-w-[65%] sm:translate-y-4"
+                            : (b.vehicle || "").toLowerCase().includes("vios")
+                              ? "h-[82%] max-w-[62%] sm:max-w-[58%]"
+                              : "h-full max-w-[68%] translate-y-4 sm:max-w-[65%]"
+                            }`}
+                        />
                       </div>
                     </div>
 
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs text-muted-foreground">
+                    {/* Bottom: Booking Meta + Code + Action */}
+                    <div className="space-y-2 border-t border-white/80 px-3.5 py-2.5 text-xs text-slate-600">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span>ผู้จอง: <span className="font-medium text-foreground">{b.requesterName || "ผู้ใช้งาน"}</span></span>
                         <span>ปลายทาง: <span className="font-medium text-foreground">{b.destination || "—"}{b.province ? ` (${b.province})` : ""}</span></span>
@@ -972,10 +1067,15 @@ export function CarBookingDashboard() {
                           <span>Cost Center: <span className="font-medium text-foreground">{b.costCenter}</span></span>
                         )}
                       </div>
-                      <span className="inline-flex items-center gap-1 font-semibold text-primary">
-                        <span>ดูรายละเอียด</span>
-                        <ChevronRight className="size-3.5" />
-                      </span>
+                      <div className="flex items-center justify-between gap-2 pt-0.5">
+                        <div className="min-w-0 truncate text-[11px] text-slate-500">
+                          รหัสจอง: <span className="text-xs font-bold text-slate-900">{b.bookingNumber || b.id}</span>
+                        </div>
+                        <span className="inline-flex h-9 shrink-0 items-center gap-1 rounded-xl bg-gradient-to-b from-[#3b56ff] via-[#2741fa] to-[#1a31d6] px-4 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_6px_14px_rgba(39,65,250,0.32)] transition hover:brightness-105 active:translate-y-[1px]">
+                          <span>ดูรายละเอียด</span>
+                          <ChevronRight className="size-3.5" />
+                        </span>
+                      </div>
                     </div>
                   </Link>
                 );
