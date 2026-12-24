@@ -5,6 +5,7 @@ import { equal } from "../platform/crypto";
 import { requirePermission as permit } from "../platform/permissions";
 import { fail } from "../platform/query";
 import type { User } from "../platform/service";
+import { qrScanEnabled } from "./options";
 
 // repair CR-094 (owner 2026-12-18, replaces the CR-036 `{FRONTEND_URL}/q/{code}` label): an asset QR holds no link, only
 // `BAM1.<asset code>.<signature>` — a phone's own camera shows plain text, and nobody without the key can make a label
@@ -35,9 +36,10 @@ export function verifyAssetQr(payload: string): string | null {
   return equal(m[2], signature(m[1])) ? m[1] : null;
 }
 
-/** #65 GET /repair/qr?payload= — S16: the code of a scanned genuine label. 404 QR_INVALID otherwise. */
-export function resolveQr(u: User, url: URL) {
+/** #65 GET /repair/qr?payload= — S16: the code of a scanned genuine label. 404 QR_INVALID otherwise; CR-097: 409 QR_SCAN_DISABLED while the switch is off. */
+export async function resolveQr(u: User, url: URL) {
   permit(u.permissions, "repair.ticket.report");
+  if (!(await qrScanEnabled())) fail("QR_SCAN_DISABLED", "conflict");
   const code = verifyAssetQr((url.searchParams.get("payload") ?? "").slice(0, 200));
   if (!code) fail("QR_INVALID", "not_found");
   return { code };

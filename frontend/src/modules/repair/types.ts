@@ -716,6 +716,7 @@ export type RepairErrorCode =
   | "NOT_TEAM_WORKING"
   | "ASSET_NOT_FOUND"
   | "QR_INVALID" // CR-094 #65
+  | "QR_SCAN_DISABLED" // CR-097 #65: settings turned สแกน QR off
   | "ASSET_CODE_TAKEN"
   | "ASSET_CODE_LOCKED"
   | "POINT_OUTSIDE_ROOM"
@@ -729,9 +730,10 @@ export type FieldCode = "REQUIRED" | "TOO_LONG" | "MIN_ITEMS" | "MAX_ITEMS" | "I
 
 /** CR-091: + `custom` (with from / to) and `month` with any `month` (YYYY-MM). */
 export type DashboardPeriod = import("@/lib/dashboard-period").DashboardPeriodKey;
-/** Query of #44: '' / undefined = all. `responsible`: 'in_house' · 'outside' (contractor / CPO) · a technician's user id. CR-076 `source`: 'technician' · 'team' (team-handled, F04). */
+/** Query of #44: '' / undefined = all. CR-096: `adminId` = the job's Admin ผู้ดูแล; `workBy`: 'in_house' · 'outside' (contractor / CPO). CR-076 `source`: 'technician' · 'team' (team-handled, F04). */
 export type DashboardSource = "technician" | "team";
-export type DashboardQuery = { period?: DashboardPeriod; month?: string; from?: string; to?: string; buildingId?: string; floorId?: string; categoryId?: string; responsible?: string; source?: DashboardSource };
+export type DashboardWorkBy = "in_house" | "outside";
+export type DashboardQuery = { period?: DashboardPeriod; month?: string; from?: string; to?: string; buildingId?: string; floorId?: string; categoryId?: string; adminId?: string; workBy?: DashboardWorkBy; source?: DashboardSource };
 export type DashboardRank = { count: number; share: number };
 export type DashboardWatchItem = {
   id: string; ticketNo: string; title: string;
@@ -760,12 +762,16 @@ export type SlaDashboard = {
     teamHandled: number;
     /** CR-076: เริ่มดำเนินการภายใน 24 ชม. of the report; average hours to start. */
     response: { met: number; measured: number; averageHours: number | null };
-    /** Not closed, now. */
+    /** CR-096: reported in the period and not closed now. */
     open: number; oldestOpenDays: number | null;
     /** Not ซ่อมเสร็จ and past the expected date (SLA). */
     overdueOpen: number;
+    /** CR-096 เลื่อนแผน: open tickets whose expected date was moved at least once. */
+    rescheduledOpen: number;
     /** Reported in the period and closed. */
     closed: number; autoClosed: number;
+    /** CR-096 เลื่อนแผน: closed tickets whose expected date was moved at least once. */
+    rescheduledClosed: number;
     /** ปิดงานตามแผน: ซ่อมเสร็จ on or before the expected date. */
     resolution: { met: number; measured: number };
   };
@@ -792,6 +798,7 @@ export type SlaDashboard = {
     buildings: { id: string; name: string }[];
     floors: { id: string; name: string; buildingId: string }[];
     categories: { id: string; name: string }[];
-    technicians: { id: string; name: string }[];
+    /** CR-096: every Admin (the ผู้รับผิดชอบ filter = Admin ผู้ดูแล). */
+    admins: { id: string; name: string }[];
   };
 };

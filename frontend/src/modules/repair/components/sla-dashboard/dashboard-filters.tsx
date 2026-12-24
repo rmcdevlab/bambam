@@ -1,7 +1,7 @@
 "use client";
 
 import { forwardRef, useId, useState, type ComponentProps, type ReactNode } from "react";
-import { Building2, Calendar, ChevronDown, ChevronLeft, ChevronRight, Layers, LayoutGrid, UserRound, UsersRound, X, type LucideIcon } from "lucide-react";
+import { Building2, Calendar, ChevronDown, ChevronLeft, ChevronRight, HardHat, Layers, LayoutGrid, UserCog, UsersRound, X, type LucideIcon } from "lucide-react";
 import { OptionList, SEARCH_THRESHOLD, type PickerOption } from "@/components/shared/picker";
 import { SegmentedControl } from "@/components/shared/segmented-control";
 import { useIsDesktop } from "@/components/shared/use-media-query";
@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { FIRST_YEAR, MONTHS_TH, PERIOD_PRESETS, periodLabel, rangeError, type PeriodQuery } from "@/lib/dashboard-period";
 import { cn } from "@/lib/utils";
-import type { DashboardQuery, DashboardSource, SlaDashboard } from "../../types";
+import type { DashboardQuery, DashboardSource, DashboardWorkBy, SlaDashboard } from "../../types";
 
 // Owner 2026-12-11: the dashboard filters are no longer a row of dropdown pills. One filter bar:
 // ช่วงเวลา + การแก้ไข on top · อาคาร / ชั้น / ประเภทงาน / ผู้รับผิดชอบ as labelled scope fields (label over value) that open
@@ -20,9 +20,12 @@ import type { DashboardQuery, DashboardSource, SlaDashboard } from "../../types"
 // place, disabled until an อาคาร is picked.
 // repair CR-091 (owner 2026-12-18): ช่วงเวลา is a field of the same kind (was a 5-choice segmented control). It opens
 // ช่วงด่วน (the 5 presets) · รายเดือน (any month, year stepper) · กำหนดช่วงวันที่ (from – to, ≤ today, ≤ 366 days).
+// CR-096 (owner 2026-12-24): ผู้รับผิดชอบ lists the Admins (the job's Admin ผู้ดูแล; was technicians + company / outside),
+// and ประเภทช่าง is its own field (ช่างของบริษัท / ช่างภายนอก, contractor or CPO).
 
 const SOURCES = [{ value: "all", label: "ทั้งหมด" }, { value: "technician", label: "ส่งช่าง" }, { value: "team", label: "ทีมแก้เอง" }];
 const ALL = "all";
+const WORK_BY = [{ value: ALL, label: "ทุกประเภท" }, { value: "in_house", label: "ช่างของบริษัท" }, { value: "outside", label: "ช่างภายนอก / CPO" }];
 
 /** Bangkok today as YYYY-MM-DD. */
 export const bangkokToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date());
@@ -39,7 +42,7 @@ export function DashboardFilters({ data, query, set }: { data: SlaDashboard | nu
           onValueChange={(v) => set({ source: v === ALL ? undefined : (v as DashboardSource) })} className="max-sm:w-full" itemClassName="sm:flex-none sm:px-4" />
       </FilterGroup>
     </div>
-    <div className="grid grid-cols-2 gap-2 p-2.5 sm:p-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 p-2.5 sm:p-3 lg:grid-cols-5">
       <ScopeField icon={Building2} label="อาคาร" value={query.buildingId ?? ALL} defaultValue={ALL}
         options={[{ value: ALL, label: "ทุกอาคาร" }, ...(f?.buildings.map((b) => ({ value: b.id, label: b.name })) ?? [])]}
         onValueChange={(v) => set({ buildingId: v === ALL ? undefined : v, floorId: undefined })} searchPlaceholder="ค้นหาอาคาร" emptyText="ไม่พบอาคารที่ค้นหา" />
@@ -51,10 +54,11 @@ export function DashboardFilters({ data, query, set }: { data: SlaDashboard | nu
       <ScopeField icon={LayoutGrid} label="ประเภทงาน" value={query.categoryId ?? ALL} defaultValue={ALL}
         options={[{ value: ALL, label: "ทุกประเภท" }, ...(f?.categories.map((c) => ({ value: c.id, label: c.name })) ?? [])]}
         onValueChange={(v) => set({ categoryId: v === ALL ? undefined : v })} searchPlaceholder="ค้นหาประเภทงาน" emptyText="ไม่พบประเภทงานที่ค้นหา" />
-      <ScopeField icon={UserRound} label="ผู้รับผิดชอบ" value={query.responsible ?? ALL} defaultValue={ALL}
-        options={[{ value: ALL, label: "ทั้งหมด" }, { value: "in_house", label: "ช่างของบริษัท" }, { value: "outside", label: "ช่างภายนอก / CPO" },
-          ...(f?.technicians.map((t) => ({ value: t.id, label: t.name })) ?? [])]}
-        onValueChange={(v) => set({ responsible: v === ALL ? undefined : v })} searchPlaceholder="ค้นหาชื่อช่าง" emptyText="ไม่พบผู้รับผิดชอบที่ค้นหา" />
+      <ScopeField icon={UserCog} label="ผู้รับผิดชอบ" value={query.adminId ?? ALL} defaultValue={ALL}
+        options={[{ value: ALL, label: "Admin ทุกคน" }, ...(f?.admins.map((a) => ({ value: a.id, label: a.name })) ?? [])]}
+        onValueChange={(v) => set({ adminId: v === ALL ? undefined : v })} searchPlaceholder="ค้นหาชื่อ Admin" emptyText="ไม่พบ Admin ที่ค้นหา" />
+      <ScopeField icon={HardHat} label="ประเภทช่าง" value={query.workBy ?? ALL} defaultValue={ALL} options={WORK_BY} className="max-lg:col-span-2"
+        onValueChange={(v) => set({ workBy: v === ALL ? undefined : (v as DashboardWorkBy) })} searchPlaceholder="ค้นหาประเภทช่าง" emptyText="ไม่พบประเภทช่างที่ค้นหา" />
     </div>
   </section>;
 }
@@ -113,8 +117,8 @@ function FieldPopup({ desktop, open, setOpen, trigger, title, description, showD
 }
 
 /** A scope filter: opens the option list (popover / bottom sheet). Active = tinted + clear. */
-function ScopeField({ icon, label, value, defaultValue, options, onValueChange, disabledText, context, searchPlaceholder, emptyText }: {
-  icon: LucideIcon; label: string; value: string; defaultValue: string; options: PickerOption[]; onValueChange: (v: string) => void;
+function ScopeField({ icon, label, value, defaultValue, options, onValueChange, disabledText, context, searchPlaceholder, emptyText, className }: {
+  icon: LucideIcon; label: string; value: string; defaultValue: string; options: PickerOption[]; onValueChange: (v: string) => void; className?: string;
   /** Set = the field is disabled and shows this instead of a value. */
   disabledText?: string; context?: string; searchPlaceholder: string; emptyText: string;
 }) {
@@ -131,7 +135,7 @@ function ScopeField({ icon, label, value, defaultValue, options, onValueChange, 
     aria-haspopup={desktop ? "listbox" : "dialog"} aria-expanded={open} aria-controls={listId} aria-label={`${label}: ${disabledText ?? current?.label ?? ""}`}
     onClick={desktop ? undefined : () => setOpen(true)} className={cn(active && "pr-11 [&>svg:last-child]:hidden")} />;
 
-  return <div className="relative min-w-0">
+  return <div className={cn("relative min-w-0", className)}>
     <FieldPopup desktop={desktop} open={open} setOpen={setOpen} trigger={trigger} title={label} description={context ?? `กรองแดชบอร์ดตาม${label}`} showDescription={!!context}>
       <OptionList listId={listId} options={options} value={value} onPick={pick} searchable={searchable} size={desktop ? "menu" : "sheet"}
         label={label} searchPlaceholder={searchPlaceholder} emptyText={emptyText} />

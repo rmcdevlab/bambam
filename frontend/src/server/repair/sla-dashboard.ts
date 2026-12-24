@@ -10,8 +10,9 @@ import { FIRST_YEAR, MAX_RANGE_DAYS, MONTHS_TH, PERIOD_KEYS, isDay, isMonth, ran
 
 // repair CR-074: GET /repair/dashboard — แดชบอร์ด (mockup `ui/mockups/dashboard-sla.html`). Everyone who sees S11
 // (`repair.ticket.view_all` + manages or works tickets, `seesRepairQueue`). Every figure comes from one ticket read
-// (`repair.DashboardTickets`) with the place / category / responsible filters applied; the period filter applies to the
-// "reported in the period" figures, the open-work figures are as of now.
+// (`repair.DashboardTickets`) with the place / category / Admin / repairer filters applied; the period filter applies to the
+// "reported in the period" figures. CR-096 (owner 2026-12-24): the open-work figures (งานคงค้าง, steps, aging, watch) are
+// the tickets reported in the period that are still open now — a month without reports shows no open work.
 //
 // Definitions (CR-076, owner 2026-12-09):
 //  * SLA = the expected date T the technician set (`expected_done_on`). เลยกำหนด = not ซ่อมเสร็จ and T < today;
@@ -81,8 +82,9 @@ export async function dashboard(u: User, url: URL) {
   if (!["repair.ticket.close_any", "repair.ticket.handover_any", "repair.overview.view", "repair.ticket.work"].some((p) => can(u, p))) fail("FORBIDDEN", "forbidden");
   const q = url.searchParams, period = (PERIODS as readonly string[]).includes(q.get("period") ?? "") ? (q.get("period") as Period) : "30d";
   const optional = (name: string) => (q.get(name) ? uuid(q.get(name), name) : null);
-  const responsible = q.get("responsible") ?? "";
-  if (responsible && responsible !== "in_house" && responsible !== "outside") uuid(responsible, "responsible");
+  // CR-096: ผู้รับผิดชอบ = the job's Admin ผู้ดูแล (`adminId`); ประเภทช่าง = `workBy` in_house · outside (contractor / CPO).
+  const workBy = q.get("workBy") ?? "";
+  if (workBy && workBy !== "in_house" && workBy !== "outside") invalid({ workBy: "INVALID" });
   const source = q.get("source") ?? "";
   if (source && source !== "technician" && source !== "team") invalid({ source: "INVALID" });
   const now = new Date(), today = bangkokDate(now), w = window(period, today, q);
@@ -90,14 +92,15 @@ export async function dashboard(u: User, url: URL) {
   const [ty, tm] = w.to.split("-").map(Number);
   const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(Date.UTC(ty, tm - 1 - (5 - i), 1)); return d.toISOString().slice(0, 7); });
   const since = start([w.prevFrom, `${months[0]}-01`].sort()[0]);
-  const [tickets, buildings, floors, categories, technicians, off] = await Promise.all([
-    rows("repair.DashboardTickets", { since, building_id: optional("buildingId"), floor_id: optional("floorId"), category_id: optional("categoryId"), responsible, source }),
-    rows("repair.ListActiveBuildings"), rows("repair.ListActiveFloors"), rows("repair.AdminListCategories"), rows("repair.ListTechnicians"), holidays(),
+  const [tickets, buildings, floors, categories, admins, off] = await Promise.all([
+    rows("repair.DashboardTickets", { since, building_id: optional("buildingId"), floor_id: optional("floorId"), category_id: optional("categoryId"), admin_owner: optional("adminId"), work_by: workBy, source }),
+    rows("repair.ListActiveBuildings"), rows("repair.ListActiveFloors"), rows("repair.AdminListCategories"), rows("repair.ListAdmins"), holidays(),
   ]);
   const created = (t: Row) => bangkokDate(new Date(t.created_at));
   const inPeriod = tickets.filter((t) => { const d = created(t); return d >= w.from && d <= w.to; });
   const prev = tickets.filter((t) => { const d = created(t); return d >= w.prevFrom && d <= w.prevTo; });
-  const open = tickets.filter((t) => t.status !== "closed");
+  const open = inPeriod.filter((t) => t.status !== "closed"); // CR-096: reported in the period, still open
+  const rescheduled = (list: Row[]) => list.filter((t) => Number(t.reschedule_count) > 0).length; // CR-096 เลื่อนแผน
   const working = open.filter((t) => t.status === "in_progress");
 
   // CR-079: a team job still open (team_working) is a team job too.
@@ -190,7 +193,8 @@ export async function dashboard(u: User, url: URL) {
       reported: inPeriod.length, reportedPrev: prev.length, teamHandled: inPeriod.filter(team).length,
       response: { met: responseMet, measured: responseMeasured, averageHours: started ? Math.round((startHours / started) * 10) / 10 : null },
       open: open.length, oldestOpenDays: oldest ? Math.floor((now.getTime() - time(oldest)) / DAY) : null, overdueOpen: overdue.length,
-      closed: closed.length, autoClosed: closed.filter((t) => t.closed_reason === "auto_closed").length,
+      rescheduledOpen: rescheduled(open),
+      closed: closed.length, autoClosed: closed.filter((t) => t.closed_reason === "auto_closed").length, rescheduledClosed: rescheduled(closed),
       resolution: { met: resolutionMet, measured: resolutionMeasured },
     },
     trend: months.map((m) => {
@@ -228,7 +232,7 @@ export async function dashboard(u: User, url: URL) {
       buildings: buildings.map((b) => ({ id: b.id, name: b.name })),
       floors: floors.map((f) => ({ id: f.id, name: f.name, buildingId: f.building_id })),
       categories: categories.filter((c) => c.is_active).map((c) => ({ id: c.id, name: c.name })),
-      technicians: technicians.map((t) => ({ id: t.id, name: t.name })),
+      admins: admins.map((a) => ({ id: a.id, name: a.name })), // CR-096
     },
   };
 }

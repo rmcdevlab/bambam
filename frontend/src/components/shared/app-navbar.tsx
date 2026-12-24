@@ -121,7 +121,7 @@ export function AppNavbar({ me }: { me: Me }) {
   );
 }
 
-type Tab = { key: string; label: string; href: string; icon: LucideIcon; active: boolean; raised?: boolean };
+type Tab = { key: string; label: string; href: string; icon: LucideIcon; active: boolean; raised?: boolean; disabled?: boolean };
 
 /**
  * Phone / tablet tab bar (repair CR-040): icon in a pill over the label, like a native app. Fixed to the bottom.
@@ -131,6 +131,8 @@ type Tab = { key: string; label: string; href: string; icon: LucideIcon; active:
  * same number of tabs on each side. The bar holds หน้าแรก + the services only (2 or 4 tabs); แดชบอร์ด moved to the top
  * bar on phones / tablets. A role with an odd number of services (custom roles) gets an empty column at the end, so
  * widths and the centre still hold.
+ * repair CR-097 (owner 2026-12-24): settings ตั้งค่างานซ่อม can turn สแกน QR off (`me.features.qrScan`); it then stays in
+ * its place, greyed, and cannot be pressed.
  */
 export function AppBottomNav({ me }: { me: Me }) {
   const pathname = usePathname();
@@ -144,7 +146,8 @@ export function AppBottomNav({ me }: { me: Me }) {
   ];
   if (scan) {
     if (tabs.length % 2) tabs.push(null); // keep both sides even
-    tabs.splice(tabs.length / 2, 0, { key: "scan", label: "สแกน QR", href: "/repair/scan", icon: QrCode, active: within(pathname, "/repair/scan"), raised: true });
+    tabs.splice(tabs.length / 2, 0, { key: "scan", label: "สแกน QR", href: "/repair/scan", icon: QrCode, active: within(pathname, "/repair/scan"), raised: true,
+      disabled: me.features?.qrScan === false });
   }
   return (
     <nav
@@ -161,7 +164,19 @@ export function AppBottomNav({ me }: { me: Me }) {
   );
 }
 
-function TabLink({ tab: { label, href, icon: Icon, active, raised } }: { tab: Tab }) {
+function TabLink({ tab: { label, href, icon: Icon, active, raised, disabled } }: { tab: Tab }) {
+  if (disabled) {
+    // CR-097: switched off in settings — same place and shape, muted, not a link.
+    return (
+      <button type="button" disabled aria-label={`${label} (ปิดใช้งานอยู่)`} title="ปิดใช้งานอยู่" data-testid="scan-disabled"
+        className="flex h-full w-full min-w-0 cursor-not-allowed flex-col items-center justify-center gap-1 rounded-lg">
+        <span className="-mt-6 grid size-14 place-items-center rounded-full bg-muted text-muted-foreground/70 ring-4 ring-card">
+          <Icon className="size-6.5" strokeWidth={2} aria-hidden />
+        </span>
+        <span className="max-w-full truncate px-0.5 text-[11.5px] leading-4 font-medium text-muted-foreground/70">{label}</span>
+      </button>
+    );
+  }
   return (
     <Link
       href={href}

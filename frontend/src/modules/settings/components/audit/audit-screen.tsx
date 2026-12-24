@@ -72,6 +72,7 @@ const FIELD_LABEL: Record<string, string> = {
   name: "ชื่อ", icon: "ไอคอน", description: "คำอธิบาย", sortOrder: "ลำดับ", code: "รหัส", room: "ห้อง", codePrefix: "รหัสนำหน้า",
   mount: "ตำแหน่งติดตั้ง", assetType: "ประเภท", priority: "ความเร่งด่วน", defaultPriority: "ความเร่งด่วนเริ่มต้น", areaTypes: "ประเภทพื้นที่", buildingType: "ประเภทอาคาร", buildingTypes: "ใช้กับประเภทอาคาร",
   sendBackEnabled: "ผู้แจ้งส่งกลับให้แก้ได้", // repair CR-066
+  qrScanEnabled: "สแกน QR แจ้งซ่อม", // repair CR-097
   day: "วันที่", // repair CR-095
 };
 

@@ -427,7 +427,13 @@ export type HolidayYear = { year: number; years: number[]; items: Holiday[] };
 export type SaveHolidayInput = { day: string; name: string; updatedAt?: string };
 
 /** repair CR-066 #60 / #61: ตั้งค่างานซ่อม — the send-back switch. `updatedAt` is sent back on save (VERSION_CONFLICT). */
-export type RepairOptions = { sendBackEnabled: boolean; updatedAt: string | null; updatedBy: PersonRef | null };
+/** repair CR-066 send-back switch; CR-097 สแกน QR switch (its own version `qrScanUpdatedAt`). */
+export type RepairOptions = {
+  sendBackEnabled: boolean; updatedAt: string | null; updatedBy: PersonRef | null;
+  qrScanEnabled: boolean; qrScanUpdatedAt: string | null; qrScanUpdatedBy: PersonRef | null;
+};
+/** #61 body: one switch at a time. */
+export type RepairOptionsSave = { sendBackEnabled: boolean; updatedAt: string | null } | { qrScanEnabled: boolean; qrScanUpdatedAt: string | null };
 
 /**
  * repair CR-067 #62 / #63: อีเมลแจ้งเตือน — on/off of each configurable cell (`"<group>.<relationship>"`, catalog in

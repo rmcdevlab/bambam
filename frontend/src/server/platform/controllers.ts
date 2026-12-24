@@ -8,8 +8,14 @@ import { ApiError } from "./errors";
 import { endpoint, ok } from "./http";
 import { listDemoUsers, me, resolveSession, resolveRequest, switchRole } from "./service";
 import { setSession } from "./auth";
+import { rows } from "./query";
 
-export const currentUser = endpoint(async request => ok(me((await resolveRequest(request)).user)));
+/** repair CR-097: system switches the UI needs on every page (platform.app_settings; missing row = on). */
+async function features() {
+  const r = (await rows("platform.GetAppSetting", { key: "repair.qr_scan_enabled" }))[0];
+  return { qrScan: r ? r.value !== false : true };
+}
+export const currentUser = endpoint(async request => ok({ ...me((await resolveRequest(request)).user), features: await features() }));
 function requireDev() {
   if (!config().roleSwitcher) throw new ApiError("not_found", "NOT_FOUND", "not found");
 }
@@ -28,7 +34,7 @@ export const roleSwitch = endpoint(async request => {
   try { body = await request.json(); } catch { throw invalid(); }
   if (!body || typeof body !== "object" || !("role" in body) || typeof body.role !== "string") throw invalid();
   const result = await switchRole(token!, body.role);
-  const response = ok(me(result.user)); setSession(response, result); return response;
+  const response = ok({ ...me(result.user), features: await features() }); setSession(response, result); return response;
 });
 export async function ready(request: NextRequest) {
   if (!equal(request.headers.get("authorization") ?? "", `Bearer ${config().SSO_CLIENT_SECRET}`)) return NextResponse.json({ ready: false }, { status: 401 });

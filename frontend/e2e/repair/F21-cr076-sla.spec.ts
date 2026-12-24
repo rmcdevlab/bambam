@@ -115,6 +115,25 @@ test.describe("CR-076 SLA = expected date", () => {
       expect((await dash("&source=team")).kpis).toMatchObject({ reported: 1, teamHandled: 1, open: 0 });
       expect((await dash("&source=technician")).kpis).toMatchObject({ reported: 2, teamHandled: 0 });
       expect((await admin.get(`${API}/dashboard?source=bad`)).status()).toBe(400);
+
+      // CR-096: เลื่อนแผน = the expected date moved from one date to another (late: −3 → −1; soon: date set once)
+      psql(`INSERT INTO repair.ticket_events (ticket_id, type, actor_id, data, created_at) VALUES
+        ('${late.id}', 'assessed', '${superId}', '{"expectedDoneOn":"${bangkokDay(-3)}","workBy":"in_house"}', now() - interval '2 minutes'),
+        ('${late.id}', 'assessment_changed', '${superId}', '{"expectedDoneOn":"${bangkokDay(-1)}","reason":"รออะไหล่"}', now() - interval '1 minute'),
+        ('${soon.id}', 'assessed', '${superId}', '{"expectedDoneOn":"${bangkokDay(1)}","workBy":"in_house"}', now() - interval '1 minute')`);
+      expect((await dash()).kpis).toMatchObject({ open: 2, rescheduledOpen: 1, rescheduledClosed: 0 });
+      // CR-096: ผู้รับผิดชอบ = the job's Admin ผู้ดูแล (owner Admin, else the category's Admins); ประเภทช่าง apart
+      expect(all.filters.admins.map((a: { id: string }) => a.id)).toContain(adminId);
+      expect(all.filters.technicians).toBeUndefined();
+      expect((await dash(`&adminId=${adminId}`)).kpis).toMatchObject({ reported: 2 });
+      expect((await dash(`&adminId=${superId}`)).kpis).toMatchObject({ reported: 0, open: 0 });
+      expect((await dash("&workBy=in_house")).kpis).toMatchObject({ reported: 2 });
+      expect((await dash("&workBy=outside")).kpis).toMatchObject({ reported: 0, open: 0 });
+      expect((await admin.get(`${API}/dashboard?workBy=bad`)).status()).toBe(400);
+      // CR-096: งานคงค้าง follows the period — a month without reports shows no open work
+      const prev = (await (await admin.get(`${API}/dashboard?categoryId=${category.id}&period=prev`)).json()).data;
+      expect(prev.kpis).toMatchObject({ reported: 0, open: 0, overdueOpen: 0, rescheduledOpen: 0 });
+      expect(prev.watch.items).toHaveLength(0);
     } finally {
       for (const id of ids) psql(`UPDATE repair.tickets SET status = 'closed', closed_reason = coalesce(closed_reason, 'admin_closed'), closed_at = coalesce(closed_at, now()), auto_close_at = NULL WHERE id = '${id}'`);
       await putCc(admin, category.id, []);

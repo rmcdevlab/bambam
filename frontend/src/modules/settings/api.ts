@@ -94,6 +94,7 @@ import type {
   UserQuery,
   UserSummary,
   RepairOptions,
+  RepairOptionsSave,
   EmailRules,
   EmailCc,
   SaveEmailCcInput,
@@ -447,7 +448,7 @@ async function mockWrite<T>(fn: () => T, perm: PermissionKey = PERM.settingsRole
 
 // ---- repair CR-066 #60 / #61 ตั้งค่างานซ่อม (send-back switch) ----
 
-let mockRepairOptions: RepairOptions = { sendBackEnabled: true, updatedAt: "2026-12-07T03:00:00Z", updatedBy: null };
+let mockRepairOptions: RepairOptions = { sendBackEnabled: true, updatedAt: "2026-12-07T03:00:00Z", updatedBy: null, qrScanEnabled: false, qrScanUpdatedAt: "2026-12-24T03:00:00Z", qrScanUpdatedBy: null };
 
 /** #60 GET /settings/repair-options (`settings.repair_options.manage`). */
 export async function getRepairOptions(): Promise<RepairOptions> {
@@ -455,9 +456,11 @@ export async function getRepairOptions(): Promise<RepairOptions> {
   return http.get<RepairOptions>(`${BASE}/repair-options`);
 }
 
-/** #61 PUT /settings/repair-options. Errors: VALIDATION_FAILED, VERSION_CONFLICT. */
-export async function saveRepairOptions(req: { sendBackEnabled: boolean; updatedAt: string | null }): Promise<RepairOptions> {
-  if (env.useMocks) return mockWrite(() => (mockRepairOptions = { sendBackEnabled: req.sendBackEnabled, updatedAt: new Date().toISOString(), updatedBy: mockActor() }), PERM.settingsRepairOptions);
+/** #61 PUT /settings/repair-options — one switch per call (CR-097). Errors: VALIDATION_FAILED, VERSION_CONFLICT. */
+export async function saveRepairOptions(req: RepairOptionsSave): Promise<RepairOptions> {
+  if (env.useMocks) return mockWrite(() => (mockRepairOptions = "qrScanEnabled" in req
+    ? { ...mockRepairOptions, qrScanEnabled: req.qrScanEnabled, qrScanUpdatedAt: new Date().toISOString(), qrScanUpdatedBy: mockActor() }
+    : { ...mockRepairOptions, sendBackEnabled: req.sendBackEnabled, updatedAt: new Date().toISOString(), updatedBy: mockActor() }), PERM.settingsRepairOptions);
   return http.put<RepairOptions>(`${BASE}/repair-options`, req);
 }
 

@@ -42,6 +42,8 @@ export type Me = {
    * `viewing` = a lower role is active; `realRoleName` labels the way back.
    */
   aokRoleSwitch?: { viewing: boolean; realRoleName: string };
+  /** repair CR-097: system switches. `qrScan` false = settings ตั้งค่างานซ่อม turned สแกน QR off (absent = on, e.g. an older server). */
+  features?: { qrScan: boolean };
 };
 
 /** P2 GET /api/v1/dev/demo-users item — one per role in role order. */

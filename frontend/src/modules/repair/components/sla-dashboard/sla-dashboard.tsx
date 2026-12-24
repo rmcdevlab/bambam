@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
-  ArrowRight, Building2, CalendarCheck, CalendarClock, ChartColumn, ChartPie, CircleCheck, ClipboardList, Clock3, Download, HardHat,
+  ArrowRight, Building2, CalendarCheck, CalendarClock, CalendarSync, ChartColumn, ChartPie, CircleCheck, ClipboardList, Clock3, Download, HardHat,
   Hourglass, Info, LayoutGrid, ListChecks, MapPin, RotateCw, Star, Stethoscope, Table2, Target, Timer, TrendingUp, TriangleAlert,
 } from "lucide-react";
 import { useCurrentUser } from "@/components/shared/me-provider";
@@ -151,6 +151,16 @@ function Metric({ icon: Icon, label, value, unit, foot, meter, tone }: {
   </div>;
 }
 
+/** CR-096 เลื่อนแผน: how many of the card's jobs had their expected date moved (at least once), as a row under the figures. */
+function RescheduledRow({ count, of, ofLabel }: { count: number; of: number; ofLabel: string }) {
+  return <p className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t px-4.5 py-2.75 text-[13px] leading-5">
+    <CalendarSync className="size-3.75 shrink-0 text-muted-foreground" aria-hidden />
+    <span className="text-muted-foreground">เลื่อนแผน</span>
+    <b className="font-semibold tabular-nums">{count} งาน</b>
+    {of > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{pctText(count, of)} ของ{ofLabel}</span>}
+  </p>;
+}
+
 const Metrics = ({ children, cols }: { children: ReactNode; cols: 2 | 3 }) =>
   <div className={cn("grid gap-y-0 pt-0.5 pb-4.5", cols === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2")}>{children}</div>;
 
@@ -185,20 +195,23 @@ function Kpis({ data }: { data: SlaDashboard }) {
           meter={k.response.measured ? pctNum(k.response.met, k.response.measured) : undefined} />
       </Metrics>
     </Panel>
-    <Panel id="kpi-open" icon={Hourglass} tone="attention" title="งานคงค้าง" sub="ยังไม่ปิดงาน ณ วันนี้" end={<GoLink href={QUEUE} label="ดูงานคงค้าง" />}>
+    {/* CR-096: งานคงค้าง = reported in the period and still open (a month without reports has none) · + เลื่อนแผน */}
+    <Panel id="kpi-open" icon={Hourglass} tone="attention" title="งานคงค้าง" sub={`งานที่แจ้งใน${gap(data.period.label)} ที่ยังไม่ปิดงาน`} className="flex flex-col" end={<GoLink href={QUEUE} label="ดูงานคงค้าง" />}>
       <Metrics cols={2}>
         <Metric label="จำนวนงาน" value={k.open} unit="งาน" foot={k.oldestOpenDays === null ? "ไม่มีงานคงค้าง" : `เก่าสุด ${k.oldestOpenDays < 1 ? "วันนี้" : `${k.oldestOpenDays} วัน`}`} />
         <Metric icon={TriangleAlert} label="เลยวันที่คาดว่าจะเสร็จ" tone="attention" value={k.overdueOpen} unit="งาน"
           foot={k.open ? <span className="inline-flex h-5.5 items-center rounded-full bg-attention/10 px-2 font-semibold text-attention">{pctText(k.overdueOpen, k.open)} ของงานคงค้าง</span> : undefined} />
       </Metrics>
+      <RescheduledRow count={k.rescheduledOpen} of={k.open} ofLabel="งานคงค้าง" />
     </Panel>
-    <Panel id="kpi-closed" icon={CircleCheck} tone="success" title="งานปิดแล้ว" sub={`งานที่แจ้งใน${gap(data.period.label)} ที่ปิดงานแล้ว`} className="md:col-span-2 xl:col-span-1" end={<GoLink href={`${QUEUE}?status=closed`} label="ดูงานปิดแล้ว" />}>
+    <Panel id="kpi-closed" icon={CircleCheck} tone="success" title="งานปิดแล้ว" sub={`งานที่แจ้งใน${gap(data.period.label)} ที่ปิดงานแล้ว`} className="flex flex-col md:col-span-2 xl:col-span-1" end={<GoLink href={`${QUEUE}?status=closed`} label="ดูงานปิดแล้ว" />}>
       <Metrics cols={3}>
         <Metric label="จำนวนงาน" value={k.closed} unit="งาน" />
         <Metric icon={Target} label="อัตราการปิดงาน" tone="success" value={pctText(k.closed, k.reported)} meter={k.reported ? pctNum(k.closed, k.reported) : undefined} foot={`${k.closed} จาก ${k.reported} งาน`} />
         <Metric icon={CalendarCheck} label="ปิดงานตามแผน" tone="success" value={pctText(k.resolution.met, k.resolution.measured)}
           meter={k.resolution.measured ? pctNum(k.resolution.met, k.resolution.measured) : undefined} foot={`เสร็จภายในวันที่คาดว่าจะเสร็จ · ${of(k.resolution)}`} />
       </Metrics>
+      <RescheduledRow count={k.rescheduledClosed} of={k.closed} ofLabel="งานปิดแล้ว" />
     </Panel>
   </section>;
 }
@@ -490,7 +503,8 @@ function exportCsv(d: SlaDashboard) {
     [], ["ตัวชี้วัด", "ค่า"],
     ["งานแจ้งทั้งหมด", k.reported], ["ทีมแก้เอง", k.teamHandled], ["รับเคสภายใน 24 ชม. ทำการ", pctText(k.response.met, k.response.measured)],
     ["เวลาเริ่มดำเนินการเฉลี่ย (ชม.)", k.response.averageHours ?? "—"],
-    ["งานคงค้าง", k.open], ["เลยวันที่คาดว่าจะเสร็จ", k.overdueOpen], ["งานปิดแล้ว", k.closed], ["ปิดอัตโนมัติ", k.autoClosed],
+    ["งานคงค้าง", k.open], ["เลยวันที่คาดว่าจะเสร็จ", k.overdueOpen], ["งานคงค้างที่เลื่อนแผน", k.rescheduledOpen],
+    ["งานปิดแล้ว", k.closed], ["ปิดอัตโนมัติ", k.autoClosed], ["งานปิดแล้วที่เลื่อนแผน", k.rescheduledClosed],
     ["อัตราการปิดงาน", pctText(k.closed, k.reported)], ["ปิดงานตามแผน (ภายในวันที่คาดว่าจะเสร็จ)", pctText(k.resolution.met, k.resolution.measured)],
     ["คะแนนความพึงพอใจเฉลี่ย", d.rating.average ?? "—"],
     [], ["โซนที่แจ้งซ่อมมากที่สุด"], ["อาคาร", "ชั้น", "จำนวน", "สัดส่วน %", "ห้องที่แจ้งบ่อย"],

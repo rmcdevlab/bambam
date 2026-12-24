@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { AlertCircle, ArrowLeft, Keyboard, Loader2, QrCode, Search } from "lucide-react";
 import { MascotPanel } from "@/components/shared/mascot";
 import { useCurrentUser } from "@/components/shared/me-provider";
-import { ForbiddenState } from "@/components/shared/states";
+import { EmptyState, ForbiddenState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -21,7 +21,8 @@ import { assetFormPath, createQrDecoder, looksLikeAssetQr, useCanScanInApp } fro
 // S16 สแกน QR แจ้งซ่อม (docs/modules/repair/ui/screens/S16-scan-qr.md, F13-B, CR-036). Phones (coarse pointer +
 // camera API): full-screen camera that reads only signed BAMBAM labels (CR-094: `BAM1.<code>.<sig>`, confirmed by
 // #65) and opens S03 prefilled — S03 handles "not found". Every other device: the manual-code card. Manual codes are
-// looked up (#25).
+// looked up (#25). CR-097 (owner 2026-12-24): while settings ตั้งค่างานซ่อม has สแกน QR off, phones get a notice instead of the
+// camera (the tab bar button is greyed too; #65 answers 409 QR_SCAN_DISABLED). The desktop manual-code card is unchanged.
 
 const NOT_BAMBAM = "QR นี้ไม่ใช่ของ BAMBAM";
 const SCAN_EVERY_MS = 200;
@@ -41,7 +42,16 @@ export function ScanQrScreen() {
   const inApp = useCanScanInApp();
   if (!canReport(me)) return <ForbiddenState reason={REPORT_FORBIDDEN} action={{ label: "ไปที่งานซ่อม", href: repairHome(me) }} />;
   if (!hydrated) return null;
+  if (inApp && me.features?.qrScan === false) return <ScanOff home={repairHome(me)} />;
   return inApp ? <CameraScan /> : <DesktopScan />;
+}
+
+function ScanOff({ home }: { home: string }) {
+  return <div className="mx-auto max-w-xl py-4">
+    <EmptyState title="ปิดการสแกน QR ชั่วคราว" hint="ตอนนี้ยังสแกน QR แจ้งซ่อมไม่ได้ แจ้งซ่อมด้วยการเลือกสถานที่และอุปกรณ์ได้ตามปกติ"
+      action={<Button asChild variant="secondary" className="h-11"><Link href="/repair/new">แจ้งซ่อม</Link></Button>} />
+    <p className="mt-3 text-center text-sm"><Link href={home} className="text-primary underline underline-offset-3">กลับไปงานซ่อม</Link></p>
+  </div>;
 }
 
 function CameraScan() {
@@ -100,6 +110,7 @@ function CameraScan() {
             } catch (err) {
               if (!active) return;
               if (errorCode(err) === "QR_INVALID") refused.add(text); // asked once per label, not every frame
+              else if (errorCode(err) === "QR_SCAN_DISABLED") message = "ปิดการสแกน QR ชั่วคราว"; // CR-097: switched off meanwhile
               else message = GENERIC_ERROR;
             }
           }

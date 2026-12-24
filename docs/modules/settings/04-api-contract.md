@@ -161,6 +161,7 @@ Send only the fields that change plus `updatedAt`. `isActive` alone = (de)activa
 ## Stage 1 — roles become data, permissions, Superadmin entry
 
 ### P1 GET /api/v1/me (changed)
+(repair CR-097) + `"features": { "qrScan": true }` — system switches the UI needs on every page (`qrScan` false = สแกน QR turned off on ตั้งค่างานซ่อม; absent = on).
 ```json
 { "data": {
   "id": "9a1c…", "employeeCode": "EMP0105", "name": "ณัฐพล อินทรวงศ์", "position": "เจ้าหน้าที่ระบบ",
@@ -486,9 +487,11 @@ Request `{ "userIds": ["e7…"] }` (0…50, distinct) → 200 same body as #58. 
 
 ### 60. GET /api/v1/settings/repair-options (repair CR-066) → `{ "data": { "sendBackEnabled": true, "updatedAt": "…" | null, "updatedBy": <PersonRef> | null } }`
 `settings.repair_options.manage` (default `admin`, `super_admin`). Page ตั้งค่างานซ่อม (`/settings/repair-options`, menu การให้บริการ).
+(repair CR-097) + `"qrScanEnabled": false, "qrScanUpdatedAt": "…" | null, "qrScanUpdatedBy": <PersonRef> | null` — switch สแกน QR แจ้งซ่อม (`repair.qr_scan_enabled`, missing row = on; migration 20261224000001 stores off).
 
 ### 61. PUT /api/v1/settings/repair-options (repair CR-066) — `{ "sendBackEnabled": false, "updatedAt": "…" }` → 200 as #60
 400 `sendBackEnabled: REQUIRED | INVALID` (boolean) · 409 `VERSION_CONFLICT` (stale `updatedAt`). A real change is audited: action `update`, entity `repair_option`, `changes: [{ field: "sendBackEnabled", before: "เปิด", after: "ปิด" }]`.
+(repair CR-097) One switch per call: `{ "qrScanEnabled": false, "qrScanUpdatedAt": "…" }` → 200 as #60 · 400 `qrScanEnabled: INVALID` · 409 `VERSION_CONFLICT` (stale `qrScanUpdatedAt`) · audited with field `qrScanEnabled`.
 
 ### 62. GET /api/v1/settings/email-rules (repair CR-067) → `{ "data": { "cells": { "progress.subscriber": true, … }, "noOwnerFallback": "all_admins" | "none", "sendBackEnabled": true, "updatedAt": "…" | null, "updatedBy": <PersonRef> | null } }`
 `settings.repair_options.manage`. `cells` = every configurable cell `"<group>.<relationship>"` (catalog, labels, locked / not-allowed cells: `frontend/src/lib/repair-email-rules.ts`). No stored row → defaults (all on, `all_admins` = the CR-063 / CR-065 behaviour). Shown on ตั้งค่างานซ่อม → อีเมลแจ้งเตือน.
