@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { ArrowLeft, ArrowRight, MapPin, RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
+import { appPath } from "@/lib/app-path";
 import { BuildingEngine } from "@/modules/repair/components/dashboard/scene/engine";
 import { siteAnchor, type SiteBlockSpec } from "@/modules/repair/components/dashboard/scene/site";
 import { SIDE_CROSSING } from "@/modules/repair/components/dashboard/scene/site-ground";
@@ -595,6 +596,7 @@ export function ParkingMap3D({
               >
                 <div
                   className={`leopard-sprite ${crossingAnim.dir === "left" ? "scale-x-[-1]" : ""}`}
+                  style={{ backgroundImage: `url("${appPath("/brand/bam-leopard-walking.webp")}")` }}
                 />
               </div>
             </div>
@@ -603,7 +605,6 @@ export function ParkingMap3D({
             .leopard-sprite {
               width: 176px;
               height: 270px;
-              background-image: url("/brand/bam-leopard-walking.webp");
               background-repeat: no-repeat;
               background-size: 1232px auto;
               background-position: 0px 50%;
