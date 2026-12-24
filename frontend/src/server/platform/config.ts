@@ -34,6 +34,10 @@ const schema = z.object({
   // repair CR-094: key that signs asset QR labels (`BAM1.<code>.<sig>`). Unset → derived from APP_SESSION_SECRET (then
   // changing that secret makes every printed label unreadable). Changing it means reprinting every label.
   QR_SIGNING_SECRET: z.string().min(32).optional(),
+  // repair CR-095: Bank of Thailand API token (portal.api.bot.or.th, product "Financial Institutions' Holidays"), sent
+  // as the `Authorization` header by the weekly holiday import. Unset → no import (the calendar is edited by hand).
+  BOT_TOKEN: z.string().min(1).optional(),
+  BOT_HOLIDAYS_URL: z.string().url().default("https://gateway.api.bot.or.th/financial-institutions-holidays/"),
   // How often the in-process scheduler runs maintenance (auto-close, expired sessions, orphan photos). Nothing in it
   // needs minute precision; dev uses `1m` so a shortened auto-close window shows up quickly.
   MAINTENANCE_INTERVAL: z.string().default("10m"),

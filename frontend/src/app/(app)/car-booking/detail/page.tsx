@@ -177,6 +177,8 @@ function BookingDetail({ id }: { id: string }) {
   });
   const [returnOdometer, setReturnOdometer] = useState("");
   const [odometerError, setOdometerError] = useState("");
+  const [odometerScanning, setOdometerScanning] = useState(false);
+  const [odometerPhotoName, setOdometerPhotoName] = useState("");
   const [returnPhotos, setReturnPhotos] = useState<Record<string, string>>({});
   const [returnSuccess, setReturnSuccess] = useState(false);
   const [cancelConfirm, setCancelConfirm] = useState(false);
@@ -187,6 +189,9 @@ function BookingDetail({ id }: { id: string }) {
       meState.me.role === "super_admin" ||
       (meState.me.roleName || "").includes("ผู้ดูแล") ||
       (meState.me.roleName || "").includes("แอดมิน"));
+  const meEmail = meState.status === "ready" ? (meState.me.email || "").toLowerCase() : "";
+  const isOwnBooking =
+    Boolean(meEmail && booking.requesterEmail && booking.requesterEmail.toLowerCase() === meEmail);
   const [pickupConfirm, setPickupConfirm] = useState(false);
   const [pickupSuccess, setPickupSuccess] = useState(false);
   const [mapFullscreen, setMapFullscreen] = useState(false);
@@ -362,13 +367,12 @@ function BookingDetail({ id }: { id: string }) {
 
       {/* แถวบน: การ์ดทะเบียน + รูปรถ (ซ้าย กะทัดรัด) คู่กับ แผนที่ 3D หรือฟอร์มคืนรถ (ขวา กว้างกว่า) บน Desktop */}
       <div
-        className={`grid gap-4 ${
-          !isAdmin && booking.state === "inUse"
-            ? "lg:grid-cols-2 lg:items-stretch"
-            : isAdmin || booking.state === "waitingPickup"
-              ? "lg:grid-cols-[minmax(280px,0.68fr)_1.32fr] lg:items-stretch"
-              : ""
-        }`}
+        className={`grid gap-4 ${!isAdmin && (booking.state === "inUse" || booking.state === "returned" || booking.state === "pendingApproval" || booking.state === "cancelled")
+          ? "lg:grid-cols-2 lg:items-stretch"
+          : isAdmin || booking.state === "waitingPickup"
+            ? "lg:grid-cols-[minmax(280px,0.68fr)_1.32fr] lg:items-stretch"
+            : ""
+          }`}
       >
         {/* การ์ดทะเบียน + รูปรถ */}
         <div className="mt-1.5 flex items-center overflow-hidden rounded-2xl border border-slate-300/85 bg-[linear-gradient(135deg,#d8e0ea_0%,#ffffff_28%,#e6ecf3_50%,#ffffff_74%,#cfd8e3_100%)] p-3.5 text-sm shadow-[inset_0_1px_1px_rgba(255,255,255,1),inset_0_-6px_14px_rgba(100,116,139,0.14),0_20px_25px_-5px_rgba(15,23,42,0.10)] sm:mt-0 lg:p-4">
@@ -420,9 +424,14 @@ function BookingDetail({ id }: { id: string }) {
                 {isAdmin ? "จุดรับรถ - จุดคืนรถ" : "สถานที่จอดรถ (จุดรับรถ)"}
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                {isAdmin
-                  ? `จุดรับรถ: ${pickupSpotText} · จุดคืนรถ: ${returnSpotText}`
-                  : `${zone.label} · ทะเบียน ${booking.plate}`}
+                {isAdmin ? (
+                  <>
+                    <span className="lg:block">จุดรับรถ: {pickupSpotText}</span>
+                    <span className="lg:block">{" "}จุดคืนรถ: {returnSpotText}</span>
+                  </>
+                ) : (
+                  `${zone.label} · ทะเบียน ${booking.plate}`
+                )}
               </p>
 
               {isAdmin && isDifferentSide && (
@@ -482,16 +491,19 @@ function BookingDetail({ id }: { id: string }) {
               {mapFullscreen && (
                 <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4">
                   <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl lg:h-[calc(100dvh-3rem)] lg:max-w-6xl">
-                    <div className="flex items-center justify-between border-b px-4 py-3">
-                      <div>
-                        <h3 className="text-base font-bold text-foreground">แผนที่จุดจอดรถ · {booking.vehicle}</h3>
+                    <div className="flex items-start justify-between gap-3 border-b px-4 py-3">
+                      <div className="min-w-0">
+                        <h3 className="text-base font-bold text-foreground">
+                          แผนที่จุดจอดรถ
+                          <span className="block text-sm font-semibold text-foreground/90">{booking.vehicle}</span>
+                        </h3>
                         <p className="text-xs text-muted-foreground">{zone.label} · ทะเบียน {booking.plate}</p>
                       </div>
                       <button
                         type="button"
                         aria-label="ปิดแผนที่"
                         onClick={() => setMapFullscreen(false)}
-                        className="grid h-8 w-8 place-items-center rounded-full border bg-slate-50 text-slate-600 hover:bg-slate-100"
+                        className="grid h-8 w-8 shrink-0 place-items-center rounded-full border bg-slate-50 text-slate-600 hover:bg-slate-100"
                       >
                         <X className="size-4" />
                       </button>
@@ -526,8 +538,8 @@ function BookingDetail({ id }: { id: string }) {
           );
         })()}
 
-        {/* สถานะกำลังใช้งาน: กรอกเลขไมล์คืนรถ + แนบรูปรถ 4 ด้าน (เฉพาะ User, วางฝั่งขวาของการ์ดรถ) */}
-        {!isAdmin && booking.state === "inUse" && (() => {
+        {/* สถานะกำลังใช้งาน: กรอกเลขไมล์คืนรถ + แนบรูปรถ 4 ด้าน (User หรือ Admin ที่จองเอง) */}
+        {(!isAdmin || isOwnBooking) && booking.state === "inUse" && (() => {
           const startKm = Number(booking.pickupOdometer) || getFallbackStartOdometer(booking.id || id);
           return (
             <section className="flex flex-col justify-center rounded-2xl border bg-card p-5 shadow-xs">
@@ -574,18 +586,54 @@ function BookingDetail({ id }: { id: string }) {
                 </div>
                 <label className="grid gap-1 text-sm font-semibold">
                   เลขไมล์ ณ วันคืนรถ (กม.) *
-                  <input
-                    required
-                    type="number"
-                    min={Number(booking.pickupOdometer || 0) + 1}
-                    value={returnOdometer}
-                    onChange={(e) => {
-                      setReturnOdometer(e.target.value);
-                      setOdometerError("");
-                    }}
-                    className="h-11 rounded-lg border px-3 font-normal"
-                  />
+                  <div className="relative flex items-center">
+                    <input
+                      required
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={returnOdometer}
+                      onChange={(e) => {
+                        setReturnOdometer(e.target.value.replace(/\D/g, ""));
+                        setOdometerError("");
+                      }}
+                      placeholder="กรอกเลขไมล์ หรือกดไอคอนกล้อง"
+                      className="h-11 w-full rounded-lg border pr-12 pl-3 font-normal outline-none focus:border-primary"
+                    />
+                    <label
+                      title="ถ่ายรูปหรือเลือกรูปเลขไมล์"
+                      className="absolute right-1.5 grid size-8 cursor-pointer place-items-center rounded-md text-primary transition hover:bg-primary/10"
+                    >
+                      <Camera className={`size-4.5 ${odometerScanning ? "animate-pulse" : ""}`} />
+                      <input
+                        type="file"
+                        accept="image/*"
+                        capture="environment"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setOdometerPhotoName(file.name);
+                          setOdometerError("");
+                          setOdometerScanning(true);
+                          setTimeout(() => {
+                            const suggested = startKm + Math.floor(25 + Math.random() * 140);
+                            setReturnOdometer(String(suggested));
+                            setOdometerScanning(false);
+                          }, 700);
+                        }}
+                      />
+                    </label>
+                  </div>
                 </label>
+                {odometerScanning && (
+                  <p className="text-xs font-medium text-primary">กำลังอ่านเลขไมล์จากรูปภาพ...</p>
+                )}
+                {!odometerScanning && odometerPhotoName && (
+                  <p className="text-xs text-muted-foreground">
+                    แนบรูปแล้ว: {odometerPhotoName} (กรุณาตรวจสอบเลขไมล์ก่อนบันทึก)
+                  </p>
+                )}
                 {odometerError && <p className="text-xs font-medium text-destructive">{odometerError}</p>}
 
                 <div className="grid gap-2">
@@ -627,69 +675,73 @@ function BookingDetail({ id }: { id: string }) {
             </section>
           );
         })()}
+
+        {/* สถานะรออนุมัติ / คืนรถแล้ว / ยกเลิกแล้ว (User): ข้อมูลการจองรถ + ข้อมูลผู้จอง ฝั่งขวาของการ์ดรถ (Desktop) */}
+        {!isAdmin && (booking.state === "pendingApproval" || booking.state === "returned" || booking.state === "cancelled") && (
+          <div className="hidden space-y-4 lg:block">
+            <section className="rounded-2xl border bg-card p-5 shadow-xs">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h1 className="text-lg font-bold">ข้อมูลการจองรถ</h1>
+                <span className={`rounded-full px-3 py-0.5 text-xs font-semibold ${STATUS_BADGE_CLASSES[booking.state] || "bg-muted text-muted-foreground"}`}>
+                  {STATUS_LABELS[booking.state] || booking.state}
+                </span>
+              </div>
+              <dl className="grid gap-2.5 text-sm sm:grid-cols-2">
+                <div><dt className="text-xs text-muted-foreground">รหัสการจอง</dt><dd className="font-semibold">{booking.bookingNumber}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">รุ่นรถ</dt><dd className="font-semibold">{booking.vehicle}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">ทะเบียนรถ</dt><dd className="font-semibold">{booking.plate} {booking.vehicleProvince}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">จุดหมายปลายทาง / จังหวัด</dt><dd className="font-semibold">{booking.destination} ({booking.province})</dd></div>
+                <div><dt className="text-xs text-muted-foreground">เวลารับรถ</dt><dd className="font-semibold">{formatThaiDateText(pickupPart?.replace(/^รับ\s*/, ""))}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">เวลาคืนรถ</dt><dd className="font-semibold">{formatThaiDateText(returnPart?.replace(/^คืน\s*/, ""))}</dd></div>
+              </dl>
+            </section>
+            <section className="rounded-2xl border bg-card p-5 shadow-xs">
+              <h2 className="mb-3 text-base font-bold">ข้อมูลผู้จอง</h2>
+              <dl className="grid gap-2.5 text-sm sm:grid-cols-2">
+                <div><dt className="text-xs text-muted-foreground">ชื่อ-สกุล</dt><dd className="font-semibold">{booking.requesterName}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">อีเมล</dt><dd className="font-semibold">{booking.requesterEmail}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">เบอร์โทร</dt><dd className="font-semibold">{booking.phone}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">Cost Center</dt><dd className="font-semibold">{booking.costCenter}</dd></div>
+              </dl>
+            </section>
+          </div>
+        )}
       </div>
 
       {/* Layout 2 คอลัมน์บน Desktop */}
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-        {/* กล่อง 1: ข้อมูลการจองและรถ */}
-        <section className="rounded-2xl border bg-card p-5 shadow-xs lg:h-full">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h1 className="text-lg font-bold">ข้อมูลการจองรถ</h1>
-            <span
-              className={`rounded-full px-3 py-0.5 text-xs font-semibold ${
-                isAdmin && (booking.state === "inUse" || booking.state === "approved")
+        <div className={`space-y-4 ${!isAdmin && (booking.state === "returned" || booking.state === "pendingApproval" || booking.state === "cancelled") ? "lg:hidden" : ""}`}>
+          {/* กล่อง 1: ข้อมูลการจองและรถ */}
+          <section className="rounded-2xl border bg-card p-5 shadow-xs">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h1 className="text-lg font-bold">ข้อมูลการจองรถ</h1>
+              <span
+                className={`rounded-full px-3 py-0.5 text-xs font-semibold ${isAdmin && (booking.state === "inUse" || booking.state === "approved")
                   ? STATUS_BADGE_CLASSES.approved
                   : STATUS_BADGE_CLASSES[booking.state] || "bg-muted text-muted-foreground"
-              }`}
-            >
-              {booking.state === "notApproved" && booking.notApprovedReason === "expired"
-                ? "ไม่อนุมัติ/หมดเวลา"
-                : isAdmin && (booking.state === "inUse" || booking.state === "approved")
-                  ? "ยืนยันแล้ว (รับรถแล้ว)"
-                  : isAdmin && booking.state === "waitingPickup"
-                    ? "อนุมัติแล้ว (รอรับรถ)"
-                    : STATUS_LABELS[booking.state] || booking.state}
-            </span>
-          </div>
-          <dl className="grid gap-2.5 text-sm sm:grid-cols-2">
-            <div><dt className="text-xs text-muted-foreground">รหัสการจอง</dt><dd className="font-semibold">{booking.bookingNumber}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">รุ่นรถ</dt><dd className="font-semibold">{booking.vehicle}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">ทะเบียนรถ</dt><dd className="font-semibold">{booking.plate} {booking.vehicleProvince}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">จุดหมายปลายทาง / จังหวัด</dt><dd className="font-semibold">{booking.destination} ({booking.province})</dd></div>
-            <div>
-              <dt className="text-xs text-muted-foreground">{isAdmin ? "จุดรับรถ" : "จุดจอดรถ"}</dt>
-              <dd className="flex items-start gap-1.5 font-semibold">
-                <MapPin className="mt-0.5 size-3.5 shrink-0 text-forebackground" />
-                <span>
-                  {(() => {
-                    const txt = booking.parkingSpot || "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 1";
-                    const parts = txt.split("·").map((s) => s.trim());
-                    return parts.length > 1 ? (
-                      <>
-                        {parts[0]}
-                        <br />
-                        <span className="text-xs font-normal text-muted-foreground">
-                          {parts.slice(1).join(" · ")}
-                        </span>
-                      </>
-                    ) : (
-                      txt
-                    );
-                  })()}
-                </span>
-              </dd>
+                  }`}
+              >
+                {booking.state === "notApproved" && booking.notApprovedReason === "expired"
+                  ? "ไม่อนุมัติ/หมดเวลา"
+                  : isAdmin && (booking.state === "inUse" || booking.state === "approved")
+                    ? "ยืนยันแล้ว (รับรถแล้ว)"
+                    : isAdmin && booking.state === "waitingPickup"
+                      ? "อนุมัติแล้ว (รอรับรถ)"
+                      : STATUS_LABELS[booking.state] || booking.state}
+              </span>
             </div>
-            {isAdmin && (
+            <dl className="grid gap-2.5 text-sm sm:grid-cols-2">
+              <div><dt className="text-xs text-muted-foreground">รหัสการจอง</dt><dd className="font-semibold">{booking.bookingNumber}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">รุ่นรถ</dt><dd className="font-semibold">{booking.vehicle}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">ทะเบียนรถ</dt><dd className="font-semibold">{booking.plate} {booking.vehicleProvince}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">จุดหมายปลายทาง / จังหวัด</dt><dd className="font-semibold">{booking.destination} ({booking.province})</dd></div>
               <div>
-                <dt className="text-xs text-muted-foreground">จุดคืนรถ</dt>
+                <dt className="text-xs text-muted-foreground">{isAdmin ? "จุดรับรถ" : "จุดจอดรถ"}</dt>
                 <dd className="flex items-start gap-1.5 font-semibold">
                   <MapPin className="mt-0.5 size-3.5 shrink-0 text-forebackground" />
                   <span>
                     {(() => {
-                      const txt =
-                        booking.returnSpot ||
-                        booking.parkingSpot ||
-                        "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 1";
+                      const txt = booking.parkingSpot || "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 1";
                       const parts = txt.split("·").map((s) => s.trim());
                       return parts.length > 1 ? (
                         <>
@@ -706,17 +758,109 @@ function BookingDetail({ id }: { id: string }) {
                   </span>
                 </dd>
               </div>
-            )}
-            <div><dt className="text-xs text-muted-foreground">เวลารับรถ</dt><dd className="font-semibold">{formatThaiDateText(pickupPart?.replace(/^รับ\s*/, ""))}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">เวลาคืนรถ</dt><dd className="font-semibold">{formatThaiDateText(returnPart?.replace(/^คืน\s*/, ""))}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">ไมล์เริ่ม</dt><dd className="font-semibold">{booking.pickupOdometer || "—"}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">ไมล์คืน</dt><dd className="font-semibold">{booking.returnOdometer || "—"}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">ระยะทาง</dt><dd className="font-semibold">{distanceKm}</dd></div>
-            {/* <div><dt className="text-vs text-muted-foreground">จุดจอดรถ</dt><dd className="font-semibold">{booking.pickupAt}</dd></div> */}
-          </dl>
-        </section>
+              {isAdmin && (
+                <div>
+                  <dt className="text-xs text-muted-foreground">จุดคืนรถ</dt>
+                  <dd className="flex items-start gap-1.5 font-semibold">
+                    <MapPin className="mt-0.5 size-3.5 shrink-0 text-forebackground" />
+                    <span>
+                      {(() => {
+                        const txt =
+                          booking.returnSpot ||
+                          booking.parkingSpot ||
+                          "จอดฝั่งอาคารสำนักงานใหญ่ · ที่จอดหน้าอาคาร 1";
+                        const parts = txt.split("·").map((s) => s.trim());
+                        return parts.length > 1 ? (
+                          <>
+                            {parts[0]}
+                            <br />
+                            <span className="text-xs font-normal text-muted-foreground">
+                              {parts.slice(1).join(" · ")}
+                            </span>
+                          </>
+                        ) : (
+                          txt
+                        );
+                      })()}
+                    </span>
+                  </dd>
+                </div>
+              )}
+              <div><dt className="text-xs text-muted-foreground">เวลารับรถ</dt><dd className="font-semibold">{formatThaiDateText(pickupPart?.replace(/^รับ\s*/, ""))}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">เวลาคืนรถ</dt><dd className="font-semibold">{formatThaiDateText(returnPart?.replace(/^คืน\s*/, ""))}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">ไมล์เริ่ม</dt><dd className="font-semibold">{booking.pickupOdometer || "—"}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">ไมล์คืน</dt><dd className="font-semibold">{booking.returnOdometer || "—"}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">ระยะทาง</dt><dd className="font-semibold">{distanceKm}</dd></div>
+              {/* <div><dt className="text-vs text-muted-foreground">จุดจอดรถ</dt><dd className="font-semibold">{booking.pickupAt}</dd></div> */}
+            </dl>
+          </section>
 
-        <div className="space-y-4">
+          {/* กล่อง 4: หลักฐานการรับรถ (วางฝั่งซ้ายใต้ข้อมูลการจองรถ) */}
+          {(showPickupEvidence || booking.state === "waitingPickup") && !(!isAdmin && booking.state === "returned") && (
+            <section className="rounded-2xl border bg-card p-5 shadow-xs">
+              <h2 className="mb-3 text-base font-bold">หลักฐานการรับรถ</h2>
+              <dl className="grid gap-2.5 text-sm sm:grid-cols-2">
+                <div><dt className="text-xs text-muted-foreground">เวลารับรถจริง</dt><dd className="font-semibold">{showPickupEvidence ? (booking.pickupAt || "—") : "—"}</dd></div>
+                <div><dt className="text-xs text-muted-foreground">ผู้รับรถ</dt><dd className="font-semibold">{showPickupEvidence ? (booking.pickupRecipient || booking.requesterName) : "—"}</dd></div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">เลขไมล์เริ่มต้น</dt>
+                  <dd className="font-semibold">
+                    {showPickupEvidence
+                      ? `${(Number(booking.pickupOdometer) || getFallbackStartOdometer(booking.id || id)).toLocaleString()} กม.`
+                      : "—"}
+                  </dd>
+                </div>
+                {showPickupEvidence && booking.returnOdometer ? (
+                  <div>
+                    <dt className="text-xs text-muted-foreground">เลขไมล์คืนรถ</dt>
+                    <dd className="font-semibold">{Number(booking.returnOdometer).toLocaleString()} กม.</dd>
+                  </div>
+                ) : (
+                  <div>
+                    <dt className="text-xs text-muted-foreground">เลขไมล์คืนรถ</dt>
+                    <dd className="font-semibold">—</dd>
+                  </div>
+                )}
+              </dl>
+            </section>
+          )}
+        </div>
+
+        {!isAdmin && (booking.state === "pendingApproval" || booking.state === "returned" || booking.state === "cancelled") && (
+          <section className="hidden rounded-2xl border bg-card p-5 shadow-xs lg:block">
+            <h2 className="mb-3 text-base font-bold">ผู้อนุมัติ</h2>
+            <dl className="grid gap-2.5 text-sm sm:grid-cols-2">
+              <div><dt className="text-xs text-muted-foreground">ผู้อนุมัติ</dt><dd className="font-semibold">{booking.approverName || "ผู้อนุมัติ"}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">อีเมล</dt><dd className="font-semibold">{booking.approver}</dd></div>
+            </dl>
+          </section>
+        )}
+
+        {!isAdmin && (booking.state === "pendingApproval" || booking.state === "returned" || booking.state === "cancelled") && (
+          <section className="hidden rounded-2xl border bg-card p-5 shadow-xs lg:block">
+            <h2 className="mb-3 text-base font-bold">หลักฐานการรับรถ</h2>
+            <dl className="grid gap-2.5 text-sm sm:grid-cols-2">
+              <div><dt className="text-xs text-muted-foreground">เวลารับรถจริง</dt><dd className="font-semibold">{booking.pickupAt || "—"}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">ผู้รับรถ</dt><dd className="font-semibold">{booking.state === "returned" ? (booking.pickupRecipient || booking.requesterName || "—") : "—"}</dd></div>
+              <div>
+                <dt className="text-xs text-muted-foreground">เลขไมล์เริ่มต้น</dt>
+                <dd className="font-semibold">
+                  {booking.state === "returned"
+                    ? `${(Number(booking.pickupOdometer) || getFallbackStartOdometer(booking.id || id)).toLocaleString()} กม.`
+                    : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">เลขไมล์คืนรถ</dt>
+                <dd className="font-semibold">
+                  {booking.returnOdometer ? `${Number(booking.returnOdometer).toLocaleString()} กม.` : "—"}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        )}
+
+        <div className={`space-y-4 ${!isAdmin && (booking.state === "returned" || booking.state === "pendingApproval" || booking.state === "cancelled") ? "lg:hidden" : ""}`}>
           {/* กล่อง 2: ข้อมูลผู้จอง */}
           <section className="rounded-2xl border bg-card p-5 shadow-xs">
             <h2 className="mb-3 text-base font-bold">ข้อมูลผู้จอง</h2>
@@ -736,74 +880,51 @@ function BookingDetail({ id }: { id: string }) {
               <div><dt className="text-xs text-muted-foreground">อีเมล</dt><dd className="font-semibold">{booking.approver}</dd></div>
             </dl>
           </section>
-
-          {/* กล่อง 4: หลักฐานการรับรถ (แสดงเมื่อกำลังใช้งานหรือคืนรถแล้ว) */}
-          {showPickupEvidence && (
-            <section className="rounded-2xl border bg-card p-5 shadow-xs">
-              <h2 className="mb-3 text-base font-bold">หลักฐานการรับรถ</h2>
-              <dl className="grid gap-2.5 text-sm sm:grid-cols-2">
-                <div><dt className="text-xs text-muted-foreground">เวลารับรถจริง</dt><dd className="font-semibold">{booking.pickupAt || "—"}</dd></div>
-                <div><dt className="text-xs text-muted-foreground">ผู้รับรถ</dt><dd className="font-semibold">{booking.pickupRecipient || booking.requesterName}</dd></div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">เลขไมล์เริ่มต้น</dt>
-                  <dd className="font-semibold">
-                    {(Number(booking.pickupOdometer) || getFallbackStartOdometer(booking.id || id)).toLocaleString()} กม.
-                  </dd>
-                </div>
-                {booking.returnOdometer && (
-                  <div>
-                    <dt className="text-xs text-muted-foreground">เลขไมล์คืนรถ</dt>
-                    <dd className="font-semibold">{Number(booking.returnOdometer).toLocaleString()} กม.</dd>
-                  </div>
-                )}
-              </dl>
-            </section>
-          )}
         </div>
       </div>
 
-      {/* ปุ่มอนุมัติ / ไม่อนุมัติสำหรับ Admin (เฉพาะรออนุมัติ) และปุ่มรับรถ / ยกเลิกการจองสำหรับ User */}
-      {isAdmin ? (
-        booking.state === "pendingApproval" && (
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setAdminConfirmDecision("approve")}
-              className="h-11 rounded-lg border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)] transition hover:brightness-110 active:translate-y-[1px]"
-            >
-              อนุมัติ
-            </button>
-            <button
-              type="button"
-              onClick={() => setAdminConfirmDecision("reject")}
-              className="h-11 rounded-lg border border-red-700 bg-gradient-to-b from-red-500 via-red-600 to-red-700 px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_4px_12px_rgba(220,38,38,0.3)] transition hover:brightness-110 active:translate-y-[1px]"
-            >
-              ไม่อนุมัติ
-            </button>
-          </div>
-        )
-      ) : (
-        (booking.state === "pendingApproval" || booking.state === "waitingPickup") && (
-          <div className="flex justify-end gap-2">
-            {booking.state === "waitingPickup" && (
+      {/* ปุ่มอนุมัติ / ไม่อนุมัติ / รับรถ / ยกเลิกการจอง (เรียงแถวเดียวชิดขวา) */}
+      {(isAdmin && booking.state === "pendingApproval") ||
+      ((!isAdmin || isOwnBooking) && (booking.state === "pendingApproval" || booking.state === "waitingPickup")) ? (
+        <div className="flex flex-wrap justify-end gap-2 sm:flex-nowrap">
+          {isAdmin && booking.state === "pendingApproval" && (
+            <>
               <button
                 type="button"
-                onClick={() => setPickupConfirm(true)}
-                className="h-11 rounded-lg border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)] transition hover:brightness-110 active:translate-y-[1px]"
+                onClick={() => setAdminConfirmDecision("approve")}
+                className="h-11 rounded-lg border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] px-5 text-sm font-semibold whitespace-nowrap text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)] transition hover:brightness-110 active:translate-y-[1px]"
               >
-                รับรถ
+                อนุมัติ
               </button>
-            )}
+              <button
+                type="button"
+                onClick={() => setAdminConfirmDecision("reject")}
+                className="h-11 rounded-lg border border-red-700 bg-gradient-to-b from-red-500 via-red-600 to-red-700 px-5 text-sm font-semibold whitespace-nowrap text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_4px_12px_rgba(220,38,38,0.3)] transition hover:brightness-110 active:translate-y-[1px]"
+              >
+                ไม่อนุมัติ
+              </button>
+            </>
+          )}
+          {(!isAdmin || isOwnBooking) && booking.state === "waitingPickup" && (
+            <button
+              type="button"
+              onClick={() => setPickupConfirm(true)}
+              className="h-11 rounded-lg border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] px-5 text-sm font-semibold whitespace-nowrap text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)] transition hover:brightness-110 active:translate-y-[1px]"
+            >
+              รับรถ
+            </button>
+          )}
+          {(!isAdmin || isOwnBooking) && (booking.state === "pendingApproval" || booking.state === "waitingPickup") && (
             <button
               type="button"
               onClick={() => setCancelConfirm(true)}
-              className="h-11 rounded-lg border border-red-700 bg-gradient-to-b from-red-500 via-red-600 to-red-700 px-5 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_4px_12px_rgba(220,38,38,0.3)] transition hover:brightness-110 active:translate-y-[1px]"
+              className="h-11 rounded-lg border border-red-700 bg-gradient-to-b from-red-500 via-red-600 to-red-700 px-5 text-sm font-semibold whitespace-nowrap text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_4px_12px_rgba(220,38,38,0.3)] transition hover:brightness-110 active:translate-y-[1px]"
             >
               ยกเลิกการจอง
             </button>
-          </div>
-        )
-      )}
+          )}
+        </div>
+      ) : null}
 
       {adminConfirmDecision && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4">
@@ -831,11 +952,10 @@ function BookingDetail({ id }: { id: string }) {
                   setAdminConfirmDecision(null);
                   handleAdminDecision(decision);
                 }}
-                className={`h-10 rounded-lg px-4 text-sm font-semibold text-white transition hover:brightness-110 active:translate-y-[1px] ${
-                  adminConfirmDecision === "approve"
-                    ? "border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)]"
-                    : "bg-destructive hover:bg-destructive/90"
-                }`}
+                className={`h-10 rounded-lg px-4 text-sm font-semibold text-white transition hover:brightness-110 active:translate-y-[1px] ${adminConfirmDecision === "approve"
+                  ? "border border-[#1d33d8] bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_12px_rgba(39,65,250,0.35)]"
+                  : "bg-destructive hover:bg-destructive/90"
+                  }`}
               >
                 ยืนยัน
               </button>

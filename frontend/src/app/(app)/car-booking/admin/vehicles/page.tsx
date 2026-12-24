@@ -833,10 +833,11 @@ export default function AdminVehiclesPage() {
       {mapVehicle && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-4">
           <div className="relative flex h-[calc(100dvh-2rem)] max-h-[820px] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-white shadow-2xl lg:h-[calc(100dvh-3rem)] lg:max-w-6xl">
-            <div className="flex items-center justify-between border-b px-4 py-3">
-              <div>
+            <div className="flex items-start justify-between gap-3 border-b px-4 py-3">
+              <div className="min-w-0">
                 <h3 className="text-base font-bold text-foreground">
-                  แผนที่จุดจอดรถ · {mapVehicle.model}
+                  แผนที่จุดจอดรถ
+                  <span className="block text-sm font-semibold text-foreground/90">{mapVehicle.model}</span>
                 </h3>
                 <p className="text-xs text-muted-foreground">
                   {mapVehicle.pickupLocation.split("/")[0]?.trim()} · ทะเบียน {mapVehicle.code}
@@ -846,7 +847,7 @@ export default function AdminVehiclesPage() {
                 type="button"
                 aria-label="ปิดแผนที่"
                 onClick={() => setMapVehicle(null)}
-                className="grid h-8 w-8 place-items-center rounded-full border bg-slate-50 text-slate-600 hover:bg-slate-100"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full border bg-slate-50 text-slate-600 hover:bg-slate-100"
               >
                 <X className="size-4" />
               </button>

@@ -107,6 +107,10 @@ test.describe("API", () => {
   test("(2) not started 24 h after the report → a reminder to the Admin ผู้ดูแล, again every day until started (CR-077)", async ({ baseURL }, info) => {
     const employee = await as("employee", baseURL);
     psql(`UPDATE platform.users SET email = 'admin@e2e.bambam.test' WHERE is_demo AND employee_code = 'DEMO-ADMIN' AND (email IS NULL OR btrim(email) = '')`);
+    // CR-095: never on a non-working day (weekend / holiday in the calendar).
+    const offToday = psql(`SELECT (extract(isodow FROM (now() AT TIME ZONE 'Asia/Bangkok')::date) > 5
+      OR EXISTS (SELECT 1 FROM platform.holidays WHERE day = (now() AT TIME ZONE 'Asia/Bangkok')::date))::text`) === "true";
+    test.skip(offToday, "no SLA reminder on a non-working day");
     const ticket = await report(employee, tag(info, "cr072-remind"));
     // Another spec's maintenance run may hold the lock (`{ skipped: true }`): wait and try again.
     const run = async () => {
@@ -125,21 +129,22 @@ test.describe("API", () => {
     await run();
     expect(reminders()).toBe(0); // fresh ticket: not yet
 
-    psql(`UPDATE repair.tickets SET created_at = now() - interval '25 hours' WHERE id = '${ticket.id}'`);
+    // CR-095: 24 working hours — ten days back is past it whatever the weekday.
+    psql(`UPDATE repair.tickets SET created_at = now() - interval '10 days' WHERE id = '${ticket.id}'`);
     await run();
     expect(reminders()).toBeGreaterThan(0);
     expect(psql(`SELECT DISTINCT recipient_role FROM platform.email_outbox WHERE ref_id = '${ticket.id}' AND topic = 'assess_reminder'`)).toBe("admin");
-    expect(psql(`SELECT subject FROM platform.email_outbox WHERE ref_id = '${ticket.id}' AND topic = 'assess_reminder' LIMIT 1`)).toContain("งานรอเริ่มดำเนินการเกิน 1 วัน");
+    expect(psql(`SELECT subject FROM platform.email_outbox WHERE ref_id = '${ticket.id}' AND topic = 'assess_reminder' LIMIT 1`)).toContain("ไม่ผ่าน SLA · งานรอรับเคสเกิน 24 ชม. ทำการ"); // CR-095
     const sent = reminders();
     await run();
     expect(reminders()).toBe(sent); // at most once a day
     // CR-077: a day after the last reminder, still not started → another one.
-    psql(`UPDATE repair.tickets SET assess_reminded_at = now() - interval '25 hours' WHERE id = '${ticket.id}'`);
+    psql(`UPDATE repair.tickets SET assess_reminded_at = now() - interval '10 days' WHERE id = '${ticket.id}'`);
     await run();
     const again = reminders();
     expect(again).toBeGreaterThan(sent); // (exact count varies: parallel specs change who has an e-mail)
     // Started (a repairer chosen) → no more reminders.
-    psql(`UPDATE repair.tickets SET work_by = 'in_house', assess_reminded_at = now() - interval '25 hours' WHERE id = '${ticket.id}'`);
+    psql(`UPDATE repair.tickets SET work_by = 'in_house', assess_reminded_at = now() - interval '10 days' WHERE id = '${ticket.id}'`);
     await run();
     expect(reminders()).toBe(again);
   });
@@ -182,7 +187,7 @@ test.describe("S07", () => {
     await dating.getByRole("button", { name: "บันทึกวันที่" }).click();
     await page.getByRole("alertdialog", { name: "บันทึกวันที่คาดว่าจะเสร็จ?" }).getByRole("button", { name: "บันทึกวันที่" }).click();
     await expect(page.getByRole("button", { name: "บันทึกผลซ่อม" })).toBeVisible();
-    await expect(page.getByText("กำลังดำเนินการ", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("รับเรื่อง/กำลังดำเนินการ", { exact: true }).first()).toBeVisible(); // CR-095
     await expect(page.getByText("รอประเมินงาน", { exact: true })).toHaveCount(0);
     expect((await detail(admin, ticket.id)).expectedDoneOn).toBe(bangkokDay(1));
   });

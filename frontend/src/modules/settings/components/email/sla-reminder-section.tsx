@@ -1,4 +1,5 @@
 import { CalendarClock, CalendarSearch, ChevronRight, Hourglass, Megaphone, RefreshCw, Timer, TriangleAlert } from "lucide-react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { panelClass } from "../settings-ui";
 
@@ -9,6 +10,9 @@ import { panelClass } from "../settings-ui";
 // reads in one place; CR-077: it repeats daily until started. The notes list under the cards was removed (owner 2026-12-09).
 // Owner 2026-12-21: the second step is the CR-093 รอประเมินงาน reminder (`server/repair/date-reminder.ts`, settings row
 // `date_reminder`): started but no expected date yet → Monday / Thursday 09:00 until the technician sets T.
+// repair CR-095 (owner 2026-12-23): SLA has two stages — รับเคส within 24 working hours (the first card is now that
+// breach, to the technician + Admin ผู้ดูแล, CC the SLA list) and finished by T. Working days only (holiday calendar,
+// settings ปฏิทินวันหยุด); no SLA mail on a non-working day.
 
 export const SLA_REMINDER_ID = "sla-reminder";
 
@@ -31,12 +35,12 @@ const PAST_LINE = "border-solid border-muted-foreground/30";
 
 // `line` = the connector from this step to the next one (the last step's is its "continues" tail).
 const STEPS: { phase: Phase; when: string; title: string; who: string; icon: typeof Timer; dot: string; chip: string; line: string }[] = [
-  { phase: "past", when: "รับเรื่อง + 1 วัน", title: "ยังไม่เริ่มดำเนินการเกิน 1 วัน", who: "ผู้แจ้งส่งฟอร์มแล้ว 24 ชม. ยังไม่มีใครกดเริ่มดำเนินการ ส่งถึง Admin ผู้ดูแลเคส วันละครั้งจนกว่าจะกดเริ่มดำเนินการ", icon: Hourglass, dot: PAST_DOT, chip: PAST_CHIP, line: PAST_LINE },
-  { phase: "past", when: "ทุกจันทร์ · พฤหัส", title: "รอประเมินงาน", who: "เริ่มดำเนินการแล้วแต่ยังไม่ระบุวันที่คาดว่าจะเสร็จ ส่งถึงช่างผู้รับผิดชอบ CC Admin ผู้ดูแล (งานที่ไม่มีช่างในระบบส่งถึง Admin ผู้ดูแล) ทุกวันจันทร์และพฤหัสบดีจนกว่าจะระบุวัน", icon: CalendarSearch, dot: PAST_DOT, chip: PAST_CHIP, line: PAST_LINE },
-  { phase: "past", when: "T − 1", title: "ก่อนวันที่คาดว่าจะเสร็จ 1 วัน", who: "ส่งถึงช่างผู้รับผิดชอบ", icon: CalendarClock, dot: PAST_DOT, chip: PAST_CHIP, line: "border-solid border-primary/50" },
+  { phase: "past", when: "รับเคส + 24 ชม. ทำการ", title: "ไม่ผ่าน SLA ขั้นรับเคส", who: "แจ้งงานแล้ว 24 ชม. ทำการ ยังไม่มีใครกดเริ่มดำเนินการ ส่งถึง Admin ผู้ดูแลและช่างที่ได้รับมอบหมาย CC เกินกำหนด SLA ของหมวดงาน ทุก 24 ชม. ทำการจนกว่าจะกดเริ่มดำเนินการ", icon: Hourglass, dot: "border-2 border-dashed border-warning/70 bg-card text-warning", chip: "bg-gold/15 text-warning", line: PAST_LINE },
+  { phase: "past", when: "ทุกจันทร์ · พฤหัส", title: "รอประเมินงาน", who: "เริ่มดำเนินการแล้วแต่ยังไม่ระบุวันที่คาดว่าจะเสร็จ ส่งถึงช่างผู้รับผิดชอบ CC Admin ผู้ดูแล ทุกวันจันทร์และพฤหัสบดี (เว้นวันหยุด) จนกว่าจะระบุวัน", icon: CalendarSearch, dot: PAST_DOT, chip: PAST_CHIP, line: PAST_LINE },
+  { phase: "past", when: "T − 1", title: "ก่อนวันที่คาดว่าจะเสร็จ 1 วันทำการ", who: "ส่งถึงช่างผู้รับผิดชอบ", icon: CalendarClock, dot: PAST_DOT, chip: PAST_CHIP, line: "border-solid border-primary/50" },
   { phase: "present", when: "T", title: "วันที่คาดว่าจะเสร็จ", who: "ส่งถึงช่างผู้รับผิดชอบ ให้เร่งดำเนินการ", icon: Megaphone, dot: "bg-primary text-primary-foreground outline-2 outline-offset-4 outline-primary/30", chip: "bg-primary text-primary-foreground", line: "border-dashed border-warning/60" },
-  { phase: "future", when: "T + 1", title: "เกินกำหนด 1 วัน", who: "แจ้งเตือนช่าง Admin ผู้ดูแล และ CC เกินกำหนด SLA ของหมวดงาน", icon: TriangleAlert, dot: "border-2 border-dashed border-warning/70 bg-card text-warning", chip: "bg-gold/15 text-warning", line: "border-dashed border-priority-critical/40" },
-  { phase: "future", when: "T + n", title: "เกินกำหนดต่อเนื่อง", who: "แจ้งเตือนช่าง Admin ผู้ดูแล และ CC เกินกำหนด SLA ทุกวันจนกว่าจะซ่อมเสร็จ", icon: RefreshCw, dot: "border-2 border-dashed border-priority-critical/50 bg-card text-priority-critical", chip: "bg-priority-critical/10 text-priority-critical", line: "border-dashed border-priority-critical/40" },
+  { phase: "future", when: "T + 1", title: "เกินกำหนด 1 วันทำการ", who: "แจ้งเตือนช่าง Admin ผู้ดูแล และ CC เกินกำหนด SLA ของหมวดงาน", icon: TriangleAlert, dot: "border-2 border-dashed border-warning/70 bg-card text-warning", chip: "bg-gold/15 text-warning", line: "border-dashed border-priority-critical/40" },
+  { phase: "future", when: "T + n", title: "เกินกำหนดต่อเนื่อง", who: "แจ้งเตือนช่าง Admin ผู้ดูแล และ CC เกินกำหนด SLA ทุกวันทำการจนกว่าจะซ่อมเสร็จ", icon: RefreshCw, dot: "border-2 border-dashed border-priority-critical/50 bg-card text-priority-critical", chip: "bg-priority-critical/10 text-priority-critical", line: "border-dashed border-priority-critical/40" },
 ];
 
 export function SlaReminderSection() {
@@ -45,9 +49,13 @@ export function SlaReminderSection() {
       <div className="flex items-start gap-4 p-5">
         <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Timer className="size-5" aria-hidden /></span>
         <div className="min-w-0 flex-1">
-          <h2 id="sla-reminder-title" className="text-base font-semibold">แจ้งเตือนตาม SLA (วันที่คาดว่าจะเสร็จ)</h2>
+          <h2 id="sla-reminder-title" className="text-base font-semibold">แจ้งเตือนตาม SLA (รับเคส และวันที่คาดว่าจะเสร็จ)</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            SLA = วันที่คาดว่าจะเสร็จที่ช่างกำหนดในแต่ละงาน (T) · ซ่อมเสร็จภายในวันนั้นถือว่าอยู่ใน SLA · ขั้น T − 1 ถึง T + n ส่งทุกวันเวลา 09.00 น.
+            SLA มี 2 ขั้น: <b className="font-semibold text-foreground">รับเคส</b> = กดเริ่มดำเนินการภายใน 24 ชม. ทำการหลังแจ้ง ·{" "}
+            <b className="font-semibold text-foreground">ซ่อมเสร็จ</b> ภายในวันที่คาดว่าจะเสร็จที่ช่างกำหนด (T) · ขั้น T − 1 ถึง T + n ส่งทุกวันทำการเวลา 09.00 น.
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            นับเฉพาะวันจันทร์–ศุกร์ที่ไม่ใช่วันหยุดใน <Link href="/settings/holidays" className="font-medium text-primary underline-offset-4 hover:underline">ปฏิทินวันหยุด</Link> · ไม่ส่งอีเมลแจ้งเตือน SLA ในวันหยุด
           </p>
         </div>
       </div>

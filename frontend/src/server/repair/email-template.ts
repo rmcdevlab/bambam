@@ -66,16 +66,16 @@ export const emailImage = (file: string) => `cid:${file}@bambam`;
 /** Fits "คุณได้รับอีเมลนี้เพราะเป็น{…}ของงานนี้" — a Latin word keeps a space on both sides. */
 const ROLE_TEXT: Record<EmailRole, string> = { reporter: "ผู้แจ้ง", subscriber: "ผู้ติดตาม", technician: "ช่างผู้รับผิดชอบ", admin: " Admin ผู้ดูแล", transfer: "" };
 const STEP_TEXT: Record<TicketStep, string> = {
-  team_working: "ทีมกำลังแก้ไข", awaiting_assessment: "รับเรื่อง · รอช่างกำหนดวันเสร็จ", awaiting_date: "รอประเมินงาน", in_repair: "กำลังดำเนินการ", reworking: "แก้ไขตามที่ส่งกลับ",
+  team_working: "ทีมกำลังแก้ไข", awaiting_assessment: "รับเคส · รอช่างกำหนดวันเสร็จ", awaiting_date: "รอประเมินงาน", in_repair: "รับเรื่อง/กำลังดำเนินการ", reworking: "แก้ไขตามที่ส่งกลับ",
   awaiting_rating: "รอผู้แจ้งประเมินความพึงพอใจ", closed: "ปิดงานแล้ว",
 };
 
 /** The subject / heading: what this person needs to know first. */
 function headline(v: TicketEmailView) {
   const has = (t: string) => v.types.includes(t);
-  if (has("assess_reminder")) return "งานรอเริ่มดำเนินการเกิน 1 วัน"; // CR-072
+  if (has("assess_reminder")) return "ไม่ผ่าน SLA · งานรอรับเคสเกิน 24 ชม. ทำการ"; // CR-072, CR-095
   if (has("team_handled")) return "ทีมดำเนินการเองแล้ว";
-  if (has("created")) return v.role === "reporter" ? "ได้รับเรื่องแจ้งซ่อมของคุณแล้ว" : "มีงานแจ้งซ่อมใหม่";
+  if (has("created")) return v.role === "reporter" ? "รับเคสแจ้งซ่อมของคุณแล้ว" : "มีงานแจ้งซ่อมใหม่";
   if (has("resolved")) return v.role === "reporter" ? "ซ่อมเสร็จแล้ว รอคุณประเมินความพึงพอใจ" : "ซ่อมเสร็จแล้ว รอผู้แจ้งประเมินความพึงพอใจ";
   if (has("confirmed")) return "ผู้แจ้งประเมินความพึงพอใจแล้ว งานปิดแล้ว";
   if (has("auto_closed")) return "ระบบปิดงานอัตโนมัติแล้ว";
@@ -264,7 +264,7 @@ export type SlaDigestItem = {
   id: string; no: string; title: string; category: string; place: string; priority: string;
   /** The expected date the technician set (= SLA), "10 ธ.ค. 2569". */
   due: string;
-  /** "เกินกำหนด 2 วัน" · "ครบกำหนดวันนี้" · "ครบกำหนดพรุ่งนี้". */
+  /** "เกินกำหนด 2 วันทำการ" · "ครบกำหนดวันนี้" · "ครบกำหนดพรุ่งนี้" · "ครบกำหนด 28 ธ.ค. 2569" (CR-095). */
   status: string;
   repairer: string;
   link: string;
@@ -291,11 +291,11 @@ const SECTION_TONE: Record<SlaDigestSection["key"], Tone> = {
 export function renderSlaDigestEmail(v: SlaDigestView): RenderedEmail {
   const count = (k: SlaDigestSection["key"]) => v.sections.find((s) => s.key === k)?.items.length ?? 0;
   const summary = join(count("overdue") > 0 && `เกินกำหนด ${count("overdue")} งาน`, count("today") > 0 && `ครบกำหนดวันนี้ ${count("today")} งาน`,
-    count("tomorrow") > 0 && `ครบกำหนดพรุ่งนี้ ${count("tomorrow")} งาน`);
-  const title = count("overdue") ? "มีงานเกินวันที่คาดว่าจะเสร็จ" : count("today") ? "มีงานครบกำหนดวันนี้ กรุณาเร่งดำเนินการ" : "มีงานครบกำหนดพรุ่งนี้";
+    count("tomorrow") > 0 && `ครบกำหนดวันทำการถัดไป ${count("tomorrow")} งาน`);
+  const title = count("overdue") ? "มีงานเกินวันที่คาดว่าจะเสร็จ" : count("today") ? "มีงานครบกำหนดวันนี้ กรุณาเร่งดำเนินการ" : "มีงานครบกำหนดวันทำการถัดไป";
   const subject = `[BAMBAM] แจ้งเตือน SLA ${v.dateLabel} · ${summary}`;
   const as = [v.responsible && "ช่างผู้รับผิดชอบงาน", v.escalation && "Admin ผู้ดูแลงานที่เกินกำหนด", v.cc && "สำเนา (CC) ของหมวดงานที่มีงานเกินกำหนด"].filter(Boolean).join(" และ");
-  const why = `คุณได้รับอีเมลนี้เพราะเป็น${as} · SLA = วันที่คาดว่าจะเสร็จที่ช่างกำหนด · ส่งทุกวันเวลา 09.00 น. จนกว่าจะซ่อมเสร็จ · ส่งอัตโนมัติจาก BAMBAM โปรดอย่าตอบกลับ`;
+  const why = `คุณได้รับอีเมลนี้เพราะเป็น${as} · SLA = วันที่คาดว่าจะเสร็จที่ช่างกำหนด นับเฉพาะวันทำการ (จันทร์–ศุกร์ ไม่รวมวันหยุด) · ส่งทุกวันทำการเวลา 09.00 น. จนกว่าจะซ่อมเสร็จ · ส่งอัตโนมัติจาก BAMBAM โปรดอย่าตอบกลับ`;
   const sections = v.sections.map((s) => {
     const tone = SECTION_TONE[s.key];
     const items = s.items.map((it, i) => {
@@ -350,7 +350,7 @@ export function renderDateReminderEmail(v: DateReminderView): RenderedEmail {
   const summary = `รอประเมินงาน ${n} งาน · ยังไม่ระบุวันที่คาดว่าจะเสร็จ`;
   const subject = `[BAMBAM] เตือนงานรอประเมินงาน ${v.dateLabel} · ${n} งาน`;
   const title = "มีงานที่เริ่มดำเนินการแล้วแต่ยังไม่ระบุวันที่คาดว่าจะเสร็จ";
-  const why = `คุณได้รับอีเมลนี้เพราะเป็น${v.responsible ? "ผู้รับผิดชอบงาน" : "Admin ผู้ดูแลงาน"}เหล่านี้ (Admin ผู้ดูแลได้รับสำเนา) · ส่งทุกวันจันทร์และพฤหัสบดี เวลา 09.00 น. จนกว่าจะระบุวันที่คาดว่าจะเสร็จ`;
+  const why = `คุณได้รับอีเมลนี้เพราะเป็น${v.responsible ? "ผู้รับผิดชอบงาน" : "Admin ผู้ดูแลงาน"}เหล่านี้ (Admin ผู้ดูแลได้รับสำเนา) · ส่งทุกวันจันทร์และพฤหัสบดี เวลา 09.00 น. (เว้นวันหยุด) จนกว่าจะระบุวันที่คาดว่าจะเสร็จ`;
   const items = v.items.map((it, i) => {
     const top = i ? `border-top:1px solid ${C.line};` : "";
     const facts = [["สถานที่", it.place], ["หมวดงาน", it.category], ["ความเร่งด่วน", it.priority], ["เริ่มดำเนินการเมื่อ", it.startedOn], ["ผู้ดำเนินการ", it.repairer]]

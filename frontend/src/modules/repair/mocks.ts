@@ -6,6 +6,7 @@ import { roomAt } from "./plan-geometry";
 import { ticketPriority } from "./priority";
 import type { Role } from "@/lib/platform/types";
 import type {
+  Holiday,
   TransferTarget,
   AssetLookup,
   AreaType,
@@ -890,6 +891,12 @@ export function mockListTickets(q: TicketListQuery, v: Viewer): TicketPage {
 
 /** #35: #6 mine, then cut down to the S06 row (default 10 per page). */
 /** #36 (CR-034): everyone whose role has `repair.ticket.work`, by name. */
+/** CR-095: the seeded calendar (migration 20261223000001), enough for the expected-date warning in mock mode. */
+export const mockHolidays: Holiday[] = [
+  { day: "2026-12-31", name: "วันสิ้นปี" }, { day: "2027-01-01", name: "วันขึ้นปีใหม่" }, { day: "2027-02-22", name: "ชดเชยวันมาฆบูชา" },
+  { day: "2027-04-06", name: "วันจักรี" }, { day: "2027-04-13", name: "วันสงกรานต์" }, { day: "2027-04-14", name: "วันสงกรานต์" }, { day: "2027-04-15", name: "วันสงกรานต์" },
+];
+
 export const mockTechnicians: StaffRef[] = [
   { ...pick(mockPeople.thanakorn), roleName: "ช่างเทคนิค" },
   { ...pick(mockPeople.weera), roleName: "ช่างเทคนิค" },
@@ -1513,8 +1520,8 @@ export function mockSlaDashboard(q: import("./types").DashboardQuery = {}): impo
     period: q.period === "custom" && q.from && q.to ? { key: "custom", from: q.from, to: q.to, label: rangeLabel(q.from, q.to), month: null }
       : { key: q.period ?? "30d", from: day(-29), to: today, label: q.period === "month" && q.month ? monthLabel(q.month) : labels[q.period ?? "30d"], month: q.period === "month" ? (q.month ?? today.slice(0, 7)) : null },
     canSeeEmailRules: true,
-    kpis: { reported: q.source === "team" ? 41 : 312, reportedPrev: 294, teamHandled: q.source === "technician" ? 0 : 41, response: { met: 251, measured: 271, averageHours: 6.4 }, open: 90, oldestOpenDays: 21, overdueOpen: 6,
-      closed: 222, autoClosed: 18, resolution: { met: 205, measured: 212 } },
+    kpis: { reported: q.source === "team" ? 41 : 312, reportedPrev: 294, teamHandled: q.source === "technician" ? 0 : 41, response: { met: 251, measured: 271, averageHours: 6.4 }, open: 90, oldestOpenDays: 21, overdueOpen: 6, rescheduledOpen: 11,
+      closed: 222, autoClosed: 18, rescheduledClosed: 17, resolution: { met: 205, measured: 212 } },
     trend: [[268, 257], [290, 276], [275, 259], [301, 280], [318, 261], [86, 49]].map(([reported, closed], i) => ({ month: month(i - 5), reported, closed })),
     steps: { awaitingAssessment: 28, awaitingDate: 4, inRepair: 30, reworking: 5, teamWorking: 3, awaitingRating: 20, oldestAwaitingAssessmentAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), nextAutoCloseAt: new Date(Date.now() + 86_400_000).toISOString() },
     aging: [["0–1 วัน", 21], ["2–3 วัน", 27], ["4–7 วัน", 18], ["8–15 วัน", 16], ["มากกว่า 15 วัน", 8]].map(([label, count]) => ({ label: label as string, count: count as number })),
@@ -1534,7 +1541,7 @@ export function mockSlaDashboard(q: import("./types").DashboardQuery = {}): impo
       buildings: [{ id: "b1", name: "อาคาร 1" }, { id: "b2", name: "อาคาร 2" }, { id: "b3", name: "อาคาร 3" }],
       floors: ["1", "2", "3", "4", "5"].map((f) => ({ id: `b1-f${f}`, name: f, buildingId: "b1" })),
       categories: [{ id: "c-air", name: "ระบบปรับอากาศ" }, { id: "c-elec", name: "ไฟฟ้าและแสงสว่าง" }, { id: "c-plumb", name: "ประปาและห้องน้ำ" }],
-      technicians: [{ id: "t-somchai", name: "สมชาย ช่างแอร์" }, { id: "t-wichai", name: "วิชัย ช่างไฟ" }],
+      admins: [{ id: "a-suda", name: "สุดา ผู้ดูแลอาคาร" }, { id: "a-preecha", name: "ปรีชา หัวหน้าซ่อมบำรุง" }],
     },
   };
 }

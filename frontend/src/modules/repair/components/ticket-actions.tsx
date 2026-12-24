@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AlertCircle, ArrowRight, CalendarOff, CheckCheck, Eye, HardHat, Info, Loader2, PackageSearch, Phone, Plus, Send, Star, Tags, UserRound, Wrench } from "lucide-react";
+import { AlertCircle, ArrowRight, CalendarOff, CalendarX2, CheckCheck, Eye, HardHat, Info, Loader2, PackageSearch, Phone, Plus, Send, Star, Tags, UserRound, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/shared/confirm-action";
 import { useCurrentUser } from "@/components/shared/me-provider";
@@ -14,7 +14,8 @@ import { FormDialog } from "@/components/shared/form-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { assessTicket, changeRepairer, closeTicket, confirmTicket, getAllContractors, getTechnicians, getTicket, handoverTicket, sendBackTicket, teamCloseTicket, updateProgress } from "../api";
+import { isWeekend } from "@/lib/working-calendar";
+import { assessTicket, changeRepairer, closeTicket, confirmTicket, getAllContractors, getHolidays, getTechnicians, getTicket, handoverTicket, sendBackTicket, teamCloseTicket, updateProgress } from "../api";
 import { assessFieldMessages, errorCode, errorMessage, fieldErrors, handoverFieldMessages, progressFieldMessages, repairerFieldMessages, reviewFieldMessages, teamCloseFieldMessages } from "../errors";
 import type { Contractor, StaffRef, TicketDetail, WorkBy } from "../types";
 import { ContractorFormDialog } from "./contractors";
@@ -246,6 +247,15 @@ function AssessDialog({ ticket, open, onOpenChange, onDone, reaccept }: DialogPr
   const [confirm, confirmDialog] = useConfirm();
   const undated = first && chip === UNDATED;
   const day = chip === "pick" ? picked : chips.find((c) => c.key === chip)?.day ?? "";
+  // CR-095 (owner 2026-12-23): a non-working day may be picked, with a warning — SLA counts working days only.
+  const [holidays, setHolidays] = useState<Map<string, string>>(new Map());
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    getHolidays(today, addDays(today, 365)).then((list) => { if (live) setHolidays(new Map(list.map((h) => [h.day, h.name]))); }).catch(() => {});
+    return () => { live = false; };
+  }, [open, today]);
+  const offReason = !undated && day ? holidays.get(day) ?? (isWeekend(day) ? `วัน${new Date(`${day}T00:00:00Z`).getUTCDay() === 0 ? "อาทิตย์" : "เสาร์"}` : null) : null;
   const clear = (name: string) => setErrors((e) => { const n = { ...e }; delete n[name]; return n; });
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -313,6 +323,9 @@ function AssessDialog({ ticket, open, onOpenChange, onDone, reaccept }: DialogPr
               <FieldError id="undatedReason-error" message={errors.undatedReason} /></div>}
             {chip === "pick" && <Input id="expectedDoneOn" type="date" min={today} value={picked} onChange={(e) => { setPicked(e.target.value); clear("expectedDoneOn"); }} aria-label="เลือกวันที่คาดว่าจะเสร็จ" aria-invalid={!!errors.expectedDoneOn} className="h-12 rounded-sm bg-card text-base" />}
             <FieldError id="expectedDoneOn-error" message={errors.expectedDoneOn} />
+            {offReason && <p role="status" className="flex gap-2 rounded-lg border border-warning/25 bg-warning/10 px-3 py-2.5 text-sm leading-6 text-warning">
+              <CalendarX2 className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span><b className="font-semibold">{dayLabel(day, true)} เป็นวันหยุด ({offReason})</b> · เลือกได้ แต่ SLA นับเฉพาะวันทำการ (จันทร์–ศุกร์ ไม่รวมวันหยุด)</span></p>}
           </div>
           <RepairerFields r={r} errors={errors} clear={clear} heading="ประเภทผู้ดำเนินการซ่อม" />
           {!first && !dating && <div className="space-y-2"><label htmlFor="assess-reason" className="text-[15px] font-semibold">เหตุผลที่เลื่อน{" "}

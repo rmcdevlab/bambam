@@ -278,9 +278,9 @@ function Panel({ title, chip, chipTone, children, labelledBy, className }: {
 function RepairPanel({ overview }: { overview: Overview | null }) {
   const c = overview?.counts;
   const rows = c ? [
-    { href: `${QUEUE}?status=assess`, n: c.awaitingAssessment, label: "รับเรื่อง", sub: oldestText(c), dot: "bg-status-new" },
+    { href: `${QUEUE}?status=assess`, n: c.awaitingAssessment, label: "รับเคส", sub: oldestText(c), dot: "bg-status-new" },
     { href: `${QUEUE}?status=date`, n: c.awaitingDate ?? 0, label: "รอประเมินงาน", sub: "ยังไม่ระบุวันที่คาดว่าจะเสร็จ", dot: "bg-status-awaiting-date" }, // CR-081
-    { href: `${QUEUE}?status=repair`, n: c.inRepair, label: "กำลังดำเนินการ", sub: `เลยกำหนด ${c.overdue} · ส่งกลับ ${c.reworking}`, dot: "bg-status-in-progress" },
+    { href: `${QUEUE}?status=repair`, n: c.inRepair, label: "รับเรื่อง/กำลังดำเนินการ", sub: `เลยกำหนด ${c.overdue} · ส่งกลับ ${c.reworking}`, dot: "bg-status-in-progress" },
     { href: `${QUEUE}?status=rating`, n: c.awaitingRating, label: "รอประเมินความพึงพอใจ", sub: autoCloseSoonest(c), dot: "bg-status-resolved" },
     { href: `${QUEUE}?status=closed`, n: c.closedLast7Days, label: "ปิดแล้ว 7 วัน", sub: c.ratingAvgLast7Days !== null ? `คะแนนเฉลี่ย ${c.ratingAvgLast7Days.toFixed(1)}` : "ยังไม่มีคะแนน", dot: "bg-status-closed" },
   ] : [];

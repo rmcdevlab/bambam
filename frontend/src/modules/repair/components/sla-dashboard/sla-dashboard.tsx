@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
-  ArrowRight, Building2, CalendarCheck, CalendarClock, ChartColumn, ChartPie, CircleCheck, ClipboardList, Clock3, Download, HardHat,
+  ArrowRight, Building2, CalendarCheck, CalendarClock, CalendarSync, ChartColumn, ChartPie, CircleCheck, ClipboardList, Clock3, Download, HardHat,
   Hourglass, Info, LayoutGrid, ListChecks, MapPin, RotateCw, Star, Stethoscope, Table2, Target, Timer, TrendingUp, TriangleAlert,
 } from "lucide-react";
 import { useCurrentUser } from "@/components/shared/me-provider";
@@ -35,7 +35,7 @@ import { AgingChart, Donut, TrendChart, type DonutPart } from "./sla-charts";
 const QUEUE = "/repair/admin/queue";
 /** CR-076: the SLA e-mail conditions on settings อีเมลแจ้งเตือน. */
 export const SLA_RULES_HREF = "/settings/email#sla-reminder";
-const SLA_EXPLAINED = "SLA = วันที่คาดว่าจะเสร็จที่ช่างกำหนดในแต่ละงาน";
+const SLA_EXPLAINED = "SLA = รับเคสภายใน 24 ชม. ทำการ และซ่อมเสร็จภายในวันที่คาดว่าจะเสร็จที่ช่างกำหนด · นับเฉพาะวันทำการ (จันทร์–ศุกร์ ไม่รวมวันหยุด)"; // CR-095
 const MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
 const pctText = (met: number, of: number) => (of ? `${((met / of) * 100).toFixed(1)}%` : "—");
 /** Thai runs into a Thai label, but a number gets a space before it ("ใน 30 วันล่าสุด"). */
@@ -151,6 +151,16 @@ function Metric({ icon: Icon, label, value, unit, foot, meter, tone }: {
   </div>;
 }
 
+/** CR-096 เลื่อนแผน: how many of the card's jobs had their expected date moved (at least once), as a row under the figures. */
+function RescheduledRow({ count, of, ofLabel }: { count: number; of: number; ofLabel: string }) {
+  return <p className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t px-4.5 py-2.75 text-[13px] leading-5">
+    <CalendarSync className="size-3.75 shrink-0 text-muted-foreground" aria-hidden />
+    <span className="text-muted-foreground">เลื่อนแผน</span>
+    <b className="font-semibold tabular-nums">{count} งาน</b>
+    {of > 0 && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{pctText(count, of)} ของ{ofLabel}</span>}
+  </p>;
+}
+
 const Metrics = ({ children, cols }: { children: ReactNode; cols: 2 | 3 }) =>
   <div className={cn("grid gap-y-0 pt-0.5 pb-4.5", cols === 3 ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2")}>{children}</div>;
 
@@ -174,31 +184,34 @@ function DataTable({ head, rows }: { head: string[]; rows: (string | number)[][]
 // ---- KPI row ----
 
 function Kpis({ data }: { data: SlaDashboard }) {
-  // owner 2026-12-09: no foot under จำนวนงาน (change vs previous period / ทีมแก้เอง) or เริ่มดำเนินการใน 24 ชม. (average hours · m of n).
+  // owner 2026-12-09: no foot under จำนวนงาน (change vs previous period / ทีมแก้เอง) or รับเคสภายใน SLA (average hours · m of n). CR-095: 24 working hours.
   const k = data.kpis;
   const of = (m: { met: number; measured: number }) => (m.measured ? `${m.met} จาก ${m.measured} งาน` : "ยังไม่มีงานที่วัดได้");
   return <section aria-label="ตัวชี้วัดหลัก" className="mb-4 grid gap-4 md:grid-cols-2 xl:grid-cols-[1.08fr_1fr_1.25fr]">
     <Panel id="kpi-reported" icon={ClipboardList} title="งานแจ้งทั้งหมด" sub={`งานที่แจ้งใน${gap(data.period.label)}`} end={<GoLink href={QUEUE} label="ดูรายการงานแจ้งทั้งหมด" />}>
       <Metrics cols={2}>
         <Metric label="จำนวนงาน" value={k.reported} unit="งาน" />
-        <Metric icon={Timer} label="เริ่มดำเนินการใน 24 ชม." tone="primary" value={pctText(k.response.met, k.response.measured)}
+        <Metric icon={Timer} label="รับเคสภายใน 24 ชม. ทำการ" tone="primary" value={pctText(k.response.met, k.response.measured)}
           meter={k.response.measured ? pctNum(k.response.met, k.response.measured) : undefined} />
       </Metrics>
     </Panel>
-    <Panel id="kpi-open" icon={Hourglass} tone="attention" title="งานคงค้าง" sub="ยังไม่ปิดงาน ณ วันนี้" end={<GoLink href={QUEUE} label="ดูงานคงค้าง" />}>
+    {/* CR-096: งานคงค้าง = reported in the period and still open (a month without reports has none) · + เลื่อนแผน */}
+    <Panel id="kpi-open" icon={Hourglass} tone="attention" title="งานคงค้าง" sub={`งานที่แจ้งใน${gap(data.period.label)} ที่ยังไม่ปิดงาน`} className="flex flex-col" end={<GoLink href={QUEUE} label="ดูงานคงค้าง" />}>
       <Metrics cols={2}>
         <Metric label="จำนวนงาน" value={k.open} unit="งาน" foot={k.oldestOpenDays === null ? "ไม่มีงานคงค้าง" : `เก่าสุด ${k.oldestOpenDays < 1 ? "วันนี้" : `${k.oldestOpenDays} วัน`}`} />
         <Metric icon={TriangleAlert} label="เลยวันที่คาดว่าจะเสร็จ" tone="attention" value={k.overdueOpen} unit="งาน"
           foot={k.open ? <span className="inline-flex h-5.5 items-center rounded-full bg-attention/10 px-2 font-semibold text-attention">{pctText(k.overdueOpen, k.open)} ของงานคงค้าง</span> : undefined} />
       </Metrics>
+      <RescheduledRow count={k.rescheduledOpen} of={k.open} ofLabel="งานคงค้าง" />
     </Panel>
-    <Panel id="kpi-closed" icon={CircleCheck} tone="success" title="งานปิดแล้ว" sub={`งานที่แจ้งใน${gap(data.period.label)} ที่ปิดงานแล้ว`} className="md:col-span-2 xl:col-span-1" end={<GoLink href={`${QUEUE}?status=closed`} label="ดูงานปิดแล้ว" />}>
+    <Panel id="kpi-closed" icon={CircleCheck} tone="success" title="งานปิดแล้ว" sub={`งานที่แจ้งใน${gap(data.period.label)} ที่ปิดงานแล้ว`} className="flex flex-col md:col-span-2 xl:col-span-1" end={<GoLink href={`${QUEUE}?status=closed`} label="ดูงานปิดแล้ว" />}>
       <Metrics cols={3}>
         <Metric label="จำนวนงาน" value={k.closed} unit="งาน" />
         <Metric icon={Target} label="อัตราการปิดงาน" tone="success" value={pctText(k.closed, k.reported)} meter={k.reported ? pctNum(k.closed, k.reported) : undefined} foot={`${k.closed} จาก ${k.reported} งาน`} />
         <Metric icon={CalendarCheck} label="ปิดงานตามแผน" tone="success" value={pctText(k.resolution.met, k.resolution.measured)}
           meter={k.resolution.measured ? pctNum(k.resolution.met, k.resolution.measured) : undefined} foot={`เสร็จภายในวันที่คาดว่าจะเสร็จ · ${of(k.resolution)}`} />
       </Metrics>
+      <RescheduledRow count={k.rescheduledClosed} of={k.closed} ofLabel="งานปิดแล้ว" />
     </Panel>
   </section>;
 }
@@ -238,11 +251,11 @@ function StatusPanel({ data }: { data: SlaDashboard }) {
   const oldest = s.oldestAwaitingAssessmentAt ? Math.floor((now - Date.parse(s.oldestAwaitingAssessmentAt)) / 86_400_000) : null;
   const close = s.nextAutoCloseAt ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date(s.nextAutoCloseAt)) : null;
   const parts: (DonutPart & { sub: string; dot: string; href: string })[] = [
-    { key: "assess", label: "รับเรื่อง", count: s.awaitingAssessment, fill: "fill-status-new", dot: "bg-status-new", href: `${QUEUE}?status=assess`,
+    { key: "assess", label: "รับเคส", count: s.awaitingAssessment, fill: "fill-status-new", dot: "bg-status-new", href: `${QUEUE}?status=assess`,
       sub: oldest === null ? "รอช่างเริ่มดำเนินการ" : `รอช่างเริ่มดำเนินการ · เก่าสุด ${oldest < 1 ? "วันนี้" : `${oldest} วัน`}` },
     { key: "date", label: "รอประเมินงาน", count: s.awaitingDate ?? 0, fill: "fill-status-awaiting-date", dot: "bg-status-awaiting-date", href: `${QUEUE}?status=date`,
       sub: "ยังไม่ระบุวันที่คาดว่าจะเสร็จ" }, // CR-081
-    { key: "repair", label: "กำลังดำเนินการ", count: s.inRepair + s.reworking, fill: "fill-status-in-progress", dot: "bg-status-in-progress", href: `${QUEUE}?status=repair`,
+    { key: "repair", label: "รับเรื่อง/กำลังดำเนินการ", count: s.inRepair + s.reworking, fill: "fill-status-in-progress", dot: "bg-status-in-progress", href: `${QUEUE}?status=repair`,
       sub: `รวมส่งกลับให้แก้ ${s.reworking} งาน` },
     // CR-079 open team jobs (owner 2026-12-11): counted in งานคงค้าง, so the donut shows them too.
     { key: "team", label: "ทีมกำลังแก้ไข", count: s.teamWorking ?? 0, fill: "fill-status-in-progress/45", dot: "bg-status-in-progress/45", href: `${QUEUE}?status=team`,
@@ -331,8 +344,8 @@ function SymptomsPanel({ data }: { data: SlaDashboard }) {
 type WatchTab = "all" | "overdue" | "soon";
 
 function slaBadge(w: DashboardWatchItem) {
-  if (w.status === "overdue") return <span className="inline-flex h-6 items-center gap-1.25 rounded-full bg-attention/10 px-2.25 text-[12.5px] font-semibold whitespace-nowrap text-attention"><TriangleAlert className="size-3.25" aria-hidden />เลยกำหนด {w.daysLate} วัน</span>;
-  return <span className="inline-flex h-6 items-center gap-1.25 rounded-full bg-status-new/10 px-2.25 text-[12.5px] font-semibold whitespace-nowrap text-status-new"><Clock3 className="size-3.25" aria-hidden />ครบกำหนด{w.daysLate === 0 ? "วันนี้" : "พรุ่งนี้"}</span>;
+  if (w.status === "overdue") return <span className="inline-flex h-6 items-center gap-1.25 rounded-full bg-attention/10 px-2.25 text-[12.5px] font-semibold whitespace-nowrap text-attention"><TriangleAlert className="size-3.25" aria-hidden />เลยกำหนด {w.daysLate} วันทำการ</span>;
+  return <span className="inline-flex h-6 items-center gap-1.25 rounded-full bg-status-new/10 px-2.25 text-[12.5px] font-semibold whitespace-nowrap text-status-new"><Clock3 className="size-3.25" aria-hidden />ครบกำหนด{w.daysLate === 0 ? "วันนี้" : w.daysLate === -1 ? "พรุ่งนี้" : " " + dayLabel(w.expectedDoneOn)}</span>;
 }
 
 function WatchPanel({ data }: { data: SlaDashboard }) {
@@ -457,7 +470,7 @@ function InsightsPanel({ data }: { data: SlaDashboard }) {
   const k = data.kpis, i = data.insights;
   const items: { icon: typeof Star; body: ReactNode }[] = [];
   if (k.overdueOpen) items.push({ icon: TriangleAlert, body: <>มี<b className="font-semibold">งานเลยกำหนด {k.overdueOpen} งาน</b> แนะนำให้ติดตามเร่งด่วน</> });
-  if (data.watch.soon) items.push({ icon: Clock3, body: <><b className="font-semibold">ใกล้ครบกำหนด {data.watch.soon} งาน</b> ภายในวันนี้และพรุ่งนี้</> });
+  if (data.watch.soon) items.push({ icon: Clock3, body: <><b className="font-semibold">ใกล้ครบกำหนด {data.watch.soon} งาน</b> ภายในวันนี้และวันทำการถัดไป</> });
   if (i.topCategory) items.push({ icon: LayoutGrid, body: <>ประเภทที่แจ้งมากที่สุดคือ<b className="font-semibold"> {i.topCategory.name}</b> {i.topCategory.count} งาน ({i.topCategory.share}%)</> });
   if (i.topSymptom) items.push({ icon: Stethoscope, body: <>อาการที่พบบ่อยที่สุดคือ<b className="font-semibold"> {i.topSymptom.name}</b> ({i.topSymptom.category}) {i.topSymptom.count} งาน</> });
   if (i.topZone) items.push({ icon: MapPin, body: <><b className="font-semibold">{i.topZone.name}</b> แจ้งซ่อมมากที่สุด {i.topZone.count} งาน</> });
@@ -488,9 +501,10 @@ function exportCsv(d: SlaDashboard) {
   const lines = [
     ["แดชบอร์ด BAMBAM", d.period.label, `${d.period.from} ถึง ${d.period.to}`],
     [], ["ตัวชี้วัด", "ค่า"],
-    ["งานแจ้งทั้งหมด", k.reported], ["ทีมแก้เอง", k.teamHandled], ["เริ่มดำเนินการใน 24 ชม.", pctText(k.response.met, k.response.measured)],
+    ["งานแจ้งทั้งหมด", k.reported], ["ทีมแก้เอง", k.teamHandled], ["รับเคสภายใน 24 ชม. ทำการ", pctText(k.response.met, k.response.measured)],
     ["เวลาเริ่มดำเนินการเฉลี่ย (ชม.)", k.response.averageHours ?? "—"],
-    ["งานคงค้าง", k.open], ["เลยวันที่คาดว่าจะเสร็จ", k.overdueOpen], ["งานปิดแล้ว", k.closed], ["ปิดอัตโนมัติ", k.autoClosed],
+    ["งานคงค้าง", k.open], ["เลยวันที่คาดว่าจะเสร็จ", k.overdueOpen], ["งานคงค้างที่เลื่อนแผน", k.rescheduledOpen],
+    ["งานปิดแล้ว", k.closed], ["ปิดอัตโนมัติ", k.autoClosed], ["งานปิดแล้วที่เลื่อนแผน", k.rescheduledClosed],
     ["อัตราการปิดงาน", pctText(k.closed, k.reported)], ["ปิดงานตามแผน (ภายในวันที่คาดว่าจะเสร็จ)", pctText(k.resolution.met, k.resolution.measured)],
     ["คะแนนความพึงพอใจเฉลี่ย", d.rating.average ?? "—"],
     [], ["โซนที่แจ้งซ่อมมากที่สุด"], ["อาคาร", "ชั้น", "จำนวน", "สัดส่วน %", "ห้องที่แจ้งบ่อย"],
@@ -500,7 +514,7 @@ function exportCsv(d: SlaDashboard) {
     [], ["อาการที่พบบ่อย"], ["อาการ", "หมวดงาน", "จำนวน", "สัดส่วน %"], ...d.breakdown.symptoms.map((x) => [x.name, x.category, x.count, x.share]),
     [], ["SLA Watchlist"], ["เลขที่งาน", "เรื่อง", "ประเภทงาน", "อาคาร", "ชั้น", "ห้อง", "ผู้รับผิดชอบ", "ความเร่งด่วน", "คาดว่าจะเสร็จ (SLA)", "สถานะ"],
     ...d.watch.items.map((w) => [w.ticketNo, w.title, w.category?.name ?? "อื่น ๆ", w.building, w.floor, w.room ?? "", w.responsible.name, w.priority, w.expectedDoneOn,
-      w.status === "overdue" ? `เลยกำหนด ${w.daysLate} วัน` : w.daysLate === 0 ? "ครบกำหนดวันนี้" : "ครบกำหนดพรุ่งนี้"]),
+      w.status === "overdue" ? `เลยกำหนด ${w.daysLate} วันทำการ` : w.daysLate === 0 ? "ครบกำหนดวันนี้" : w.daysLate === -1 ? "ครบกำหนดพรุ่งนี้" : `ครบกำหนด ${dayLabel(w.expectedDoneOn)}`]),
   ];
   const blob = new Blob(["﻿" + lines.map((l) => l.map(cell).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");

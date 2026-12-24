@@ -168,7 +168,9 @@ export type AuditAction =
 export type AuditEntityType =
   | "building" | "floor" | "room" | "category" | "symptom" | "contractor_type" | "role" | "user" | "asset" | "asset_type" | "building_type"
   /** repair CR-066: ตั้งค่างานซ่อม (the send-back switch). */
-  | "repair_option";
+  | "repair_option"
+  /** repair CR-095: ปฏิทินวันหยุด. */
+  | "holiday";
 
 /** One `changes` item: `{field, before, after}` or (permissions) `{field, added, removed}`. */
 export type AuditChange = { field: string; before?: string; after?: string; added?: string[]; removed?: string[] };
@@ -178,6 +180,8 @@ export type AuditEntry = {
   id: string;
   createdAt: string;
   actor: PersonRef | null;
+  /** No person: done by the app itself (repair CR-095 `holiday_sync` = the weekly ธปท. holiday import). */
+  system?: string | null;
   action: AuditAction;
   entityType: AuditEntityType;
   entityId: string;
@@ -412,8 +416,24 @@ export type SettingsErrorCode =
   | "SYMPTOM_NOT_FOUND"
   | "CONTRACTOR_TYPE_NOT_FOUND";
 
+/**
+ * repair CR-095: ปฏิทินวันหยุด — one holiday. `source`: `bot` = ธปท. list (seed / later API import) · `manual` = added
+ * here. Any row may be edited or removed. `weekend`: the day is a Saturday / Sunday (already a non-working day).
+ */
+export type Holiday = { id: string; day: string; name: string; source: "bot" | "manual"; weekend: boolean; updatedAt: string; updatedBy: PersonRef | null };
+/** GET /settings/holidays?year= — one calendar year and the years that have holidays. */
+export type HolidayYear = { year: number; years: number[]; items: Holiday[] };
+/** POST /settings/holidays · PATCH /settings/holidays/:id (`updatedAt` on PATCH). Errors: VALIDATION_FAILED, HOLIDAY_DAY_TAKEN, VERSION_CONFLICT. */
+export type SaveHolidayInput = { day: string; name: string; updatedAt?: string };
+
 /** repair CR-066 #60 / #61: ตั้งค่างานซ่อม — the send-back switch. `updatedAt` is sent back on save (VERSION_CONFLICT). */
-export type RepairOptions = { sendBackEnabled: boolean; updatedAt: string | null; updatedBy: PersonRef | null };
+/** repair CR-066 send-back switch; CR-097 สแกน QR switch (its own version `qrScanUpdatedAt`). */
+export type RepairOptions = {
+  sendBackEnabled: boolean; updatedAt: string | null; updatedBy: PersonRef | null;
+  qrScanEnabled: boolean; qrScanUpdatedAt: string | null; qrScanUpdatedBy: PersonRef | null;
+};
+/** #61 body: one switch at a time. */
+export type RepairOptionsSave = { sendBackEnabled: boolean; updatedAt: string | null } | { qrScanEnabled: boolean; qrScanUpdatedAt: string | null };
 
 /**
  * repair CR-067 #62 / #63: อีเมลแจ้งเตือน — on/off of each configurable cell (`"<group>.<relationship>"`, catalog in

@@ -38,7 +38,7 @@ test.describe("employee", () => {
     await expect(page).not.toHaveURL(/[?&]page=/);
     await expect(page.getByText(`ไม่พบงานที่ตรงกับ "${batch}"`)).toBeVisible();
     await page.getByRole("button", { name: /^ตัวกรอง \(1\)/ }).click();
-    await page.getByRole("radiogroup", { name: "สถานะ" }).getByRole("radio", { name: "รับเรื่องแล้ว" }).click();
+    await page.getByRole("radiogroup", { name: "สถานะ" }).getByRole("radio", { name: "รับเคสแล้ว" }).click();
     await page.getByRole("button", { name: "แสดงผล" }).click();
     await expect(page.getByText("แสดง 1–10 จาก 11 งาน")).toBeVisible();
 
@@ -85,8 +85,8 @@ test.describe("employee", () => {
     const stages = progress(page).getByRole("listitem");
     await expect(stages).toHaveCount(5);
     await expect(stages.nth(0)).toContainText("แจ้งงาน");
-    await expect(stages.nth(1)).toContainText("รับเรื่อง");
-    await expect(stages.nth(2)).toContainText("กำลังดำเนินการ");
+    await expect(stages.nth(1)).toContainText("รับเคส"); // CR-095
+    await expect(stages.nth(2)).toContainText("รับเรื่อง/กำลังดำเนินการ");
     await expect(stages.nth(2)).toContainText(`${staff.technician.name}`);
     await expect(stages.nth(2)).toContainText("ช่างภายนอก");
     await expect(stages.nth(3)).toContainText("เสร็จ");

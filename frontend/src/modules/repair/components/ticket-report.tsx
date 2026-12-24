@@ -109,7 +109,7 @@ export function TicketReport({ ticket, viewer, story }: { ticket: TicketDetail; 
   const sections = story.stages.filter((s) => s.state !== "later" && s.key !== "created").map((s) => {
     const state = s.state === "now" ? "อยู่ในขั้นตอนนี้" : "เสร็จแล้ว";
     switch (s.key) {
-      case "work": return <Section key={s.key} title={s.title === "กำลังดำเนินการ" ? "ดำเนินการซ่อม" : s.title}>
+      case "work": return <Section key={s.key} title={s.title === "รับเรื่อง/กำลังดำเนินการ" ? "ดำเนินการซ่อม" : s.title}>
         <Table rows={[["วันที่และเวลา", s.time ?? "", "สถานะขั้นตอน", state],
           ...(ticket.workBy ? [["ผู้ดำเนินการซ่อม", [fixer, workByText(ticket)].filter(Boolean).join(" · ")] as Row] : []),
           ...(ticket.expectedDoneOn && ticket.status === "in_progress" ? [["คาดว่าจะเสร็จ", dayLabel(ticket.expectedDoneOn, true)] as Row] : []),

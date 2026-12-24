@@ -21,7 +21,7 @@ const TONE: Record<Tone, { text: string; bg: string; border: string; ring: strin
 const ICONS = { team_working: UsersRound, awaiting_assessment: Hourglass, awaiting_date: CalendarClock, in_repair: Wrench, reworking: RotateCcw, awaiting_rating: ClipboardCheck, closed: CircleCheck };
 
 /** Step names and the index of the current one (= steps.length when closed). */
-const STAGES = ["แจ้งงาน", "รับเรื่อง", "กำลังดำเนินการ", "เสร็จ", "ประเมินความพึงพอใจ"];
+const STAGES = ["แจ้งงาน", "รับเคส", "รับเรื่อง/กำลังดำเนินการ", "เสร็จ", "ประเมินความพึงพอใจ"];
 const CURRENT: Record<TicketStep, number> = { team_working: 2, awaiting_assessment: 1, awaiting_date: 2, in_repair: 2, reworking: 2, awaiting_rating: 4, closed: 5 };
 function track(ticket: TicketSummary): { steps: string[]; current: number } {
   const steps = ticket.step === "awaiting_date" ? STAGES.map((s, i) => (i === 2 ? STEP.awaiting_date.label : s)) : STAGES;
@@ -32,9 +32,9 @@ function track(ticket: TicketSummary): { steps: string[]; current: number } {
 export function progressLabel(ticket: TicketSummary): { label: string; caption: string } {
   switch (ticket.step) {
     case "team_working": return { label: STEP.team_working.label, caption: `เปิดเคสเมื่อ ${listDate(ticket.createdAt)}` };
-    case "awaiting_assessment": return { label: "รับเรื่อง", caption: `แจ้งเมื่อ ${listDate(ticket.createdAt)}` };
+    case "awaiting_assessment": return { label: "รับเคส", caption: `แจ้งเมื่อ ${listDate(ticket.createdAt)}` };
     case "awaiting_date": return { label: STEP.awaiting_date.label, caption: "ยังไม่ระบุวันที่คาดว่าจะเสร็จ" };
-    case "in_repair": return { label: "กำลังดำเนินการ", caption: ticket.expectedDoneOn ? `คาดว่าเสร็จ ${dayLabel(ticket.expectedDoneOn)}` : "" };
+    case "in_repair": return { label: "รับเรื่อง/กำลังดำเนินการ", caption: ticket.expectedDoneOn ? `คาดว่าเสร็จ ${dayLabel(ticket.expectedDoneOn)}` : "" };
     case "reworking": return { label: "ส่งกลับให้แก้", caption: ticket.expectedDoneOn ? `คาดว่าเสร็จ ${dayLabel(ticket.expectedDoneOn)}` : "ส่งกลับให้แก้แล้ว" };
     case "awaiting_rating": return ticket.awaitingMyConfirmation
       ? { label: "รอคุณประเมินความพึงพอใจ", caption: ticket.autoCloseAt ? `ปิดอัตโนมัติ ${shortDate(ticket.autoCloseAt)}` : "" }

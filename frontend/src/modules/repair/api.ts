@@ -18,6 +18,7 @@ import {
   mockRoomPlan,
   mockGetAssetTypes,
   mockHandoverTicket,
+  mockHolidays,
   mockTeamCloseTicket,
   mockListMyTickets,
   mockLookupAsset,
@@ -36,7 +37,7 @@ import {
   mockUpdateAsset,
 } from "./mocks";
 import type {
-  DashboardQuery, SlaDashboard,
+  DashboardQuery, SlaDashboard, Holiday,
   TransferDeclineRequest, TransferRequest, TransferTarget,
   AssessRequest,
   Asset,
@@ -225,6 +226,12 @@ const ticketPath = (id: string) => `${BASE}/tickets/${encodeURIComponent(id)}`;
 /** S17: technician รับเรื่อง (sets the expected finish date) or changes it with an optional reason. */
 export function assessTicket(id: string, req: AssessRequest): Promise<TicketDetail> {
   return http.post<TicketDetail>(`${ticketPath(id)}/assess`, req);
+}
+
+/** CR-095: the holidays between two days (≤ 400 days) — the expected-date warning. */
+export async function getHolidays(from: string, to: string): Promise<Holiday[]> {
+  if (env.useMocks) return mock(() => mockHolidays.filter((h) => h.day >= from && h.day <= to), { read: true });
+  return http.get<Holiday[]>(`${BASE}/holidays?from=${from}&to=${to}`);
 }
 
 /** #36 (CR-034): the S17 `ช่างผู้รับผิดชอบ` picker — active users with `repair.ticket.work`. */

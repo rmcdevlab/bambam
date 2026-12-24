@@ -42,9 +42,9 @@ type StatusKey = "assess" | "date" | "repair" | "rating" | "team" | "closed";
 type View = "all" | "transfer";
 const OPEN_STEPS: TicketStep[] = ["awaiting_assessment", "awaiting_date", "in_repair", "reworking", "awaiting_rating"];
 const STATUSES: Record<StatusKey, { label: string; steps: TicketStep[]; count: (c: TicketCounts) => number; dot: string; empty: string }> = {
-  assess: { label: "รับเรื่อง", steps: ["awaiting_assessment"], count: (c) => c.awaitingAssessment, dot: "bg-status-new", empty: "ไม่มีงานที่รอช่างเริ่มดำเนินการ" },
+  assess: { label: "รับเคส", steps: ["awaiting_assessment"], count: (c) => c.awaitingAssessment, dot: "bg-status-new", empty: "ไม่มีงานที่รอช่างเริ่มดำเนินการ" },
   date: { label: "รอประเมินงาน", steps: ["awaiting_date"], count: (c) => c.awaitingDate ?? 0, dot: "bg-status-awaiting-date", empty: "ไม่มีงานที่รอประเมินงาน · งานที่ช่างเริ่มโดยยังไม่ระบุวันที่คาดว่าจะเสร็จจะขึ้นที่นี่" },
-  repair: { label: "กำลังดำเนินการ", steps: ["in_repair", "reworking"], count: (c) => c.inRepair, dot: "bg-status-in-progress", empty: "ไม่มีงานที่ช่างกำลังดำเนินการ" },
+  repair: { label: "รับเรื่อง/กำลังดำเนินการ", steps: ["in_repair", "reworking"], count: (c) => c.inRepair, dot: "bg-status-in-progress", empty: "ไม่มีงานในสถานะรับเรื่อง/กำลังดำเนินการ" },
   rating: { label: "รอประเมินความพึงพอใจ", steps: ["awaiting_rating"], count: (c) => c.resolved, dot: "bg-status-resolved", empty: "ไม่มีงานที่รอผู้แจ้งประเมินความพึงพอใจ" },
   team: { label: "ทีมกำลังแก้", steps: ["team_working"], count: (c) => c.teamWorking ?? 0, dot: "bg-status-in-progress", empty: "ไม่มีงานทีมที่เปิดเคสไว้ · หัวหน้าทีมเปิดเคสไว้ก่อนแล้วปิดงานภายหลังได้" },
   closed: { label: "ปิดแล้ว", steps: ["closed"], count: (c) => c.closed, dot: "bg-status-closed", empty: "ยังไม่มีงานที่ปิดแล้ว" },

@@ -114,7 +114,8 @@ test.describe("Admin", () => {
     expect((await admin.post(`${API}/tickets/${ticket.id}/transfer/accept`)).status()).toBe(200);
 
     await page.goto(`/repair/tickets/${ticket.id}`);
-    const received = stage(page, "รับเรื่อง"), work = stage(page, "กำลังดำเนินการ"), review = stage(page, /ประเมินความพึงพอใจ/);
+    const received = stage(page, "รับเคส"), work = stage(page, "รับเรื่อง/กำลังดำเนินการ"), // CR-095
+      review = stage(page, /ประเมินความพึงพอใจ/);
     await expect(received).toContainText("ลองโยกตอนรับเรื่อง");
     await expect(received).toContainText("ไม่รับงาน");
     await expect(work).toContainText("ลองโยกตอนซ่อม");

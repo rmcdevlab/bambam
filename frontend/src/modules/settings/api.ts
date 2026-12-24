@@ -50,6 +50,9 @@ import {
   mockUpdateRole,
 } from "./mocks";
 import type {
+  Holiday,
+  HolidayYear,
+  SaveHolidayInput,
   CategoryAdmin,
   CategoryAdmins,
   ContractorTypeAdmin,
@@ -91,6 +94,7 @@ import type {
   UserQuery,
   UserSummary,
   RepairOptions,
+  RepairOptionsSave,
   EmailRules,
   EmailCc,
   SaveEmailCcInput,
@@ -444,7 +448,7 @@ async function mockWrite<T>(fn: () => T, perm: PermissionKey = PERM.settingsRole
 
 // ---- repair CR-066 #60 / #61 ตั้งค่างานซ่อม (send-back switch) ----
 
-let mockRepairOptions: RepairOptions = { sendBackEnabled: true, updatedAt: "2026-12-07T03:00:00Z", updatedBy: null };
+let mockRepairOptions: RepairOptions = { sendBackEnabled: true, updatedAt: "2026-12-07T03:00:00Z", updatedBy: null, qrScanEnabled: false, qrScanUpdatedAt: "2026-12-24T03:00:00Z", qrScanUpdatedBy: null };
 
 /** #60 GET /settings/repair-options (`settings.repair_options.manage`). */
 export async function getRepairOptions(): Promise<RepairOptions> {
@@ -452,9 +456,11 @@ export async function getRepairOptions(): Promise<RepairOptions> {
   return http.get<RepairOptions>(`${BASE}/repair-options`);
 }
 
-/** #61 PUT /settings/repair-options. Errors: VALIDATION_FAILED, VERSION_CONFLICT. */
-export async function saveRepairOptions(req: { sendBackEnabled: boolean; updatedAt: string | null }): Promise<RepairOptions> {
-  if (env.useMocks) return mockWrite(() => (mockRepairOptions = { sendBackEnabled: req.sendBackEnabled, updatedAt: new Date().toISOString(), updatedBy: mockActor() }), PERM.settingsRepairOptions);
+/** #61 PUT /settings/repair-options — one switch per call (CR-097). Errors: VALIDATION_FAILED, VERSION_CONFLICT. */
+export async function saveRepairOptions(req: RepairOptionsSave): Promise<RepairOptions> {
+  if (env.useMocks) return mockWrite(() => (mockRepairOptions = "qrScanEnabled" in req
+    ? { ...mockRepairOptions, qrScanEnabled: req.qrScanEnabled, qrScanUpdatedAt: new Date().toISOString(), qrScanUpdatedBy: mockActor() }
+    : { ...mockRepairOptions, sendBackEnabled: req.sendBackEnabled, updatedAt: new Date().toISOString(), updatedBy: mockActor() }), PERM.settingsRepairOptions);
   return http.put<RepairOptions>(`${BASE}/repair-options`, req);
 }
 
@@ -510,4 +516,55 @@ export async function saveEmailCc(req: SaveEmailCcInput): Promise<EmailCc> {
     updatedAt: new Date().toISOString(), updatedBy: mockActor(),
   }), PERM.settingsRepairOptions);
   return http.put<EmailCc>(`${BASE}/email-cc`, req);
+}
+
+// ---- repair CR-095 ปฏิทินวันหยุด ----
+
+let mockHolidayRows: Holiday[] = [
+  { day: "2026-12-07", name: "ชดเชยวันคล้ายวันพระบรมราชสมภพ ร.9 วันชาติ และวันพ่อแห่งชาติ" }, { day: "2026-12-10", name: "วันรัฐธรรมนูญ" },
+  { day: "2026-12-16", name: "วันหยุดพิเศษเพิ่มเติม (ธปท. ประกาศ)" }, { day: "2026-12-31", name: "วันสิ้นปี" },
+  { day: "2027-01-01", name: "วันขึ้นปีใหม่" }, { day: "2027-02-22", name: "ชดเชยวันมาฆบูชา" }, { day: "2027-04-06", name: "วันจักรี" },
+  { day: "2027-04-13", name: "วันสงกรานต์" }, { day: "2027-04-14", name: "วันสงกรานต์" }, { day: "2027-04-15", name: "วันสงกรานต์" },
+].map((h, i) => ({ ...h, id: `h-${i}`, source: "bot" as const, weekend: false, updatedAt: "2026-12-23T02:00:00Z", updatedBy: null }));
+const mockWeekend = (day: string) => [0, 6].includes(new Date(`${day}T00:00:00Z`).getUTCDay());
+const mockHolidayYear = (year: number): HolidayYear => ({
+  year, years: [...new Set(mockHolidayRows.map((h) => Number(h.day.slice(0, 4))))].sort(),
+  items: mockHolidayRows.filter((h) => h.day.startsWith(`${year}-`)).sort((a, b) => a.day.localeCompare(b.day)),
+});
+const mockTaken = (day: string, self?: string) => {
+  if (mockHolidayRows.some((h) => h.day === day && h.id !== self)) throw new ApiError(409, "HOLIDAY_DAY_TAKEN", "mock: day taken");
+};
+
+/** GET /settings/holidays?year= (`settings.repair_options.manage`). */
+export async function getHolidays(year?: number): Promise<HolidayYear> {
+  if (env.useMocks) return mockRead(() => mockHolidayYear(year ?? Number(new Date().toISOString().slice(0, 4))), PERM.settingsRepairOptions);
+  return http.get<HolidayYear>(`${BASE}/holidays${year ? query({ year: String(year) }) : ""}`);
+}
+
+/** POST /settings/holidays. Errors: VALIDATION_FAILED, HOLIDAY_DAY_TAKEN. */
+export async function createHoliday(req: SaveHolidayInput): Promise<Holiday> {
+  if (env.useMocks) return mockWrite(() => {
+    mockTaken(req.day);
+    const h: Holiday = { id: `h-${Date.now()}`, day: req.day, name: req.name, source: "manual", weekend: mockWeekend(req.day), updatedAt: new Date().toISOString(), updatedBy: mockActor() };
+    mockHolidayRows = [...mockHolidayRows, h];
+    return h;
+  }, PERM.settingsRepairOptions);
+  return http.post<Holiday>(`${BASE}/holidays`, req);
+}
+
+/** PATCH /settings/holidays/:id. Errors: VALIDATION_FAILED, HOLIDAY_DAY_TAKEN, VERSION_CONFLICT, HOLIDAY_NOT_FOUND. */
+export async function updateHoliday(id: string, req: SaveHolidayInput): Promise<Holiday> {
+  if (env.useMocks) return mockWrite(() => {
+    mockTaken(req.day, id);
+    const h = { ...mockHolidayRows.find((x) => x.id === id)!, day: req.day, name: req.name, weekend: mockWeekend(req.day), updatedAt: new Date().toISOString(), updatedBy: mockActor() };
+    mockHolidayRows = mockHolidayRows.map((x) => (x.id === id ? h : x));
+    return h;
+  }, PERM.settingsRepairOptions);
+  return http.patch<Holiday>(`${BASE}/holidays/${id}`, req);
+}
+
+/** DELETE /settings/holidays/:id — any row, imported or added here. */
+export async function deleteHoliday(id: string): Promise<void> {
+  if (env.useMocks) return mockWrite(() => { mockHolidayRows = mockHolidayRows.filter((x) => x.id !== id); }, PERM.settingsRepairOptions);
+  await http.delete<void>(`${BASE}/holidays/${id}`);
 }

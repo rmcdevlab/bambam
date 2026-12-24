@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { psql } from "../settings/people";
 import { API, as, attachVia, auth, expectCategory, PLACE, placeIds, confirmPopup, submitReady } from "./helpers";
 
 // F13-B (Stage 5, CR-036). CR-094 (owner 2026-12-18): a printed QR holds the signed `BAM1.<code>.<sig>` (no link); only the
@@ -6,6 +7,11 @@ import { API, as, attachVia, auth, expectCategory, PLACE, placeIds, confirmPopup
 // public "label is outdated" page and nothing else. The asset is created per run in
 // PLACE (อาคาร 1 ชั้น 4) as a เครื่องปรับอากาศ (type → ระบบปรับอากาศ) and deactivated afterwards. In-app scan on
 // phones (mobile project): the camera is Chrome's fake device and the decoder a stubbed BarcodeDetector.
+// repair CR-097 (owner 2026-12-24): settings ตั้งค่างานซ่อม switch สแกน QR แจ้งซ่อม (`repair.qr_scan_enabled`, the migration
+// stores off). The switch is system-wide, so every phone test that scans runs in one serial group that turns it on first;
+// the switch test turns it off and back on inside that group.
+
+const SETTINGS = "/api/v1/settings";
 
 // Chrome's fake camera (a test pattern) for the phone cases; launch options are per worker, so file-wide.
 test.use({ launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] } });
@@ -73,22 +79,6 @@ test.describe("logged out", () => {
 test.describe("employee", () => {
   test.use({ storageState: auth("employee") });
 
-  test("CR-094 #65: only a genuine signed label resolves; links, old labels and edited signatures are refused", async ({ baseURL }) => {
-    const api = await as("employee", baseURL);
-    const resolve = (p: string) => api.get(`${API}/qr?payload=${encodeURIComponent(p)}`);
-    const ok = await resolve(payload);
-    expect(ok.status(), await ok.text()).toBe(200);
-    expect((await ok.json()).data).toEqual({ code });
-    const sig = payload.split(".")[2];
-    const flipped = `${sig.slice(0, -1)}${sig.endsWith("A") ? "B" : "A"}`;
-    for (const bad of [`${baseURL}/q/${code}`, code, `BAM1.${code}.${flipped}`, `BAM1.OTHER-${code}.${sig}`, `BAM2.${code}.${sig}`, ""]) {
-      const res = await resolve(bad);
-      expect(res.status(), bad).toBe(404);
-      expect((await res.json()).error.code, bad).toBe("QR_INVALID");
-    }
-    await api.dispose();
-  });
-
   test("AC1 + AC4: a scanned label (any case of the code in the form URL) → prefilled on ปัญหาที่พบ; the ticket carries the asset, S07 shows it", async ({ page, baseURL }, info) => {
     await page.goto(`/repair/new?asset=${code.toLowerCase()}`);
     await expect(banner(page)).toContainText("เติมข้อมูลจาก QR แล้ว");
@@ -150,6 +140,88 @@ test.describe("desktop", () => {
     await card.getByRole("button", { name: "ค้นหา" }).click();
     await expect(page).toHaveURL(new RegExp(`/repair/new\\?asset=${code}$`));
     await expect(banner(page)).toContainText("เติมข้อมูลจาก QR แล้ว");
+  });
+});
+
+// CR-097: read-only look at the switch (other workers may be flipping it, so no state is asserted here).
+test.describe("settings switch", () => {
+  test.use({ storageState: auth("admin") });
+  test.skip(({ isMobile }) => isMobile, "one project is enough");
+
+  test("CR-097: ตั้งค่างานซ่อม lists สแกน QR แจ้งซ่อม; bad values are refused", async ({ page, baseURL }) => {
+    await page.goto("/settings/repair-options");
+    await expect(page.getByRole("switch", { name: "สแกน QR แจ้งซ่อม" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("switch", { name: "ผู้แจ้งส่งกลับให้แก้ได้" })).toBeVisible();
+    const admin = await as("admin", baseURL);
+    expect((await admin.put(`${SETTINGS}/repair-options`, { data: { qrScanEnabled: "no", qrScanUpdatedAt: null } })).status()).toBe(400);
+    expect((await admin.put(`${SETTINGS}/repair-options`, { data: { qrScanEnabled: true, qrScanUpdatedAt: "2020-01-01T00:00:00Z" } })).status()).toBe(409);
+    expect((await (await as("employee", baseURL)).put(`${SETTINGS}/repair-options`, { data: { qrScanEnabled: true, qrScanUpdatedAt: null } })).status()).toBe(403);
+    await admin.dispose();
+  });
+});
+
+test.describe("phones (CR-097: the scan switch is system-wide → one serial group)", () => {
+test.describe.configure({ mode: "serial" });
+test.beforeAll(({}, info) => {
+  if (info.project.name !== "mobile") return;
+  psql(`INSERT INTO platform.app_settings (key, value) VALUES ('repair.qr_scan_enabled', 'true'::jsonb)
+    ON CONFLICT (key) DO UPDATE SET value = 'true'::jsonb, updated_at = now()`);
+});
+
+// CR-094 #65 (moved here by CR-097: it needs the switch on)
+test.describe("label check", () => {
+  test("CR-094 #65: only a genuine signed label resolves; links, old labels and edited signatures are refused", async ({ baseURL, isMobile }) => {
+    test.skip(!isMobile, "API only: once (in the serial phone group, the switch must be on)");
+    const api = await as("employee", baseURL);
+    const resolve = (p: string) => api.get(`${API}/qr?payload=${encodeURIComponent(p)}`);
+    const ok = await resolve(payload);
+    expect(ok.status(), await ok.text()).toBe(200);
+    expect((await ok.json()).data).toEqual({ code });
+    const sig = payload.split(".")[2];
+    const flipped = `${sig.slice(0, -1)}${sig.endsWith("A") ? "B" : "A"}`;
+    for (const bad of [`${baseURL}/q/${code}`, code, `BAM1.${code}.${flipped}`, `BAM1.OTHER-${code}.${sig}`, `BAM2.${code}.${sig}`, ""]) {
+      const res = await resolve(bad);
+      expect(res.status(), bad).toBe(404);
+      expect((await res.json()).error.code, bad).toBe("QR_INVALID");
+    }
+    await api.dispose();
+  });
+});
+
+test.describe("CR-097 switch", () => {
+  test.use({ storageState: auth("employee") });
+  test.skip(({ isMobile }) => !isMobile, "the scan button is for phones");
+
+  test("off → the tab bar button is greyed and cannot be pressed, S16 shows a notice, #65 answers 409; on → a link again", async ({ page, baseURL }) => {
+    const admin = await as("admin", baseURL), employee = await as("employee", baseURL);
+    const set = async (on: boolean) => {
+      const now = (await (await admin.get(`${SETTINGS}/repair-options`)).json()).data;
+      const res = await admin.put(`${SETTINGS}/repair-options`, { data: { qrScanEnabled: on, qrScanUpdatedAt: now.qrScanUpdatedAt } });
+      expect(res.status(), await res.text()).toBe(200);
+      return (await res.json()).data;
+    };
+    try {
+      expect(await set(false)).toMatchObject({ qrScanEnabled: false, sendBackEnabled: expect.any(Boolean) });
+      expect((await (await employee.get("/api/v1/me")).json()).data.features).toEqual({ qrScan: false });
+      const qr = await employee.get(`${API}/qr?payload=${encodeURIComponent(payload)}`);
+      expect(qr.status()).toBe(409);
+      expect((await qr.json()).error.code).toBe("QR_SCAN_DISABLED");
+
+      await page.goto("/repair/my");
+      const nav = page.getByTestId("bottom-nav");
+      await expect(nav.getByRole("button", { name: "สแกน QR (ปิดใช้งานอยู่)" })).toBeDisabled({ timeout: 30_000 });
+      await expect(nav.getByRole("link", { name: "สแกน QR" })).toHaveCount(0);
+      await page.goto("/repair/scan");
+      await expect(page.getByRole("heading", { name: "ปิดการสแกน QR ชั่วคราว" })).toBeVisible();
+      await expect(page.locator("video")).toHaveCount(0);
+
+      expect((await set(true)).qrScanEnabled).toBe(true);
+      await page.goto("/repair/my");
+      await expect(nav.getByRole("link", { name: "สแกน QR" })).toBeVisible({ timeout: 30_000 });
+    } finally {
+      psql(`UPDATE platform.app_settings SET value = 'true'::jsonb WHERE key = 'repair.qr_scan_enabled'`);
+      await admin.dispose(); await employee.dispose();
+    }
   });
 });
 
@@ -246,3 +318,4 @@ for (const role of ["employee", "admin"] as const) {
     });
   });
 }
+});

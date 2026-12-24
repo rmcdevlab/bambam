@@ -3,6 +3,8 @@ import "server-only";
 import { sendBackEnabled } from "./options";
 import { rows, one, ref, camel, type Row, type DB } from "../platform/query";
 import type { User } from "../platform/service";
+import { cachedHolidays } from "../platform/holidays";
+import { bangkokDay, responseDueAt, workingDaysAfter } from "@/lib/working-calendar";
 export const photo = (id:string)=>({id,thumbUrl:appPath(`/api/v1/repair/photos/${id}?size=thumb`),url:appPath(`/api/v1/repair/photos/${id}?size=full`)});
 export const staff=(r:Row,p:string)=>r[`${p}_id`]?{...ref(r,p),roleName:r[`${p}_role_name`]}:null;
 export const person=(r:Row,p:string)=>r[`${p}_id`]?{...ref(r,p),department:r[`${p}_department`]??null}:null;
@@ -31,6 +33,10 @@ export async function summary(r:Row,u:User,db?:DB) {
  const pending=u.permissions.includes("repair.ticket.view_all")&&r.status!=="closed"?(await rows("repair.PendingTransfersForTickets",{ticket_ids:[r.id]},db))[0]:undefined;
  const photos=await rows("repair.FirstReportPhotos",{ticket_ids:[r.id]},db);
  const types=r.contractor_id?await rows("repair.ListTypesForContractors",{contractor_ids:[r.contractor_id]},db):[];
+ // CR-095: SLA ขั้นรับเคส due (24 working hours from reaching the queue) while nobody has started; working days past T.
+ const off=await cachedHolidays(),today=bangkokDay(new Date()),awaiting=r.status==="in_progress"&&!r.work_by;
+ const responseDue=awaiting&&r.queued_at?responseDueAt(r.queued_at,off).toISOString():null;
+ const daysLate=r.status==="in_progress"&&r.expected_done_on&&r.expected_done_on<today?Math.max(1,workingDaysAfter(r.expected_done_on,today,off)):null;
  return {id:r.id,ticketNo:r.ticket_no,status:r.status,step:step(r),closedReason:r.closed_reason,priority:r.priority,prioritySource:r.priority_source,
  category:r.category_id?{...ref(r,"category"),icon:r.category_icon??"wrench"}:null,categoryOther:r.category_other,symptoms:symptoms.map(s=>({id:s.id,name:s.name})),symptomOther:r.symptom_other,
  building:ref(r,"building"),floor:ref(r,"floor"),room:ref(r,"room"),locationDetail:r.location_detail,
@@ -38,7 +44,7 @@ export async function summary(r:Row,u:User,db?:DB) {
  viewerRelation:r.reporter_id===u.id?"reporter":r.viewer_subscribed?"subscriber":u.permissions.includes("repair.ticket.work")?"technician":"none",
  awaitingMyConfirmation:r.status==="resolved"&&r.reporter_id===u.id,expectedDoneOn:r.expected_done_on,workBy:r.work_by,
  contractor:u.permissions.includes("repair.ticket.view_all")?ref(r,"contractor"):null,contractorTypes:types.map(t=>t.name),assignee:staff(r,"assignee"),
- autoCloseAt:r.auto_close_at,sendBackCount:r.send_back_count,rating:r.rating,createdAt:r.created_at,assessedAt:r.assessed_at,resolvedAt:r.resolved_at,closedAt:r.closed_at,updatedAt:r.updated_at,
+ autoCloseAt:r.auto_close_at,sendBackCount:r.send_back_count,rating:r.rating,createdAt:r.created_at,responseDueAt:responseDue,daysLate,assessedAt:r.assessed_at,resolvedAt:r.resolved_at,closedAt:r.closed_at,updatedAt:r.updated_at,
  pendingTransfer:transferOf(pending)};
 }
 /** CR-065: transfer events are staff only; CR-066: only for people who can move jobs (`repair.ticket.transfer`, Admin / Superadmin). */

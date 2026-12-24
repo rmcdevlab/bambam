@@ -217,21 +217,24 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
 
   // รับเรื่อง happens on send (D-060); the technician then sets the date (เริ่มดำเนินการ).
   stages.push(ticket.step === "awaiting_assessment"
-    ? { key: "received", state: "now", title: "รับเรื่อง", time: dateTime(ticket.createdAt), desc: viewer === "technician" ? ticket.blockedActions?.assess === "NOT_ADMIN_OWNER" ? "รอ Admin ผู้ดูแลกำหนดวันเสร็จและกดเริ่มดำเนินการ" /* CR-083 */ : "รอคุณกำหนดวันเสร็จและกดเริ่มดำเนินการ" : "รอช่างกำหนดวันที่คาดว่าจะเสร็จ", sub: [...list(of("team_handled", "handed_over")), ...transfersIn("received")].sort(byTime) }
-    : { key: "received", state: "done", title: "รับเรื่อง", time: dateTime(ticket.createdAt), desc: "งานถึงช่างแล้ว", sub: transfersIn("received") });
+    ? { key: "received", state: "now", title: "รับเคส", time: dateTime(ticket.createdAt), desc: viewer === "technician" ? ticket.blockedActions?.assess === "NOT_ADMIN_OWNER" ? "รอ Admin ผู้ดูแลกำหนดวันเสร็จและกดเริ่มดำเนินการ" /* CR-083 */ : "รอคุณกำหนดวันเสร็จและกดเริ่มดำเนินการ" : "รอช่างกำหนดวันที่คาดว่าจะเสร็จ", sub: [...list(of("team_handled", "handed_over")), ...transfersIn("received")].sort(byTime) }
+    : { key: "received", state: "done", title: "รับเคส", time: dateTime(ticket.createdAt), desc: "", sub: transfersIn("received") }); // owner 2026-12-23: no caption once received
 
+  // CR-096 (owner 2026-12-24): the date above the work stage = when the job was started (เริ่มดำเนินการ), also while it is
+  // the current stage (รอประเมินงาน / รับเรื่อง/กำลังดำเนินการ) — before, only the finished stage showed it.
+  const startedAt = firstAssess || ticket.assessedAt ? dateTime(firstAssess?.at ?? ticket.assessedAt!) : undefined;
   const workSub = [...list(of("assessment_changed", "priority_changed", "handed_over", "progress_updated", "repairer_changed").filter((e) => !reaccepts.has(e.id) && (!sentBacks.length || e.at < sentBacks[0].at))), ...transfersIn("work")].sort(byTime);
   if (ticket.step === "awaiting_assessment") {
-    stages.push({ key: "work", state: "later", title: "กำลังดำเนินการ", desc: "ช่างกำหนดวันเสร็จและผู้ดำเนินการซ่อม แล้วเริ่มซ่อม", sub: [] });
+    stages.push({ key: "work", state: "later", title: "รับเรื่อง/กำลังดำเนินการ", desc: "ช่างกำหนดวันเสร็จและผู้ดำเนินการซ่อม แล้วเริ่มซ่อม", sub: [] });
   } else if (ticket.step === "awaiting_date") {
     // CR-081: started without a date — รอประเมินงาน until the technician sets one, then กำลังดำเนินการ.
     const why = undatedReason(ticket);
-    stages.push({ key: "work", state: "now", title: "รอประเมินงาน", desc: ["ยังไม่ระบุวันที่คาดว่าจะเสร็จ", why && `เหตุผล: ${why}`, ticket.technician?.name].filter(Boolean).join(" · "), sub: workSub });
+    stages.push({ key: "work", state: "now", title: "รอประเมินงาน", time: startedAt, desc: ["ยังไม่ระบุวันที่คาดว่าจะเสร็จ", why && `เหตุผล: ${why}`, ticket.technician?.name].filter(Boolean).join(" · "), sub: workSub });
   } else if (ticket.step === "in_repair") {
-    stages.push({ key: "work", state: "now", title: "กำลังดำเนินการ", desc: [`คาดว่าจะเสร็จ ${expected}`, ticket.technician?.name].filter(Boolean).join(" · "), sub: workSub });
+    stages.push({ key: "work", state: "now", title: "รับเรื่อง/กำลังดำเนินการ", time: startedAt, desc: [`คาดว่าจะเสร็จ ${expected}`, ticket.technician?.name].filter(Boolean).join(" · "), sub: workSub });
   } else if (firstAssess || ticket.assessedAt) {
     stages.push({
-      key: "work", state: "done", title: "กำลังดำเนินการ", time: dateTime(firstAssess?.at ?? ticket.assessedAt!),
+      key: "work", state: "done", title: "รับเรื่อง/กำลังดำเนินการ", time: dateTime(firstAssess?.at ?? ticket.assessedAt!),
       desc: [firstAssess?.actor?.name ?? technician, firstAssess?.data.expectedDoneOn ? `คาดว่าจะเสร็จ ${dayLabel(firstAssess.data.expectedDoneOn)}` : firstAssess && "เริ่มโดยยังไม่ระบุวันเสร็จ", workByLabel(firstAssess?.data.workBy ?? ticket.workBy)].filter(Boolean).join(" · "),
       sub: workSub,
     });

@@ -9,6 +9,7 @@ import * as contractors from "./contractors";
 import * as transfers from "./transfers";
 import * as slaDash from "./sla-dashboard";
 import * as qr from "./qr";
+import * as calendar from "../platform/holidays";
 export async function repair(request:NextRequest,u:User,path:string[],body:Row) {
  const [resource,id,op,last]=path,url=request.nextUrl,method=request.method;
  if(resource==="photos"){
@@ -30,6 +31,7 @@ export async function repair(request:NextRequest,u:User,path:string[],body:Row) 
   if(resource==="admin"&&id==="overview")return dash.overview(u);
   if(resource==="dashboard"&&!id)return slaDash.dashboard(u,url); // CR-074
   if(resource==="qr"&&!id)return qr.resolveQr(u,url); // CR-094
+  if(resource==="holidays"&&!id)return calendar.between(url); // CR-095: expected-date warning
   if(resource==="asset-types"){return dash.assetTypes(u);}
   if(resource==="floors"&&id&&(op==="plan"||op==="room-plan"))return dash.floorPlan(uuid(id),u,op==="room-plan");
   if(resource==="assets"&&id==="suggest-code")return dash.suggest(uuid(url.searchParams.get("assetTypeId"),"assetTypeId"),uuid(url.searchParams.get("floorId"),"floorId"),u);

@@ -20,15 +20,17 @@ export type TicketRow = Pick<TicketSummary, "id" | "ticketNo" | "step" | "closed
   title: string;
   priority?: Priority;
   createdAt?: string;
+  expectedDoneOn?: string | null;
+  responseDueAt?: string | null;
 };
 
 export const summaryRow = <T extends TicketSummary>(t: T): T & TicketRow => ({ ...t, title: ticketTitle(t) });
 
 // ---- ระยะเวลาที่แจ้ง ----
 
-/** From this many days the report is shown in warning colour; from AGE_OLD it becomes a solid tag (`ค้างนาน`). */
-export const AGE_WARN = 3;
-export const AGE_OLD = 5;
+// CR-095 (owner 2026-12-23): `ค้างนาน` only for a job past its SLA — รับเคส and past its 24 working-hour SLA
+// (`responseDueAt`, server), or in repair past the expected date. Otherwise the age is plain text (the 3- / 5-day
+// thresholds are gone).
 
 /** Calendar days (Asia/Bangkok) since the report. */
 export function daysSince(iso: string, now = new Date()) {
@@ -39,15 +41,20 @@ export function daysSince(iso: string, now = new Date()) {
 /** Owner 2026-12-11: once the repair result is sent (รอประเมินความพึงพอใจ) or the job is closed, the age is no longer a warning. */
 export const settledStep = (step: TicketRow["step"]) => step === "awaiting_rating" || step === "closed";
 
-export function Elapsed({ createdAt, inline = false, settled = false }: { createdAt: string; inline?: boolean; settled?: boolean }) {
+/** CR-095: past SLA — รับเคส past `responseDueAt`, or in repair (incl. a rework) past the expected date. */
+export function staleTicket(t: Pick<TicketRow, "step" | "expectedDoneOn" | "responseDueAt">, now = new Date()) {
+  if (t.step === "awaiting_assessment") return !!t.responseDueAt && now.getTime() > Date.parse(t.responseDueAt);
+  return (t.step === "in_repair" || t.step === "reworking") && !!t.expectedDoneOn && t.expectedDoneOn < todayBangkok(now);
+}
+
+export function Elapsed({ createdAt, inline = false, settled = false, stale = false }: { createdAt: string; inline?: boolean; settled?: boolean; stale?: boolean }) {
   // Settled jobs: only when it was reported, no day count / ค้างนาน.
   if (settled) return <time dateTime={createdAt} className={cn("text-muted-foreground", inline ? "text-xs leading-5" : "block text-sm leading-6")}>แจ้งเมื่อ {shortDate(createdAt, true)}</time>;
   const days = daysSince(createdAt);
-  const old = days >= AGE_OLD;
-  const text = days === 0 ? "แจ้งวันนี้" : old ? `${days} วัน · ค้างนาน` : `${days} วันผ่านมาแล้ว`;
+  const text = stale ? `${days} วัน · ค้างนาน` : days === 0 ? "แจ้งวันนี้" : `${days} วันผ่านมาแล้ว`;
   const tag = <span className={cn("inline-flex items-center gap-1.5 text-sm leading-6 font-medium whitespace-nowrap tabular-nums",
-    old ? "rounded-md bg-warning px-2 font-semibold text-white" : days >= AGE_WARN ? "font-semibold text-warning" : "text-foreground")}>
-    <Clock className={cn("size-4 shrink-0", !old && days < AGE_WARN && "text-muted-foreground")} aria-hidden />{text}
+    stale ? "rounded-md bg-warning px-2 font-semibold text-white" : "text-foreground")}>
+    <Clock className={cn("size-4 shrink-0", !stale && "text-muted-foreground")} aria-hidden />{text}
   </span>;
   if (inline) return <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">{tag}<span className="text-xs text-muted-foreground">แจ้งเมื่อ {shortDate(createdAt, true)}</span></span>;
   return <><span className="block">{tag}</span><time dateTime={createdAt} className="mt-0.5 block text-xs leading-5 text-muted-foreground">แจ้งเมื่อ {shortDate(createdAt, true)}</time></>;
@@ -99,7 +106,7 @@ export const ticketColumns = {
   title: <T extends TicketRow>(note?: (t: T) => ReactNode): Column<T> => ({ key: "title", header: "เรื่องที่แจ้ง / เลขที่งาน", className: "w-[30%]", cell: (t) => <TicketTitle ticket={t} compact note={note?.(t)} /> }),
   place: <T extends TicketRow>(): Column<T> => ({ key: "place", header: "สถานที่", className: "w-[17%]", cell: (t) => <TicketPlace ticket={t} /> }),
   status: <T extends TicketRow>(caption: (t: T) => ReactNode): Column<T> => ({ key: "status", header: "สถานะล่าสุด", className: "w-[19%]", cell: (t) => <TicketStatus ticket={t} caption={caption(t)} /> }),
-  elapsed: <T extends TicketRow>(): Column<T> => ({ key: "elapsed", header: "ระยะเวลาที่แจ้ง", className: "w-[16%]", cell: (t) => t.createdAt ? <Elapsed createdAt={t.createdAt} settled={settledStep(t.step)} /> : null }),
+  elapsed: <T extends TicketRow>(): Column<T> => ({ key: "elapsed", header: "ระยะเวลาที่แจ้ง", className: "w-[16%]", cell: (t) => t.createdAt ? <Elapsed createdAt={t.createdAt} settled={settledStep(t.step)} stale={staleTicket(t)} /> : null }),
   priority: <T extends TicketRow>(): Column<T> => ({ key: "priority", header: "ความเร่งด่วน", className: "w-[10%]", cell: (t) => t.priority ? <PriorityBadge priority={t.priority} /> : null }),
   action: <T extends TicketRow>(render: (t: T) => ReactNode, header = "รายละเอียด", className = "w-[8%] text-right"): Column<T> => ({ key: "action", header, className, cell: render }),
 };
@@ -125,7 +132,7 @@ export function TicketCard({ ticket, caption, meta, action, highlight, note }: {
         <TicketLink href={ticketHref(ticket.id)} className="line-clamp-2 text-base leading-6 font-semibold outline-none hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/30">{ticket.title}</TicketLink>
         <p className="text-sm leading-6">{ticket.building.name} · {placeLine(ticket)}</p>
         <p className="text-xs leading-5 text-muted-foreground">{categoryName(ticket)}</p>
-        {ticket.createdAt && <div className="mt-1.5"><Elapsed createdAt={ticket.createdAt} inline settled={settledStep(ticket.step)} /></div>}
+        {ticket.createdAt && <div className="mt-1.5"><Elapsed createdAt={ticket.createdAt} inline settled={settledStep(ticket.step)} stale={staleTicket(ticket)} /></div>}
         {meta && <div className="mt-1 text-xs leading-5 text-muted-foreground">{meta}</div>}
       </div>
     </div>

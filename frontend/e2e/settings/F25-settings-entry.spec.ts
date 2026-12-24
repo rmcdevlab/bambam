@@ -13,10 +13,11 @@ const API = "/api/v1/settings";
 /** Every group and sub-menu (CR-006 `_common.md` §2); `soon` items are not links. */
 const FULL_MENU: Record<string, string[]> = {
   สถานที่และอุปกรณ์: ["อาคารและอุปกรณ์", "ประเภทอาคาร", "ประเภทอุปกรณ์", "พิมพ์ป้าย QR"], // + S30 (repair CR-036)
-  การให้บริการ: ["หมวดงานและอาการ", "ประเภทผู้รับเหมา", "ตั้งค่างานซ่อม", "อีเมลแจ้งเตือน"], // repair CR-066, CR-072 (CR-076: no ตั้งค่า SLA)
+  // repair CR-066, CR-072 (CR-076: no ตั้งค่า SLA), CR-095 ปฏิทินวันหยุด; car booking CR-029 has a real admin page
+  การให้บริการ: ["หมวดงานและอาการ", "ประเภทผู้รับเหมา", "ตั้งค่างานซ่อม", "อีเมลแจ้งเตือน", "ปฏิทินวันหยุด", "การจองรถ"],
   ผู้ใช้งานและสิทธิ์: ["ผู้ใช้งาน", "บทบาทและสิทธิ์", "ประวัติการเปลี่ยนแปลง"],
 };
-const SOON = ["การจองรถ", "การจองห้องประชุม"];
+const SOON = ["การจองห้องประชุม"];
 const PAGES = [
   { heading: "ประเภทผู้รับเหมา", path: "/settings/contractor-types" },
   { heading: "ผู้ใช้", path: "/settings/users" },

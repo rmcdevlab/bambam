@@ -69,7 +69,7 @@ export function HomeTicketsStrip({ className }: { className?: string }) {
   const done = Math.max(0, value.total - value.awaiting - value.inProgress);
   const states = [
     { key: "awaiting", label: "รอคุณให้คะแนน", count: value.awaiting, dot: "bg-gold" },
-    { key: "progress", label: "กำลังดำเนินการ", count: value.inProgress, dot: "bg-primary-foreground" },
+    { key: "progress", label: "รับเรื่อง/กำลังดำเนินการ", count: value.inProgress, dot: "bg-primary-foreground" },
     { key: "done", label: "เสร็จสิ้น", count: done, dot: "bg-[#8FE0C2]" },
   ].filter((s) => s.count > 0);
   const first = states[0];

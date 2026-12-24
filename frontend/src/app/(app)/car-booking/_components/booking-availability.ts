@@ -3,6 +3,7 @@ export const MAX_AUTO_APPROVE_DAYS_KEY = "bambam.carBooking.maxAutoApproveDays";
 export const DEFAULT_MAX_AUTO_APPROVE_DAYS = 2;
 export const APPROVAL_WINDOW_MS = 2 * 60 * 60 * 1000; // 2 hours
 
+
 export type StoredBookingItem = {
   id: string;
   bookingNumber: string;

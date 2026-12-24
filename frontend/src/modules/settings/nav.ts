@@ -1,5 +1,5 @@
 import { appPath } from "@/lib/app-path";
-import { Building2, HardHat, History, Mail, ShieldCheck, Tags, Users, Wrench, type LucideIcon } from "lucide-react";
+import { Building2, CalendarDays, HardHat, History, Mail, ShieldCheck, Tags, Users, Wrench, type LucideIcon } from "lucide-react";
 import { canAny, PERM, type PermissionKey } from "@/lib/platform/permissions";
 import type { Me } from "@/lib/platform/types";
 import type { Service } from "@/components/shared/service-icon";
@@ -9,7 +9,7 @@ import { LABELS_PATH } from "./labels";
 // file: the UI renders `settingsMenu(me)` and asks `settingsAccess(me, pathname)` — it never checks roles itself.
 
 /** The administration pages. */
-export type SettingsPage = "buildings" | "categories" | "contractor-types" | "repair-options" | "email" | "users" | "roles" | "audit";
+export type SettingsPage = "buildings" | "categories" | "contractor-types" | "repair-options" | "email" | "holidays" | "users" | "roles" | "audit";
 
 type PageDef = {
   page: SettingsPage;
@@ -32,6 +32,8 @@ const MASTER_DATA: PageDef[] = [
   { page: "repair-options", label: "ตั้งค่างานซ่อม", subtitle: "กำหนดสิ่งที่ผู้แจ้งทำได้หลังช่างแจ้งว่าซ่อมเสร็จ", icon: Wrench, permissions: [PERM.settingsRepairOptions] },
   // repair CR-072: every e-mail setting on one page — who gets each type, and the CC per category
   { page: "email", label: "อีเมลแจ้งเตือน", subtitle: "อีเมลแต่ละประเภทส่งถึงใคร เงื่อนไขแจ้งเตือน SLA และสำเนา (CC) ถึงใครตามหมวดงาน", icon: Mail, permissions: [PERM.settingsRepairOptions] },
+  // repair CR-095: the holiday calendar — SLA counts Monday–Friday that are not listed here
+  { page: "holidays", label: "ปฏิทินวันหยุด", subtitle: "วันหยุดที่ไม่นับเป็นวันทำการของ SLA · เสาร์–อาทิตย์ไม่นับอยู่แล้ว", icon: CalendarDays, permissions: [PERM.settingsRepairOptions] },
 ];
 const IDENTITY: PageDef[] = [
   { page: "users", label: "ผู้ใช้", subtitle: "จัดการบทบาทของทุกคนที่เข้าใช้ BAMBAM ผ่าน SSO", icon: Users, permissions: [PERM.settingsUsersView, PERM.settingsUsers] },
@@ -74,6 +76,7 @@ export function settingsMenu(me: Me): SettingsMenuGroup[] {
     has(PERM.settingsContractorTypes) && { label: "ประเภทผู้รับเหมา", section: "repair", href: settingsHref("contractor-types") },
     has(PERM.settingsRepairOptions) && { label: "ตั้งค่างานซ่อม", section: "repair", href: settingsHref("repair-options") },
     has(PERM.settingsRepairOptions) && { label: "อีเมลแจ้งเตือน", section: "repair", href: settingsHref("email") }, // CR-072
+    has(PERM.settingsRepairOptions) && { label: "ปฏิทินวันหยุด", section: "repair", href: settingsHref("holidays") }, // CR-095
   ]);
   const groups: SettingsMenuGroup[] = [
     {

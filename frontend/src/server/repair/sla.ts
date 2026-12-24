@@ -6,6 +6,8 @@ import { queueEmails, type OutgoingEmail } from "../platform/mailer";
 import { emailRules } from "./email-rules";
 import { ccFor } from "./email-cc";
 import { renderSlaDigestEmail, type SlaDigestItem, type SlaDigestSection } from "./email-template";
+import { holidays as loadHolidays } from "../platform/holidays";
+import { isWorkingDay, nextWorkingDay, workingDaysAfter } from "@/lib/working-calendar";
 
 // repair CR-076 (owner 2026-12-09, replaces the CR-074 SLA settings): SLA = the expected date (`expected_done_on`) the
 // technician sets on each job. Finished (ซ่อมเสร็จ) on or before it = within SLA. No settings page.
@@ -19,6 +21,10 @@ import { renderSlaDigestEmail, type SlaDigestItem, type SlaDigestSection } from 
 // "เกินกำหนด SLA" list (CR-084: its own list, not the ticket-mail CC of CR-072); a CC
 // address gets its own daily mail with the overdue jobs of its categories (one mail per address, so it cannot ride on
 // someone else's mail). Jobs not started yet have no expected date: the CR-072 24 h reminder covers them.
+//
+// CR-095 (owner 2026-12-23): working days only (Mon–Fri not in the holiday calendar, `lib/working-calendar.ts`). No mail
+// on a non-working day; "T − 1" = the previous working day (so the bucket "tomorrow" = due on the next working day, or
+// on a non-working day before it); "เกินกำหนด n วัน" = working days after T.
 
 const DIGEST_KEY = "repair.sla_digest";
 /** Local hour (Asia/Bangkok) the daily reminder goes out. */
@@ -42,7 +48,7 @@ type Bucket = SlaDigestSection["key"];
 const BUCKETS: { key: Bucket; label: string }[] = [
   { key: "overdue", label: "เกินกำหนด (เลยวันที่คาดว่าจะเสร็จ)" },
   { key: "today", label: "ครบกำหนดวันนี้ · เร่งดำเนินการ" },
-  { key: "tomorrow", label: "ครบกำหนดพรุ่งนี้" },
+  { key: "tomorrow", label: "ครบกำหนดวันทำการถัดไป" },
 ];
 
 type Role = "responsible" | "escalation" | "cc";
@@ -58,10 +64,12 @@ const join = (...parts: (string | null | undefined | false)[]) => parts.filter(B
 export async function runSlaDigest(db: DB, now = new Date(), force = false): Promise<number> {
   const today = bangkokDate(now);
   if (!force && Number(hourOf.format(now)) < DIGEST_HOUR) return 0;
+  const off = await loadHolidays(db);
+  if (!force && !isWorkingDay(today, off)) return 0; // CR-095: no SLA mail on a non-working day
   const last = (await rows("platform.LockAppSetting", { key: DIGEST_KEY }, db))[0];
   if (!force && (last?.value as Row | undefined)?.date === today) return 0;
   await query("platform.SaveAppSetting", { key: DIGEST_KEY, value: JSON.stringify({ date: today }), actor_id: null }, db);
-  const tickets = await rows("repair.SlaDigestTickets", { today }, db);
+  const tickets = await rows("repair.SlaDigestTickets", { until: nextWorkingDay(today, off) }, db);
   if (!tickets.length) return 0;
   const rules = await emailRules(db);
   const boxes = new Map<string, Box>();
@@ -81,7 +89,7 @@ export async function runSlaDigest(db: DB, now = new Date(), force = false): Pro
   const ccOf = new Map<string, string[]>();
   const base = config().publicUrl;
   for (const t of tickets) {
-    const due = t.expected_done_on as string, late = daysBetween(due, today);
+    const due = t.expected_done_on as string, late = due < today ? Math.max(1, workingDaysAfter(due, today, off)) : daysBetween(due, today);
     const bucket: Bucket = late >= 1 ? "overdue" : late === 0 ? "today" : "tomorrow";
     const repairer = t.work_by === "in_house" ? t.technician_name : t.work_by === "contractor" ? join("ช่างภายนอก", t.contractor_name) : t.work_by === "cpo" ? "จัดหาผ่าน CPO" : "";
     const item: SlaDigestItem = {
@@ -89,7 +97,7 @@ export async function runSlaDigest(db: DB, now = new Date(), force = false): Pro
       category: t.category_name ? join(t.category_name, t.category_other) : join("อื่น ๆ", t.category_other),
       place: join(t.building_name, `ชั้น ${t.floor_name}`, t.room_name, t.location_detail),
       priority: PRIORITY_TEXT[t.priority] ?? t.priority, due: dayText(due),
-      status: late >= 1 ? `เกินกำหนด ${late} วัน` : late === 0 ? "ครบกำหนดวันนี้" : "ครบกำหนดพรุ่งนี้",
+      status: late >= 1 ? `เกินกำหนด ${late} วันทำการ` : late === 0 ? "ครบกำหนดวันนี้" : late === -1 ? "ครบกำหนดพรุ่งนี้" : `ครบกำหนด ${dayText(due)}`,
       repairer: repairer || "—", link: `${base}/repair/tickets/${t.id}`,
     };
     const people = await rows("repair.ListTicketEmailRecipients", { ticket_id: t.id, all_admins_fallback: rules.noOwnerFallback === "all_admins" }, db);

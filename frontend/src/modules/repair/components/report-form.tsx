@@ -1044,7 +1044,7 @@ function Summary({ category, values, priority, building, floor, room, asset, me,
     {duplicateCard}
     <div className="flex gap-3 px-5 text-[13px] leading-5 text-muted-foreground">
       <Bell className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-      <p><b className="block text-sm font-semibold text-foreground">ส่งแล้วติดตามได้ตลอด</b>ดูความคืบหน้าได้ที่หน้าติดตามงานซ่อม ตั้งแต่รับเรื่องจนปิดงาน</p>
+      <p><b className="block text-sm font-semibold text-foreground">ส่งแล้วติดตามได้ตลอด</b>ดูความคืบหน้าได้ที่หน้าติดตามงานซ่อม ตั้งแต่รับเคสจนปิดงาน</p>
     </div>
   </aside>;
 }

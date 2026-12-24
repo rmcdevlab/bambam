@@ -59,7 +59,8 @@ export type AttentionTone = "critical" | "attention";
 export function attentionBadge(t: TicketSummary, today = todayBangkok()): { label: string; tone: AttentionTone } {
   const reason = attentionReason(t, today);
   if (reason === "late" && t.expectedDoneOn) {
-    const days = Math.round((Date.parse(today) - Date.parse(t.expectedDoneOn)) / DAY);
+    // CR-095: working days late, from the server (the holiday calendar); calendar days only if it is missing.
+    const days = t.daysLate ?? Math.round((Date.parse(today) - Date.parse(t.expectedDoneOn)) / DAY);
     return { label: days > 0 ? `เลยกำหนด ${days} วัน` : "เลยกำหนด", tone: "attention" };
   }
   if (reason === "back") return { label: "ส่งกลับแก้", tone: "critical" };
@@ -90,9 +91,9 @@ export type ModelStepKey = "awaiting_assessment" | "awaiting_date" | "in_repair"
 
 /** Labels and colours = the app's step tokens (S11 / S06). Order = what needs action first. */
 export const MODEL_STEPS: { key: ModelStepKey; label: string; dot: string; text: string; soft: string }[] = [
-  { key: "awaiting_assessment", label: "รับเรื่อง", dot: "bg-status-new", text: "text-status-new", soft: "bg-status-new/10" },
+  { key: "awaiting_assessment", label: "รับเคส", dot: "bg-status-new", text: "text-status-new", soft: "bg-status-new/10" },
   { key: "awaiting_date", label: "รอประเมินงาน", dot: "bg-status-awaiting-date", text: "text-status-awaiting-date", soft: "bg-status-awaiting-date/10" }, // CR-081
-  { key: "in_repair", label: "กำลังดำเนินการ", dot: "bg-status-in-progress", text: "text-status-in-progress", soft: "bg-status-in-progress/10" },
+  { key: "in_repair", label: "รับเรื่อง/กำลังดำเนินการ", dot: "bg-status-in-progress", text: "text-status-in-progress", soft: "bg-status-in-progress/10" },
   { key: "awaiting_rating", label: "รอประเมินความพึงพอใจ", dot: "bg-status-resolved", text: "text-status-resolved", soft: "bg-status-resolved/10" },
 ];
 export const MODEL_STEP = Object.fromEntries(MODEL_STEPS.map((s) => [s.key, s])) as Record<ModelStepKey, (typeof MODEL_STEPS)[number]>;

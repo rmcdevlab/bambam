@@ -29,9 +29,9 @@ import { RepairHero } from "./repair-hero";
 type Option = { value: string; label: string };
 const STATUSES: (Option & { query?: Pick<MyTicketsQuery, "status" | "step"> })[] = [
   { value: "all", label: "ทุกสถานะ" },
-  { value: "new", label: "รับเรื่องแล้ว", query: { step: ["awaiting_assessment"] } },
+  { value: "new", label: "รับเคสแล้ว", query: { step: ["awaiting_assessment"] } },
   { value: "date", label: "รอประเมินงาน", query: { step: ["awaiting_date"] } }, // CR-081
-  { value: "doing", label: "กำลังดำเนินการ", query: { step: ["in_repair", "reworking"] } },
+  { value: "doing", label: "รับเรื่อง/กำลังดำเนินการ", query: { step: ["in_repair", "reworking"] } },
   { value: "review", label: "รอประเมินความพึงพอใจ", query: { status: ["resolved"] } },
   { value: "closed", label: "ปิดงานแล้ว", query: { status: ["closed"] } },
 ];
@@ -185,7 +185,7 @@ function statusCaption(ticket: MyTicket): ReactNode {
     case "team_working": return "แก้เสร็จแล้วกด ปิดงานทีม ในรายละเอียด";
     case "awaiting_assessment": return "รอช่างกำหนดวันเสร็จ";
     case "awaiting_date": return "ช่างยังไม่ระบุวันที่คาดว่าจะเสร็จ";
-    case "in_repair": return "ช่างกำลังดำเนินการ";
+    case "in_repair": return "ช่างรับเรื่อง/กำลังดำเนินการ";
     case "reworking": return "ช่างแก้ไขตามที่ส่งกลับ";
     case "awaiting_rating": return ticket.awaitingMyConfirmation ? (ticket.autoCloseAt ? autoCloseText(ticket.autoCloseAt) : "ตรวจผลซ่อมและให้คะแนน") : "รอผู้แจ้งประเมินความพึงพอใจ";
     default:
