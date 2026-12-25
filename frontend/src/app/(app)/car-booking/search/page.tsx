@@ -1594,17 +1594,7 @@ function CarBookingSearchForm({
 
               <div className="relative min-h-0 flex-1 overflow-hidden">
                 <ParkingMap3D
-                  initialSpotId={
-                    mapVehicle.parkingSpot.toLowerCase().includes("riverside") || mapVehicle.id === "v4"
-                      ? "rv-cctc"
-                      : mapVehicle.parkingSpot.includes("พยาบาล") || mapVehicle.id === "v3"
-                        ? "nurse"
-                        : mapVehicle.parkingSpot.includes("อาคาร 2") || mapVehicle.id === "v2"
-                          ? "bldg2"
-                          : mapVehicle.parkingSpot.includes("ช่อง 3")
-                            ? "slot3"
-                            : "bldg1"
-                  }
+                  initialSpotId={resolveParkingSpotId(mapVehicle.parkingSpot)}
                   navigating={navigating}
                 />
               </div>
