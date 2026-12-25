@@ -470,7 +470,7 @@ function InfoTab({ ticket, viewer, story }: { ticket: TicketDetail; viewer: Stor
       <ImageIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
       <div className="min-w-0">
         <h3 className="text-sm leading-6 font-semibold">รูปภาพประกอบการแจ้ง</h3>
-        {ticket.photos.length === 0 ? <p className="text-[13px] text-muted-foreground">ไม่มีรูปแนบ</p>
+        {ticket.photos.length === 0 ? <p className="text-[13px] text-muted-foreground">{ticket.video ? "แนบคลิปแทนรูป" : "ไม่มีรูปแนบ"}</p> /* CR-100 */
           : <div className="mt-2 flex flex-wrap gap-2">{ticket.photos.map((p, k) => <button key={p.id} type="button" onClick={() => setLightbox(k)} aria-label={`ขยายรูปที่แจ้ง ${k + 1} จาก ${ticket.photos.length}`}
             className="size-20 cursor-zoom-in overflow-hidden rounded-lg border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-24">
             <img src={p.thumbUrl} alt="" className="size-full object-cover" />
@@ -548,9 +548,9 @@ function ResultTab({ ticket, viewer, story }: { ticket: TicketDetail; viewer: St
       <b className="font-semibold text-status-rework">เหตุผลที่ส่งกลับให้แก้</b><p className="mt-1 wrap-break-word">{story.sendBackReason}</p>
     </div>}
     <div className="grid gap-5 px-4 py-5 sm:grid-cols-2 sm:gap-x-8 sm:gap-y-4 sm:px-7">
-      <PhotoSet title="ก่อนซ่อม" from={`จาก${you}`} photos={ticket.photos} empty="ไม่มีรูปแนบ" />
+      <PhotoSet title="ก่อนซ่อม" from={`จาก${you}`} photos={ticket.photos} empty={ticket.video ? "แนบคลิปแทนรูป" : "ไม่มีรูปแนบ"} />
       <PhotoSet title={rework ? "หลังซ่อมครั้งก่อน" : "หลังซ่อม"} from={team ? "จากทีม" : "จากช่าง"} photos={result?.photos ?? team?.photos ?? []}
-        empty={result || closed ? "ไม่มีรูปหลังซ่อม" : "รอช่างบันทึกผลการซ่อม"} pending={!result && !closed} />
+        empty={(result?.video ?? team?.video) ? "แนบคลิปแทนรูป" : result || closed ? "ไม่มีรูปหลังซ่อม" : "รอช่างบันทึกผลการซ่อม"} pending={!result && !closed} />
       {/* CR-099: the clips of the report and of the result, under their photos */}
       {ticket.video && <ClipPlayer video={ticket.video} label="คลิปจากผู้แจ้ง" className="sm:col-start-1" />}
       {(result?.video ?? team?.video) && <ClipPlayer video={(result?.video ?? team?.video)!} label={team ? "คลิปจากทีม" : "คลิปจากช่าง"} className="sm:col-start-2" />}

@@ -110,8 +110,14 @@ const draftStep = (s: string): StepKey => (s === "location" ? "location" : s ===
 /** CR-084: a floor whose only spot is typed by the reporter (พื้นที่ภายนอกอาคาร → อื่น ๆ) — picked with the floor. */
 const freeSpotRoom = (floor?: Floor) => (floor?.rooms.length === 1 && floor.rooms[0].isOther ? floor.rooms[0].id : "");
 
-/** `freeSpot` (CR-084): the picked spot is typed by the reporter, so บอกจุดเพิ่มเติม is required. */
-function validate(values: Values, photos: PhotoItem[], teamPhotos: PhotoItem[] = [], team = false, blocked = false, freeSpot = false): Record<string, string> {
+/** CR-100: photos are no longer required on their own — photos, a clip or both. */
+const NO_MEDIA = "แนบรูปปัญหาหรือคลิปอย่างน้อย 1 อย่าง";
+const NO_TEAM_MEDIA = "แนบรูปหลังทำหรือคลิปอย่างน้อย 1 อย่าง";
+
+/** `freeSpot` (CR-084): the picked spot is typed by the reporter, so บอกจุดเพิ่มเติม is required.
+ * `clips` (CR-100): a clip stands in for the photos — photos, a clip or both, at least one. */
+function validate(values: Values, photos: PhotoItem[], teamPhotos: PhotoItem[] = [], team = false, blocked = false, freeSpot = false,
+  clips: { report?: boolean; team?: boolean } = {}): Record<string, string> {
   const e: Record<string, string> = {};
   if (!values.categoryId) e.categoryId = "กรุณาเลือกหมวดงาน";
   else if (!values.symptomIds.length && !values.symptomOtherOn) e.symptomIds = "เลือกอาการอย่างน้อย 1 ข้อ";
@@ -125,13 +131,13 @@ function validate(values: Values, photos: PhotoItem[], teamPhotos: PhotoItem[] =
   if (values.details.length > MAX_DETAILS) e.details = "ไม่เกิน 500 ตัวอักษร";
   const photoWait = photoBlocker(photos);
   if (photoWait) e.photoIds = photoWait;
-  else if (!photos.length) e.photoIds = "ถ่ายหรือแนบรูปปัญหาอย่างน้อย 1 รูป";
+  else if (!photos.length && !clips.report) e.photoIds = NO_MEDIA;
   if (team && values.teamMode !== "open") {
     if (!values.teamNote.trim()) e["teamHandled.note"] = "กรุณาบอกสิ่งที่ทีมทำ";
     else if (values.teamNote.length > MAX_DETAILS) e["teamHandled.note"] = "ไม่เกิน 500 ตัวอักษร";
     const teamWait = photoBlocker(teamPhotos);
     if (teamWait) e["teamHandled.photoIds"] = teamWait;
-    else if (!teamPhotos.length) e["teamHandled.photoIds"] = "แนบรูปหลังทำอย่างน้อย 1 รูป";
+    else if (!teamPhotos.length && !clips.team) e["teamHandled.photoIds"] = NO_TEAM_MEDIA;
   }
   return e;
 }
@@ -352,7 +358,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
   const building = buildings.find((b) => b.id === values.buildingId);
   const floor = building?.floors.find((f) => f.id === values.floorId);
   const room = floor?.rooms.find((r) => r.id === values.roomId);
-  const checks = validate(values, photos, teamPhotos, team, blocked, !!room?.isOther);
+  const checks = validate(values, photos, teamPhotos, team, blocked, !!room?.isOther, { report: !!clip, team: !!teamClip });
   const shown = { ...Object.fromEntries(Object.entries(checks).filter(([k]) => attempted.includes(FIELD_STEP[k]))), ...serverErrors };
   const stepDone = (key: StepKey) => !Object.keys(checks).some((k) => FIELD_STEP[k] === key);
   // CR-034 (BR-F02-1a): ถัดไป / the final button cannot be pressed while this step has a missing field; the hint says what.
@@ -497,7 +503,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
           if (code === "CATEGORY_NOT_FOR_BUILDING") { next = { ...next, ...NO_CATEGORY }; setCategoryCleared(true); }
           setValues(next);
           setAttempted(STEPS.map((s) => s.key));
-          const errors = validate(next, photos);
+          const errors = validate(next, photos, [], false, false, false, { report: !!clip });
           const open = firstOpenStep(errors) ?? "problem";
           go(open, Object.keys(errors).find((k) => FIELD_STEP[k] === open));
         } catch { setMasterError(true); }
@@ -584,13 +590,13 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
       <FieldError id="team-note-error" message={shown["teamHandled.note"]} />
     </div>
     <div data-field="teamHandled.photoIds" role="group" aria-labelledby="team-photos-label" aria-describedby="team-photos-error">
-      <Label id="team-photos-label" required>รูปหลังทำ</Label>
+      <Label id="team-photos-label">รูปหลังทำ</Label>
       <PhotoPicker id="team-photoIds" describedBy="team-photos-error" value={teamPhotos} onChange={next => { setTeamPhotos(next); setServerErrors(old => { const result = { ...old }; delete result["teamHandled.photoIds"]; return result; }); }} disabled={busy || following !== null} invalid={!!shown["teamHandled.photoIds"]} />
       <FieldError id="team-photos-error" message={shown["teamHandled.photoIds"]} />
     </div>
     <div data-field="teamHandled.videoId">
-      <ClipField value={teamClip} onChange={next => { setTeamClip(next); setServerErrors(old => { const result = { ...old }; delete result["teamHandled.videoId"]; return result; }); }}
-        disabled={busy || following !== null} error={shown["teamHandled.videoId"]} id="team-video" />
+      <ClipField value={teamClip} onChange={next => { setTeamClip(next); setServerErrors(old => { const result = { ...old }; delete result["teamHandled.videoId"]; delete result["teamHandled.photoIds"]; return result; }); }}
+        disabled={busy || following !== null} error={shown["teamHandled.videoId"]} id="team-video" note="" />
     </div>
     </div>
   </section> : null;
@@ -679,7 +685,7 @@ function ReportFormBody({ team, canTeam, asset }: { team: boolean; canTeam: bool
           {panel("send", <>
             {stepHeading("send", "รูปภาพและตรวจสอบก่อนส่ง", "แนบรูปอย่างน้อย 1 รูป เล่าเพิ่มได้ถ้าต้องการ แล้วตรวจข้อมูลก่อนกดส่ง")}
             <SendStep photos={photos} onPhotosChange={(next) => { setPhotos(next); setServerErrors((old) => { const n = { ...old }; delete n.photoIds; return n; }); }}
-              clip={clip} onClipChange={(next) => { setClip(next); setServerErrors((old) => { const n = { ...old }; delete n.videoId; return n; }); }}
+              clip={clip} onClipChange={(next) => { setClip(next); setServerErrors((old) => { const n = { ...old }; delete n.videoId; delete n.photoIds; return n; }); }}
               disabled={busy || following !== null} errors={shown} details={values.details} onDetails={(details) => update({ details })} teamFields={teamFields} team={team}
               summary={<><ReviewList category={category} values={values} priority={priority} building={building} floor={floor} room={room} asset={qrAsset} team={team} onEdit={(key) => go(key)} />{duplicateCard && <div className="mt-4">{duplicateCard}</div>}</>} />
           </>)}
@@ -962,7 +968,7 @@ function SendStep({ photos, onPhotosChange, clip, onClipChange, disabled, errors
   const error = errors.photoIds;
   return <div className="grid items-start gap-5 lg:grid-cols-2">
     <div className="min-w-0" data-field="photoIds">
-      <Label id="photo-label" required help={`${photos.length}/${MAX_PHOTOS} รูป`}>รูปภาพ</Label>
+      <Label id="photo-label" help={`${photos.length}/${MAX_PHOTOS} รูป`}>รูปภาพ</Label>
       <input type="file" ref={gallery} accept="image/*" multiple className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { uploads.choose(e.target.files); e.target.value = ""; }} disabled={disabled} />
       <input type="file" ref={camera} accept="image/*" capture="environment" className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => { uploads.choose(e.target.files); e.target.value = ""; }} disabled={disabled} />
       <div className="grid grid-cols-2 gap-2 lg:hidden">
@@ -981,13 +987,9 @@ function SendStep({ photos, onPhotosChange, clip, onClipChange, disabled, errors
         onOpen={() => setOpened(item.key)} onRetry={() => uploads.retry(item)} onRemove={() => uploads.remove(item)} />)}</div>}
       {uploads.message && <p role="alert" className="mt-2 flex items-center gap-1 text-sm text-destructive"><AlertCircle className="size-4" aria-hidden />{uploads.message}</p>}
       <FieldError id="photoIds-error" message={error} />
-      <div id="photo-hint" className="mt-3 space-y-0.5 text-[13px] leading-5 text-muted-foreground">
-        <b className="block text-sm font-semibold text-foreground">ถ่ายให้เห็นปัญหาชัดเจน</b>
-        <p>มุมใกล้: ให้เห็นอาการ · มุมกว้าง: ให้เห็นตำแหน่ง</p>
-        <p>แนบอย่างน้อย 1 รูป สูงสุด 5 รูป</p>
-      </div>
+      <p id="photo-hint" className="mt-2 text-[13px] text-muted-foreground">แนบรูปหรือคลิปอย่างน้อย 1 อย่างก่อนส่ง</p>
       <PhotoListLightbox items={photos} opened={opened} onOpened={setOpened} />
-      <div className="mt-5" data-field="videoId"><ClipField value={clip} onChange={onClipChange} disabled={disabled} error={errors.videoId} id="report-video" hint="ถ่ายให้เห็นอาการที่รูปบอกไม่ได้ เช่น เสียงดัง น้ำหยด ไฟกะพริบ" /></div>
+      <div className="mt-5" data-field="videoId"><ClipField value={clip} onChange={onClipChange} disabled={disabled} error={errors.videoId} id="report-video" note="" /></div>
     </div>
 
     <div className="min-w-0 space-y-4">

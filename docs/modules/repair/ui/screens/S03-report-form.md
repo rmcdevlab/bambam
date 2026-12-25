@@ -233,3 +233,9 @@ Desktop (≥1024px) (CR-002): sidebar + top bar (title "แจ้งซ่อม
 - Browser checks: MP4 / MOV only (`รองรับเฉพาะคลิป MP4 หรือ MOV`), ≤ 50 MB (`คลิปนี้ใหญ่เกิน 50 MB`), ≤ 20 s (`คลิปยาว m:ss นาที · แนบได้ไม่เกิน 20 วินาที ตัดให้สั้นลงก่อนแนบ`). The server checks again.
 - Sent with the form after the photos (button `กำลังส่งคลิป n%…`); not kept in the draft — after a reload pick it again.
 - Team mode (ทำเสร็จแล้ว): a second คลิปวิดีโอ field under รูปหลังทำ (the team result's clip). The clip also goes with ติดตามเคส (S04).
+
+## CR-100 (2026-12-25, owner) — photos or a clip
+
+- `รูปภาพ` and `รูปหลังทำ` are no longer marked required: photos (1–5), the clip, or both — at least one (BR-F02-1, BR-F04-2 on this form). (CR-100)
+- Under the photos one line only: `แนบรูปหรือคลิปอย่างน้อย 1 อย่างก่อนส่ง` — replaces the tips `ถ่ายให้เห็นปัญหาชัดเจน` / `มุมใกล้ … มุมกว้าง …` / `แนบอย่างน้อย 1 รูป สูงสุด 5 รูป` (owner 2026-12-25: short, no repeats). The clip field title reads `คลิปวิดีโอ 1 คลิป ไม่เกิน 20 วินาที` (no `ไม่บังคับ`), without its hint line; the team clip field the same. (CR-100)
+- Missing (step hint and field error): `แนบรูปปัญหาหรือคลิปอย่างน้อย 1 อย่าง` · team `แนบรูปหลังทำหรือคลิปอย่างน้อย 1 อย่าง` (replace `ถ่ายหรือแนบรูปปัญหาอย่างน้อย 1 รูป` / `แนบรูปหลังทำอย่างน้อย 1 รูป`). (CR-100)

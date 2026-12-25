@@ -293,6 +293,8 @@ Request (normal):
   "teamHandled": null
 }
 ```
+(CR-100) `photoIds` 0–5: photos, the clip (`videoId`) or both — at least one. The same for a team result closed now (`teamHandled.photoIds` / `teamHandled.videoId`).
+
 Team handled (Stage 5, leads only, BR-F04-1/2): `"teamHandled": { "note": "เช็ดพื้นและวางป้ายระวังลื่นแล้ว", "photoIds": ["d1…"] }` → ticket is created `closed` / `team_handled`. (CR-079) `"teamHandled": { "mode": "open" }` → created `team_working` with no note / after photos (sent anyway → 400 `teamHandled.mode` OPEN_HAS_RESULT); the lead closes it later with #44. `mode` omitted or `"close"` = the record above.
 
 Rules (CR-008): **no `priority` in the request** — the server sets it (highest symptom priority → category default when only `symptomOther` → `medium` for category "อื่นๆ") and stores `prioritySource`. Required: `categoryId` **or** `categoryOther` (1–100, then `symptomIds` must be empty and `symptomOther` is required); with `categoryId`: ≥ 1 symptom of that category **or** `symptomOther` (1–100); building, floor of that building, 1–5 photos. A `priority` field sent by an old client is ignored. `locationDetail` ≤ 100, `details` ≤ 500, `teamHandled.note` ≤ 500 and 1–5 photos. Ticket number per BR-F02-4/5. New ticket goes after same-priority tickets in its category queue (BR-F02-3, BR-F22-2). The duplicate check is a separate call (#22) made by the FE before this one.
@@ -303,7 +305,7 @@ Response 201 `{ "data": <TicketDetail> }`.
 
 | Status | code | When | Thai message |
 |---|---|---|---|
-| 400 | `VALIDATION_FAILED` | fields: `categoryId` REQUIRED (no `categoryOther` either) · `categoryOther` TOO_LONG · `symptomIds` MIN_ITEMS (no `symptomOther` either) · `symptomOther` REQUIRED (category "อื่นๆ") / TOO_LONG · `buildingId` REQUIRED · `floorId` REQUIRED · `roomId` REQUIRED (CR-014) · `categoryOther` NOT_ALLOWED (not the `isOther` category, CR-014) · `locationDetail` TOO_LONG · `photoIds` MIN_ITEMS/MAX_ITEMS · `details` TOO_LONG · `teamHandled.note` REQUIRED/TOO_LONG · `teamHandled.photoIds` MIN_ITEMS (CR-008) | per field, S03 Validation |
+| 400 | `VALIDATION_FAILED` | fields: `categoryId` REQUIRED (no `categoryOther` either) · `categoryOther` TOO_LONG · `symptomIds` MIN_ITEMS (no `symptomOther` either) · `symptomOther` REQUIRED (category "อื่นๆ") / TOO_LONG · `buildingId` REQUIRED · `floorId` REQUIRED · `roomId` REQUIRED (CR-014) · `categoryOther` NOT_ALLOWED (not the `isOther` category, CR-014) · `locationDetail` TOO_LONG · `photoIds` MIN_ITEMS (no photo and no `videoId`, CR-100) / MAX_ITEMS · `details` TOO_LONG · `teamHandled.note` REQUIRED/TOO_LONG · `teamHandled.photoIds` MIN_ITEMS (no after photo and no `teamHandled.videoId`, CR-100; CR-008) | per field, S03 Validation |
 | 422 | `MASTER_DATA_CHANGED` | category/symptom/floor/room (CR-014) inactive or mismatched | ข้อมูลบางอย่างเปลี่ยนไป กรุณาเลือกใหม่ |
 | 422 | `CATEGORY_NOT_FOR_BUILDING` | (CR-025) the category is not used in the building type of `buildingId` (BR-F02-8; never for `isOther`) | หมวดงานนี้ไม่มีในอาคารที่เลือก กรุณาเลือกใหม่ |
 | 422 | `PHOTO_NOT_FOUND` | a photo id is unknown, expired or not the caller's | มีรูปที่อัปโหลดไม่สำเร็จ ลองใหม่หรือลบรูปนั้น |

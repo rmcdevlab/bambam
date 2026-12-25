@@ -159,11 +159,12 @@ export async function sendClip(clip: ClipItem | null, onChange: Dispatch<SetStat
 }
 
 /** The form field: heading `คลิปวิดีโอ ไม่บังคับ`, the picker and its error. */
-export function ClipField({ value, onChange, disabled, error, id = "videoId", hint }: {
-  value: ClipItem | null; onChange: Dispatch<SetStateAction<ClipItem | null>>; disabled?: boolean; error?: string; id?: string; hint?: string;
+/** `note` (CR-100): `""` on S03, where the clip can stand in for the photos (said once, under the photos). */
+export function ClipField({ value, onChange, disabled, error, id = "videoId", hint, note = "ไม่บังคับ" }: {
+  value: ClipItem | null; onChange: Dispatch<SetStateAction<ClipItem | null>>; disabled?: boolean; error?: string; id?: string; hint?: string; note?: string;
 }) {
   return <div className="space-y-2">
-    <p className="text-[15px] font-semibold">คลิปวิดีโอ <span className="text-xs font-normal text-muted-foreground">ไม่บังคับ · 1 คลิป ไม่เกิน {MAX_VIDEO_SECONDS} วินาที</span></p>
+    <p className="text-[15px] font-semibold">คลิปวิดีโอ <span className="text-xs font-normal text-muted-foreground">{note && `${note} · `}1 คลิป ไม่เกิน {MAX_VIDEO_SECONDS} วินาที</span></p>
     <VideoPicker value={value} onChange={onChange} disabled={disabled} id={id} describedBy={`${id}-error${hint ? ` ${id}-hint` : ""}`} />
     {hint && <p id={`${id}-hint`} className="text-[13px] text-muted-foreground">{hint}</p>}
     {error && <p id={`${id}-error`} role="alert" className="flex items-center gap-1 text-sm text-destructive"><AlertCircle className="size-4 shrink-0" aria-hidden />{error}</p>}

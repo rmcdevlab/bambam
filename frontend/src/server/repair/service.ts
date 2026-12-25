@@ -132,15 +132,17 @@ export async function create(u:User,b:Row) {
  if(!team)report(u);
  if(team&&!can(u,"repair.ticket.team_handle"))fail("TEAM_HANDLED_NOT_ALLOWED","forbidden");
  const categoryId=uuid(b.categoryId,"categoryId"),floorId=uuid(b.floorId,"floorId"),buildingId=uuid(b.buildingId,"buildingId"),roomId=uuid(b.roomId,"roomId");
- const symptoms=ids(b.symptomIds,"symptomIds"),photos=ids(b.photoIds,"photoIds",1,5),symptomOther=text(b.symptomOther,"symptomOther",100),categoryOther=text(b.categoryOther,"categoryOther",100),location=text(b.locationDetail,"locationDetail",100),details=text(b.details,"details",500),assetCode=text(b.assetCode,"assetCode",50);
+ const symptoms=ids(b.symptomIds,"symptomIds"),photos=ids(b.photoIds,"photoIds",0,5),symptomOther=text(b.symptomOther,"symptomOther",100),categoryOther=text(b.categoryOther,"categoryOther",100),location=text(b.locationDetail,"locationDetail",100),details=text(b.details,"details",500),assetCode=text(b.assetCode,"assetCode",50);
  if(!symptoms.length&&!symptomOther)invalid({symptomIds:"MIN_ITEMS"});
  // CR-079: `mode: "open"` opens the team job to close later (no note / after photos yet); `close` (default) = the F04 record.
  const mode=team?team.mode??"close":null;if(team&&mode!=="open"&&mode!=="close")invalid({"teamHandled.mode":"INVALID"});
  const closing=mode==="close",opening=mode==="open";
  if(opening&&((team.note!=null&&team.note!=="")||(Array.isArray(team.photoIds)&&team.photoIds.length)))invalid({"teamHandled.mode":"OPEN_HAS_RESULT"});
- const teamPhotos=closing?ids(team.photoIds,"teamHandled.photoIds",1,5):[],teamNote=closing?text(team.note,"teamHandled.note",500,true):"";
+ const teamPhotos=closing?ids(team.photoIds,"teamHandled.photoIds",0,5):[],teamNote=closing?text(team.note,"teamHandled.note",500,true):"";
  if(opening&&team.videoId!=null)invalid({"teamHandled.mode":"OPEN_HAS_RESULT"});
  const video=clip(b.videoId),teamVideo=closing?clip(team.videoId,"teamHandled.videoId"):null;if(video&&video===teamVideo)invalid({"teamHandled.videoId":"INVALID"});
+ // CR-100: photos or a clip (or both) - at least one of the two, for the report and for a team result closed now.
+ if(!photos.length&&!video)invalid({photoIds:"MIN_ITEMS"});if(closing&&!teamPhotos.length&&!teamVideo)invalid({"teamHandled.photoIds":"MIN_ITEMS"});
  if(teamPhotos.some(id=>photos.includes(id)))invalid({"teamHandled.photoIds":"INVALID"});
  const id=randomUUID();
  await transaction(async db=>{added.delete(db);

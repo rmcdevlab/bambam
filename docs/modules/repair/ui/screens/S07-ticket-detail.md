@@ -243,3 +243,7 @@ Each event shows actor and full date-time (`14 ต.ค. 2569 10:15`). Photos in 
 - A clip the browser cannot play (e.g. iPhone HEVC on a PC): `เปิดคลิปนี้ในเบราว์เซอร์นี้ไม่ได้` + ดาวน์โหลดคลิป.
 - Dialogs ส่งกลับให้แก้ (S08), อัปเดตความคืบหน้า, ปิดงานทีม and S10 ผลการซ่อม: field คลิปวิดีโอ (ไม่บังคับ, 1 คลิป ≤ 20 s), same rules as S03.
 - PDF report: row `คลิปวิดีโอ — มีคลิปแนบ 1 คลิป (ดูในระบบ)` in แจ้งซ่อม / ผลการซ่อม.
+
+## CR-100 (2026-12-25)
+
+- A report (or result) sent with a clip and no photos: the photo area reads `แนบคลิปแทนรูป` instead of `ไม่มีรูปแนบ` / `ไม่มีรูปหลังซ่อม`; the clip plays below as in CR-099. `ปิดงานทีม` here still needs ≥ 1 photo. (CR-100)

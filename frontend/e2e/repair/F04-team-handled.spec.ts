@@ -38,7 +38,7 @@ test.describe("housekeeper lead", () => {
     await expect(page.getByRole("button", { name: "ยืนยันบันทึกงานทีม" })).toBeDisabled();
     await expect(page.locator("#step-missing")).toHaveText("กรุณาบอกสิ่งที่ทีมทำ");
     await page.getByLabel("สิ่งที่ทีมทำ").fill("เช็ดพื้นและวางป้ายระวังลื่นแล้ว");
-    await expect(page.locator("#step-missing")).toHaveText("แนบรูปหลังทำอย่างน้อย 1 รูป");
+    await expect(page.locator("#step-missing")).toHaveText("แนบรูปหลังทำหรือคลิปอย่างน้อย 1 อย่าง"); // CR-100
     await attachVia(page, page.locator('[data-field="teamHandled.photoIds"] input[type=file]'));
     await submitReady(page, "ยืนยันบันทึกงานทีม");
     await confirmPopup(page, "บันทึกงานทีม"); // CR-044

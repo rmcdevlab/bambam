@@ -9,7 +9,7 @@ Status: APPROVED (2026-10-16) — user approved screens + plan; visual style fol
 - **Flows:** F15 (see ../../02-flows.md); role history from F30
 - **Persona:** Superadmin on desktop, sometimes mobile for a quick role change (see ../../01-users.md)
 - **Purpose of this screen (one sentence):** find a person who has logged in and change their role.
-- **Route:** `/settings/users` (`?q=&role=&page=&user={id}`)
+- **Route:** `/settings/users` (`?q=&role=&page=&size=&user={id}`, `size` CR-100)
 - **Mockup:** `../mockups/S25-users.html` (desktop table + detail sheet + change-role dialog, mobile list + bottom sheet)
 - **Data:** `listUsers` (search, role filter, page), `getUser` (incl. role history), `changeUserRole`, `listRoles` (filter + picker)
 
@@ -49,7 +49,7 @@ Desktop (≥1024px): H1 "ผู้ใช้" + subtitle. Toolbar card: search pi
 
 | ชื่อ (avatar + full name, email under it) | รหัสพนักงาน | แผนก / ตำแหน่ง | Role (badge) | เข้าใช้ล่าสุด | › |
 
-Rows 60px; click → right `Sheet` 480px wide (`?user=` in the URL). Pagination under the table (`Pagination`, 20 per page). Sorted by name (Thai collation).
+Rows 60px; click → right `Sheet` 480px wide (`?user=` in the URL). Pagination under the table (`Pagination`, 20 per page; CR-100: `แสดงหน้าละ` 20 / 50 / 100 คน, default 20, `?size=` in the URL, change → page 1; skipped pages show `…`). Sorted by name (Thai collation).
 
 **Detail sheet:**
 

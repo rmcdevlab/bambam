@@ -3,7 +3,7 @@
 import { appPath } from "@/lib/app-path";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Info, Lock, Search } from "lucide-react";
 import { EmptyState, ErrorState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
@@ -24,10 +24,11 @@ import { useCurrentUser } from "@/components/shared/me-provider";
 import { can, PERM } from "@/lib/platform/permissions";
 
 // S25 ผู้ใช้ (F15; spec screens/S25-users.md + CR-001 block; design CR-001-admin-settings.html#users).
-// `?q=&role=&page=&user=` live in the URL; search / filter reset the page. CR-006: `users.view` only → read-only;
+// `?q=&role=&page=&size=&user=` live in the URL (CR-100 `size`: 20 / 50 / 100 rows, default 20); search / filter reset the page. CR-006: `users.view` only → read-only;
 // a non-Superadmin cannot change a Superadmin.
 
-const PAGE_SIZE = 20;
+/** CR-100: rows per page; the first is the default (not written to the URL). The API caps pageSize at 100. */
+const PAGE_SIZES = [20, 50, 100] as const;
 const ALL = "all";
 
 export function UsersScreen() {
@@ -37,6 +38,7 @@ export function UsersScreen() {
   const q = search.get("q") ?? "";
   const roleId = search.get("role") ?? "";
   const page = Math.max(1, Number(search.get("page")) || 1);
+  const pageSize = PAGE_SIZES.find((n) => String(n) === search.get("size")) ?? PAGE_SIZES[0];
   const openUser = search.get("user");
 
   const [text, setText] = useState(q);
@@ -78,12 +80,12 @@ export function UsersScreen() {
 
   useEffect(() => {
     let active = true;
-    getUsers({ q: q || undefined, roleId: roleId || undefined, page, pageSize: PAGE_SIZE }).then(
+    getUsers({ q: q || undefined, roleId: roleId || undefined, page, pageSize }).then(
       (res) => { if (active) { setList(res); setError(undefined); } },
       (err: unknown) => { if (active) setError(err); },
     );
     return () => { active = false; };
-  }, [q, roleId, page, revision]);
+  }, [q, roleId, page, pageSize, revision]);
 
   const heading = settingsHeading("users");
   const lock = (u: UserSummary): RoleLock =>
@@ -110,9 +112,11 @@ export function UsersScreen() {
   }
 
   const total = list?.meta.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const first = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-  const last = Math.min(page * PAGE_SIZE, total);
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const last = Math.min(page * pageSize, total);
+  // 1 … 4 5 6 … 12: the first, the last and the neighbours of the current page; a gap shows as "…".
+  const shownPages = Array.from({ length: pages }, (_, i) => i + 1).filter((n) => pages <= 7 || n === 1 || n === pages || Math.abs(n - page) <= 1);
   const memberTotal = roles?.reduce((n, r) => n + r.userCount, 0);
 
   function onChanged(u: UserSummary) {
@@ -237,15 +241,23 @@ export function UsersScreen() {
             </ul>
 
             <div className="flex flex-wrap items-center gap-3 border-t px-4 py-3 lg:px-5">
-              <p className="flex-1 text-[13px] text-muted-foreground">แสดง {first}–{last} จาก {total.toLocaleString("th-TH")} คน</p>
+              <p className="text-[13px] text-muted-foreground">แสดง {first}–{last} จาก {total.toLocaleString("th-TH")} คน</p>
+              <div className="flex flex-1 items-center gap-2 text-[13px] text-muted-foreground">
+                <span id="page-size-label">แสดงหน้าละ</span>
+                <Select value={String(pageSize)} onValueChange={(v) => setParams({ size: v === String(PAGE_SIZES[0]) ? null : v, page: null })}>
+                  <SelectTrigger aria-labelledby="page-size-label" className="h-11 w-24 data-[size=default]:h-11"><SelectValue>{`${pageSize} คน`}</SelectValue></SelectTrigger>
+                  <SelectContent>{PAGE_SIZES.map((n) => <SelectItem key={n} value={String(n)}>{n} คน</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
               {pages > 1 && (
                 <nav aria-label="เปลี่ยนหน้า" className="flex items-center gap-1.5">
                   <PageButton label="หน้าก่อน" disabled={page <= 1} onClick={() => setParams({ page: String(page - 1) }, true)}><ChevronLeft className="size-4" aria-hidden /></PageButton>
-                  {Array.from({ length: pages }, (_, i) => i + 1)
-                    .filter((n) => pages <= 7 || n === 1 || n === pages || Math.abs(n - page) <= 1)
-                    .map((n) => (
-                      <PageButton key={n} label={`หน้า ${n}`} current={n === page} onClick={() => setParams({ page: n === 1 ? null : String(n) }, true)}>{n}</PageButton>
-                    ))}
+                  {shownPages.map((n, i) => (
+                    <Fragment key={n}>
+                      {i > 0 && n - shownPages[i - 1] > 1 && <span className="px-1 text-sm text-muted-foreground" aria-hidden>…</span>}
+                      <PageButton label={`หน้า ${n}`} current={n === page} onClick={() => setParams({ page: n === 1 ? null : String(n) }, true)}>{n}</PageButton>
+                    </Fragment>
+                  ))}
                   <PageButton label="หน้าถัดไป" disabled={page >= pages} onClick={() => setParams({ page: String(page + 1) }, true)}><ChevronRight className="size-4" aria-hidden /></PageButton>
                 </nav>
               )}
