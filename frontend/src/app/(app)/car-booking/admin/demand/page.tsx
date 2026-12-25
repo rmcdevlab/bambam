@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { INITIAL_ADMIN_VEHICLES, type AdminVehicle } from "../vehicles/storage";
+import { INITIAL_ADMIN_VEHICLES, resolveVehicleImage, type AdminVehicle } from "../vehicles/storage";
 
 const THAI_MONTHS = [
   "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
@@ -738,7 +738,7 @@ export default function VehicleDemandPage() {
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex min-w-0 items-center gap-2.5">
                             <img
-                              src={v.imageUrl}
+                              src={resolveVehicleImage(v.imageUrl)}
                               alt={v.model}
                               className="h-10 w-16 shrink-0 object-contain"
                             />

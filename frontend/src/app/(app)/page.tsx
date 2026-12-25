@@ -12,6 +12,7 @@ import { useCurrentUser } from "@/components/shared/me-provider";
 import { SERVICES } from "@/components/shared/service-icon";
 import { EmptyState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
+import { appPath } from "@/lib/app-path";
 import { can, canReport, PERM, repairHome, usesService } from "@/lib/platform/permissions";
 import { cn } from "@/lib/utils";
 import { AdminDashboard } from "@/modules/repair/components/dashboard/admin-dashboard";
@@ -160,7 +161,7 @@ function SoonCard({ service, tilt, phoneTilt }: { service: SoonService; tilt: bo
               บริการจองรถ<br />ส่วนกลาง
             </p>
             <img
-              src="/brand/bam-leopard-findcar-removebg-preview.png"
+              src={appPath("/brand/bam-leopard-findcar-removebg-preview.png")}
               alt="จองรถ"
               className="pointer-events-none absolute right-3 bottom-1 -z-1 h-46 w-auto object-contain lg:right-1 lg:bottom-2 lg:h-54"
             />

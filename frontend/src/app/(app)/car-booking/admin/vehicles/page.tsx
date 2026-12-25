@@ -25,6 +25,7 @@ import {
   VEHICLE_COMPANY_OPTIONS,
   loadAdminVehicles,
   readFileAsDataUrl,
+  resolveVehicleImage,
   saveAdminVehicles,
 } from "./storage";
 import { AnimatedDropdown } from "./dropdown";
@@ -415,7 +416,7 @@ export default function AdminVehiclesPage() {
                         <td className="px-3.5 py-3">
                           <div className="flex items-center gap-2.5">
                             <img
-                              src={v.imageUrl}
+                              src={resolveVehicleImage(v.imageUrl)}
                               alt={v.model}
                               className="h-9 w-14 shrink-0 rounded-md border bg-slate-50 object-contain p-0.5"
                             />
@@ -523,7 +524,7 @@ export default function AdminVehiclesPage() {
                             <span className="plate-province">{plateProvince}</span>
                           </div>
                           <img
-                            src={v.imageUrl}
+                            src={resolveVehicleImage(v.imageUrl)}
                             alt={v.model}
                             className="relative z-20 -ml-14 h-34 w-[80%] object-contain object-right drop-shadow-md"
                           />
@@ -616,7 +617,7 @@ export default function AdminVehiclesPage() {
             <div className="space-y-4 p-5">
               <div className="flex items-center justify-center rounded-xl border bg-slate-50 p-4">
                 <img
-                  src={viewingVehicle.imageUrl}
+                  src={resolveVehicleImage(viewingVehicle.imageUrl)}
                   alt={viewingVehicle.model}
                   className="max-h-44 w-auto object-contain"
                 />
@@ -794,7 +795,7 @@ export default function AdminVehiclesPage() {
                 />
                 <div className="flex items-center gap-3 rounded-xl border bg-slate-50 p-3">
                   <img
-                    src={editImageUrl}
+                    src={resolveVehicleImage(editImageUrl)}
                     alt={editModel}
                     className="h-16 w-24 shrink-0 rounded-lg border bg-white object-contain p-1"
                   />
