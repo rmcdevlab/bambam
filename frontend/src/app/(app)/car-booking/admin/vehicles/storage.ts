@@ -1,3 +1,5 @@
+import { appPath } from "@/lib/app-path";
+
 export type VehicleCategory = "Sedan" | "SUV" | "Pickup" | "Van";
 export type VehicleStatus = "active" | "inactive";
 
@@ -13,6 +15,10 @@ export interface AdminVehicle {
   pickupLocation: string; // e.g. "อาคาร 1 / คุณอนันตพร ส. / 063-485-1959"
   imageUrl: string;
 }
+
+/** Bundled `/brand/...` pictures need the base path; uploads (`data:`) and full URLs are used as they are. */
+export const resolveVehicleImage = (src: string) =>
+  src.startsWith("data:") || src.startsWith("http") ? src : appPath(src);
 
 export const ADMIN_VEHICLES_STORAGE_KEY = "bambam.carBooking.adminVehicles.v2";
 

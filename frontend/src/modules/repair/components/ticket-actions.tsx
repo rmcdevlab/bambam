@@ -20,6 +20,7 @@ import { assessFieldMessages, errorCode, errorMessage, fieldErrors, handoverFiel
 import type { Contractor, StaffRef, TicketDetail, WorkBy } from "../types";
 import { ContractorFormDialog } from "./contractors";
 import { forgetUploads, photoBlocker, PhotoPicker, uploadKeptPhotos, type PhotoItem } from "./photo-picker";
+import { clipBlocker, ClipField, forgetClip, sendClip, type ClipItem } from "./video-picker";
 import { RESOLVED_TOAST, ResolveFields } from "./resolve-form";
 import { addDays, dayLabel, RATING_LABELS, shortDate, ticketLocation, ticketTitle, todayBangkok } from "./ticket-presentation";
 
@@ -513,6 +514,7 @@ function SendBackDialog({ ticket, open, onOpenChange, onDone }: DialogProps) {
   const [confirm, confirmDialog] = useConfirm();
   const [reason, setReason] = useState("");
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
+  const [clip, setClip] = useState<ClipItem | null>(null); // CR-099
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   /** `กำลังส่งรูป {n}/{m}…` while the submit uploads the kept photos (CR-026 A1). */
@@ -522,6 +524,8 @@ function SendBackDialog({ ticket, open, onOpenChange, onDone }: DialogProps) {
     if (!reason.trim()) { setErrors({ reason: "กรุณาบอกสิ่งที่ยังไม่เรียบร้อย" }); return; }
     const wait = photoBlocker(photos);
     if (wait) { setErrors({ photoIds: wait }); return; }
+    const clipWait = clipBlocker(clip);
+    if (clipWait) { setErrors({ videoId: clipWait }); return; }
     // CR-044: confirm before sending.
     if (!(await confirm({ title: "ส่งกลับให้ช่างแก้ไข?", description: `${tech ? `ช่าง ${tech}` : "ช่าง"}จะกลับมาแก้ในงานเดิม`, action: "ส่งกลับให้แก้" }))) return;
     setBusy(true); setErrors({});
@@ -533,9 +537,12 @@ function SendBackDialog({ ticket, open, onOpenChange, onDone }: DialogProps) {
       setErrors({ photoIds: "ส่งไม่สำเร็จ ลองอีกครั้ง" }); setSending(""); setBusy(false); return;
     }
     setSending("");
-    try { onDone(await sendBackTicket(ticket.id, { reason: reason.trim(), photoIds })); setPhotos([]); }
+    const sent = await sendClip(clip, setClip, setSending);
+    if (sent.error !== undefined) { setErrors({ videoId: sent.error }); setBusy(false); return; }
+    try { onDone(await sendBackTicket(ticket.id, { reason: reason.trim(), photoIds, videoId: sent.id })); setPhotos([]); setClip(null); }
     catch (err) {
       if (errorCode(err) === "PHOTO_NOT_FOUND") setPhotos(forgetUploads);
+      if (errorCode(err) === "VIDEO_NOT_FOUND") setClip(forgetClip);
       setErrors(handleError(err, () => onOpenChange(false)));
     }
     finally { setBusy(false); }
@@ -552,6 +559,7 @@ function SendBackDialog({ ticket, open, onOpenChange, onDone }: DialogProps) {
         <div className="space-y-2"><p className="text-[15px] font-semibold">รูปประกอบ <span className="text-xs font-normal text-muted-foreground">ไม่บังคับ</span></p>
           <PhotoPicker value={photos} onChange={setPhotos} disabled={busy} invalid={!!errors.photoIds} />
           <FieldError id="photoIds-error" message={errors.photoIds} /></div>
+        <ClipField value={clip} onChange={setClip} disabled={busy} error={errors.videoId} id="send-back-video" />
         <DialogFooter className="gap-2"><DialogClose asChild><Button type="button" variant="outline" disabled={busy}>ยกเลิก</Button></DialogClose>
           <Button type="submit" disabled={busy}>{busy && <Loader2 className="animate-spin" aria-hidden />}{sending || "ส่งกลับให้แก้"}</Button></DialogFooter>
       </form>
@@ -566,11 +574,12 @@ function ProgressDialog({ ticket, open, onOpenChange, onDone, onStale }: DialogP
   const [confirm, confirmDialog] = useConfirm();
   const [note, setNote] = useState("");
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
+  const [clip, setClip] = useState<ClipItem | null>(null); // CR-099
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   /** `กำลังส่งรูป {n}/{m}…` while the submit uploads the kept photos (CR-026 A1). */
   const [sending, setSending] = useState("");
-  const reset = () => { setNote(""); setPhotos([]); setErrors({}); };
+  const reset = () => { setNote(""); setPhotos([]); setClip(null); setErrors({}); };
   const rework = ticket.step === "reworking";
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -579,6 +588,8 @@ function ProgressDialog({ ticket, open, onOpenChange, onDone, onStale }: DialogP
     if (!note.trim()) local.note = "กรุณาเขียนความคืบหน้า";
     const wait = photoBlocker(photos);
     if (wait) local.photoIds = wait;
+    const clipWait = clipBlocker(clip);
+    if (clipWait) local.videoId = clipWait;
     if (Object.keys(local).length) { setErrors(local); if (local.note) document.getElementById("progress-note")?.focus(); return; }
     // CR-044: confirm before sending — an update cannot be edited or deleted afterwards.
     if (!(await confirm({ title: "ส่งอัปเดตความคืบหน้า?", description: "ผู้แจ้งและผู้ติดตามจะเห็นทันที แก้ไขหรือลบภายหลังไม่ได้", action: "ส่งอัปเดต" }))) return;
@@ -591,9 +602,12 @@ function ProgressDialog({ ticket, open, onOpenChange, onDone, onStale }: DialogP
       setErrors({ photoIds: "ส่งไม่สำเร็จ ลองอีกครั้ง" }); setSending(""); setBusy(false); return;
     }
     setSending("");
-    try { onDone(await updateProgress(ticket.id, { note: note.trim(), photoIds })); reset(); }
+    const sent = await sendClip(clip, setClip, setSending);
+    if (sent.error !== undefined) { setErrors({ videoId: sent.error }); setBusy(false); return; }
+    try { onDone(await updateProgress(ticket.id, { note: note.trim(), photoIds, videoId: sent.id })); reset(); }
     catch (err) {
       if (errorCode(err) === "PHOTO_NOT_FOUND") setPhotos(forgetUploads);
+      if (errorCode(err) === "VIDEO_NOT_FOUND") setClip(forgetClip);
       const fields = fieldErrors(err, progressFieldMessages);
       if (Object.keys(fields).length) setErrors(fields);
       else {
@@ -625,6 +639,7 @@ function ProgressDialog({ ticket, open, onOpenChange, onDone, onStale }: DialogP
           <p id="progress-photo-hint" className="text-[13px] text-muted-foreground">เช่น จุดที่กำลังซ่อม อะไหล่ที่สั่ง หรือสภาพหน้างานตอนนี้</p>
           <FieldError id="progress-photos-error" message={errors.photoIds} />
         </div>
+        <ClipField value={clip} onChange={setClip} disabled={busy} error={errors.videoId} id="progress-video" />
         <p className="flex items-start gap-2 rounded-lg bg-secondary/60 px-3 py-2.5 text-[13px] leading-5 text-secondary-foreground">
           <Eye className="mt-0.5 size-4 shrink-0" aria-hidden />ผู้แจ้งและผู้ติดตามจะเห็นข้อความและรูปนี้ใน &ldquo;ความคืบหน้าของงาน&rdquo; ส่งแล้วแก้ไขหรือลบไม่ได้</p>
         <DialogFooter className="gap-2"><DialogClose asChild><Button type="button" variant="outline" disabled={busy}>ยกเลิก</Button></DialogClose>
@@ -641,10 +656,11 @@ function TeamCloseDialog({ ticket, open, onOpenChange, onDone, onStale }: Dialog
   const [confirm, confirmDialog] = useConfirm();
   const [note, setNote] = useState("");
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
+  const [clip, setClip] = useState<ClipItem | null>(null); // CR-099
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState("");
-  const reset = () => { setNote(""); setPhotos([]); setErrors({}); };
+  const reset = () => { setNote(""); setPhotos([]); setClip(null); setErrors({}); };
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     e.stopPropagation();
@@ -653,6 +669,8 @@ function TeamCloseDialog({ ticket, open, onOpenChange, onDone, onStale }: Dialog
     const wait = photoBlocker(photos);
     if (wait) local.photoIds = wait;
     else if (!photos.length) local.photoIds = "แนบรูปหลังทำอย่างน้อย 1 รูป";
+    const clipWait = clipBlocker(clip);
+    if (clipWait) local.videoId = clipWait;
     if (Object.keys(local).length) { setErrors(local); if (local.note) document.getElementById("team-close-note")?.focus(); return; }
     if (!(await confirm({ title: "ปิดงานทีม?", description: "งานจะปิดและนับเป็นผลงานของทีม หากต้องใช้ช่างภายหลัง ส่งต่อให้ช่างได้จากหน้านี้", action: "ปิดงาน" }))) return;
     setBusy(true); setErrors({});
@@ -663,9 +681,12 @@ function TeamCloseDialog({ ticket, open, onOpenChange, onDone, onStale }: Dialog
       setErrors({ photoIds: "ส่งไม่สำเร็จ ลองอีกครั้ง" }); setSending(""); setBusy(false); return;
     }
     setSending("");
-    try { onDone(await teamCloseTicket(ticket.id, { note: note.trim(), photoIds })); reset(); }
+    const sent = await sendClip(clip, setClip, setSending);
+    if (sent.error !== undefined) { setErrors({ videoId: sent.error }); setBusy(false); return; }
+    try { onDone(await teamCloseTicket(ticket.id, { note: note.trim(), photoIds, videoId: sent.id })); reset(); }
     catch (err) {
       if (errorCode(err) === "PHOTO_NOT_FOUND") setPhotos(forgetUploads);
+      if (errorCode(err) === "VIDEO_NOT_FOUND") setClip(forgetClip);
       const fields = fieldErrors(err, teamCloseFieldMessages);
       if (Object.keys(fields).length) setErrors(fields);
       else {
@@ -695,6 +716,7 @@ function TeamCloseDialog({ ticket, open, onOpenChange, onDone, onStale }: Dialog
           <PhotoPicker value={photos} onChange={(v) => { setPhotos(v); setErrors((x) => { const n = { ...x }; delete n.photoIds; return n; }); }} disabled={busy} invalid={!!errors.photoIds} id="team-close-photos" describedBy="team-close-photos-error" />
           <FieldError id="team-close-photos-error" message={errors.photoIds} />
         </div>
+        <ClipField value={clip} onChange={setClip} disabled={busy} error={errors.videoId} id="team-close-video" />
         <DialogFooter className="gap-2"><DialogClose asChild><Button type="button" variant="outline" disabled={busy}>ยกเลิก</Button></DialogClose>
           <Button type="submit" disabled={busy}>{busy ? <Loader2 className="animate-spin" aria-hidden /> : <CheckCheck aria-hidden />}{sending || "ปิดงานทีม"}</Button></DialogFooter>
       </form>

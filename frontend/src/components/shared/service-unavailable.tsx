@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { usesService } from "@/lib/platform/permissions";
 import { useCurrentUser } from "./me-provider";
+import { serviceForbidden } from "./service-gate";
 import { SERVICES, ServiceIcon, SoonChip, type Service } from "./service-icon";
 import { ForbiddenState } from "./states";
 
@@ -15,7 +16,7 @@ import { ForbiddenState } from "./states";
 export function ServiceUnavailable({ service }: { service: Exclude<Service, "repair"> }) {
   const me = useCurrentUser();
   const { label } = SERVICES[service];
-  if (!usesService(me, service)) return <ForbiddenState reason={`บัญชีนี้ไม่มีสิทธิ์ใช้ระบบ${label} กรุณาติดต่อผู้ดูแลระบบ`} />;
+  if (!usesService(me, service)) return <ForbiddenState reason={serviceForbidden(service)} />;
   return (
     <section aria-labelledby="service-title" className="mx-4 mt-5 rounded-xl border bg-card px-6 py-10 text-center shadow-card lg:mx-auto lg:mt-8 lg:max-w-140 lg:py-14">
       <ServiceIcon service={service} className="mx-auto" />

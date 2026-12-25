@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { appPath } from "@/lib/app-path";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Calendar, CarFront, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, Coins, MapPin, Car, Phone, UserCheck } from "lucide-react";
@@ -9,8 +8,8 @@ import { useMe } from "@/components/shared/me-provider";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { useBookingContact } from "@/modules/car_booking/use-booking-contact";
 import { Navigation, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
-import { ParkingMap3D, resolveParkingSpotId } from "../_components/parking-map-3d";
-import { loadAdminVehicles, type AdminVehicle } from "../admin/vehicles/storage";
+import { ParkingMap3D } from "../_components/parking-map-3d";
+import { loadAdminVehicles, resolveVehicleImage, type AdminVehicle } from "../admin/vehicles/storage";
 import {
   DEFAULT_MAX_AUTO_APPROVE_DAYS,
   calculateConsecutiveBookingDays,
@@ -55,9 +54,6 @@ type SearchVehicle = {
   status: "available" | "pending" | "booked";
   image: string;
 };
-
-const resolveVehicleImage = (src: string) =>
-  src.startsWith("data:") || src.startsWith("http") ? src : appPath(src);
 
 const splitPlate = (rawPlate: string): { number: string; province: string } => {
   const normalized = rawPlate

@@ -99,8 +99,11 @@ export function settingsMenu(me: Me): SettingsMenuGroup[] {
       items: services.length
         ? [
             ...services,
-            { label: "การจองรถ", section: "car", href: "/car-booking/admin/vehicles" },
-            { label: "การจองห้องประชุม", section: "room", href: "/room-booking", soon: true },
+            // CR-099: a booking service only for accounts that may use it (role-permission matrix, services.booking).
+            ...items([
+              has(PERM.carBookingUse) && { label: "การจองรถ", section: "car", href: "/car-booking/admin/vehicles" },
+              has(PERM.roomBookingUse) && { label: "การจองห้องประชุม", section: "room", href: "/room-booking", soon: true },
+            ]),
           ]
         : [],
     },

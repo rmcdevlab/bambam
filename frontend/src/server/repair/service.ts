@@ -12,6 +12,8 @@ import * as repo from "./repository";
 import { notifyTicket } from "./notify";
 import { kickEmails } from "../platform/mailer";
 import { cancelOnClose } from "./transfers";
+import { holidays } from "../platform/holidays";
+import { nextWorkingDay } from "@/lib/working-calendar";
 export const can=(u:User,p:string)=>u.permissions.includes(p);
 const report=(u:User)=>permit(u.permissions,"repair.ticket.report");
 export const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Bangkok",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
@@ -40,15 +42,23 @@ function filter(url:URL,u:User,mine=false,withStatus=true) {
  if(p.has("transfer")&&p.get("transfer")!=="to_me")invalid({transfer:"INVALID"});
  const toMe=p.get("transfer")==="to_me";if(toMe)permit(u.permissions,"repair.ticket.transfer");
  // CR-075: `adminOwner=me` = S11 งานที่ดูแล (tickets the caller looks after as owner / category Admin).
- if(p.has("adminOwner")&&p.get("adminOwner")!=="me")invalid({adminOwner:"INVALID"});
+ // CR-099: or any Admin's id (แดชบอร์ด ผู้รับผิดชอบ → S11), for whoever sees every ticket.
+ const owner=p.get("adminOwner");if(p.has("adminOwner")&&owner!=="me"){uuid(owner,"adminOwner");if(!scope)invalid({adminOwner:"INVALID"});}
+ // CR-099 (แดชบอร์ด → S11): the dashboard's การแก้ไข / ประเภทช่าง and its เลยกำหนด / ใกล้ครบกำหนด (watch = both).
+ for(const [key,allowed] of [["source",["technician","team"]],["workBy",["in_house","outside"]],["dueState",["overdue","soon","watch"]]] as const)if(p.has(key)&&!(allowed as readonly string[]).includes(p.get(key)!))invalid({[key]:"INVALID"});
  let sort=p.get("sort")??(toMe?"transferAt:asc":statuses.length===1&&statuses[0]==="closed"?"closedAt:desc":"updatedAt:desc");if(!["createdAt:asc","createdAt:desc","closedAt:desc","updatedAt:desc","transferAt:asc"].includes(sort))invalid({sort:"INVALID"});
  if(mine&&sort==="updatedAt:desc")sort="updatedAt:desc";
  return {...page(url),viewer_id:u.id,scope_all:scope,relation:p.get("relation")??"all",statuses,steps,closed_reason:p.get("closedReason"),team:p.get("team")==="true",q:p.get("q")?escapeLike(p.get("q")!):null,
  category_id:p.get("categoryId")?uuid(p.get("categoryId"),"categoryId"):null,building_ids:(p.get("buildingId")??"").split(",").filter(Boolean).map(id=>uuid(id,"buildingId")),floor_id:p.get("floorId")?uuid(p.get("floorId"),"floorId"):null,
- priority:p.get("priority"),created_from:p.get("createdFrom"),created_to:p.get("createdTo"),awaiting_first:!scope,sort,transfer_to:toMe?u.id:null,admin_owner:p.get("adminOwner")==="me"?u.id:null};
+ priority:p.get("priority"),created_from:p.get("createdFrom"),created_to:p.get("createdTo"),awaiting_first:!scope,sort,transfer_to:toMe?u.id:null,admin_owner:owner==="me"?u.id:owner?uuid(owner,"adminOwner"):null,
+ source:p.get("source")??"",work_by:p.get("workBy")??"",due_state:p.get("dueState")??"",due_today:null as string|null,due_soon_to:null as string|null};
+}
+/** CR-099: เลยกำหนด / ใกล้ครบกำหนด need today and the next working day (holiday calendar, CR-095), as on the dashboard. */
+async function dated<T extends {due_state:string;due_today:string|null;due_soon_to:string|null}>(f:T):Promise<T> {
+ if(!f.due_state)return f;const day=today();return {...f,due_today:day,due_soon_to:nextWorkingDay(day,await holidays())};
 }
 export async function tickets(url:URL,u:User,mine=false) {
- const f=filter(url,u,mine),rs=await rows(mine?"repair.ListMyTickets":"repair.ListTickets",f),count=await one("repair.CountTickets",f);
+ const f=await dated(filter(url,u,mine)),rs=await rows(mine?"repair.ListMyTickets":"repair.ListTickets",f),count=await one("repair.CountTickets",f);
  const data=mine?rs.map(r=>({id:r.id,ticketNo:r.ticket_no,status:r.status,step:repo.step(r),closedReason:r.closed_reason,priority:r.priority,
  category:r.category_id?{...ref(r,"category"),icon:r.category_icon??"wrench"}:null,categoryOther:r.category_other,title:r.title,building:ref(r,"building"),floor:ref(r,"floor"),room:ref(r,"room"),locationDetail:r.location_detail,viewerRelation:r.is_reporter?"reporter":"subscriber",awaitingMyConfirmation:r.is_reporter&&r.status==="resolved",rating:r.rating,sendBackCount:r.send_back_count,expectedDoneOn:r.expected_done_on,assignee:repo.staff(r,"assignee"),autoCloseAt:r.auto_close_at,resolvedAt:r.resolved_at,updatedAt:r.updated_at})):await Promise.all(rs.map(r=>repo.summary(r,u)));
  // CR-083: S11 column `Admin ผู้ดูแล` (staff, like the contractor name) — one query for the page.
@@ -56,7 +66,7 @@ export async function tickets(url:URL,u:User,mine=false) {
  return list(data,f,Number(count.count));
 }
 export async function counts(url:URL,u:User) {
- const r=await one("repair.CountTicketsByStatus",filter(url,u,false,false));return Object.fromEntries(Object.entries(r).map(([k,v])=>[k.replace(/_count$/,"").replace(/_([a-z])/g,(_,c)=>c.toUpperCase()),Number(v)]));
+ const r=await one("repair.CountTicketsByStatus",await dated(filter(url,u,false,false)));return Object.fromEntries(Object.entries(r).map(([k,v])=>[k.replace(/_count$/,"").replace(/_([a-z])/g,(_,c)=>c.toUpperCase()),Number(v)]));
 }
 export async function attach(db:DB,id:string,u:User,photoIds:string[],kind:string,eventId:string|null) {
  if(!photoIds.length)return;
@@ -64,11 +74,20 @@ export async function attach(db:DB,id:string,u:User,photoIds:string[],kind:strin
  if(owned.length!==photoIds.length)fail("PHOTO_NOT_FOUND");
  await query("repair.MarkPhotosAttached",{ids:photoIds},db);await query("repair.InsertTicketPhotos",{photo_ids:photoIds,ticket_id:id,kind,event_id:eventId},db);
 }
+/** CR-099: one clip (#66) with the submission — the uploader's, not attached yet, at most 24 h old. */
+export async function attachVideo(db:DB,id:string,u:User,videoId:string|null,kind:string,eventId:string|null) {
+ if(!videoId)return;
+ const owned=await rows("repair.LockAttachableVideo",{id:videoId,uploader_id:u.id,not_before:new Date(Date.now()-24*3600000)},db);
+ if(!owned.length)fail("VIDEO_NOT_FOUND");
+ await query("repair.MarkVideoAttached",{id:videoId},db);await query("repair.InsertTicketVideo",{video_id:videoId,ticket_id:id,kind,event_id:eventId},db);
+}
+/** CR-099: the optional `videoId` of a request body (null / absent = no clip). */
+export const clip=(value:unknown,field="videoId")=>value==null||value===""?null:uuid(value,field);
 // CR-063: the events each transaction adds, so its e-mails go out once per action (not once per event).
 const added=new WeakMap<object,string[]>();
-export async function event(db:DB,id:string,u:User,type:string,note:string|null=null,data:Row={},photos:string[]=[],kind:string|null=null,at=new Date()) {
+export async function event(db:DB,id:string,u:User,type:string,note:string|null=null,data:Row={},photos:string[]=[],kind:string|null=null,at=new Date(),videoId:string|null=null) {
  const eventId=randomUUID();await query("repair.InsertTicketEvent",{id:eventId,ticket_id:id,type,actor_id:u.id,note,data:JSON.stringify(data),created_at:at},db);
- if(kind)await attach(db,id,u,photos,kind,eventId);
+ if(kind){await attach(db,id,u,photos,kind,eventId);await attachVideo(db,id,u,videoId,kind,eventId);}
  added.set(db,[...(added.get(db)??[]),eventId]);
 }
 /** Queues this transaction's e-mails (CR-063); call last inside the transaction. */
@@ -113,13 +132,17 @@ export async function create(u:User,b:Row) {
  if(!team)report(u);
  if(team&&!can(u,"repair.ticket.team_handle"))fail("TEAM_HANDLED_NOT_ALLOWED","forbidden");
  const categoryId=uuid(b.categoryId,"categoryId"),floorId=uuid(b.floorId,"floorId"),buildingId=uuid(b.buildingId,"buildingId"),roomId=uuid(b.roomId,"roomId");
- const symptoms=ids(b.symptomIds,"symptomIds"),photos=ids(b.photoIds,"photoIds",1,5),symptomOther=text(b.symptomOther,"symptomOther",100),categoryOther=text(b.categoryOther,"categoryOther",100),location=text(b.locationDetail,"locationDetail",100),details=text(b.details,"details",500),assetCode=text(b.assetCode,"assetCode",50);
+ const symptoms=ids(b.symptomIds,"symptomIds"),photos=ids(b.photoIds,"photoIds",0,5),symptomOther=text(b.symptomOther,"symptomOther",100),categoryOther=text(b.categoryOther,"categoryOther",100),location=text(b.locationDetail,"locationDetail",100),details=text(b.details,"details",500),assetCode=text(b.assetCode,"assetCode",50);
  if(!symptoms.length&&!symptomOther)invalid({symptomIds:"MIN_ITEMS"});
  // CR-079: `mode: "open"` opens the team job to close later (no note / after photos yet); `close` (default) = the F04 record.
  const mode=team?team.mode??"close":null;if(team&&mode!=="open"&&mode!=="close")invalid({"teamHandled.mode":"INVALID"});
  const closing=mode==="close",opening=mode==="open";
  if(opening&&((team.note!=null&&team.note!=="")||(Array.isArray(team.photoIds)&&team.photoIds.length)))invalid({"teamHandled.mode":"OPEN_HAS_RESULT"});
- const teamPhotos=closing?ids(team.photoIds,"teamHandled.photoIds",1,5):[],teamNote=closing?text(team.note,"teamHandled.note",500,true):"";
+ const teamPhotos=closing?ids(team.photoIds,"teamHandled.photoIds",0,5):[],teamNote=closing?text(team.note,"teamHandled.note",500,true):"";
+ if(opening&&team.videoId!=null)invalid({"teamHandled.mode":"OPEN_HAS_RESULT"});
+ const video=clip(b.videoId),teamVideo=closing?clip(team.videoId,"teamHandled.videoId"):null;if(video&&video===teamVideo)invalid({"teamHandled.videoId":"INVALID"});
+ // CR-100: photos or a clip (or both) - at least one of the two, for the report and for a team result closed now.
+ if(!photos.length&&!video)invalid({photoIds:"MIN_ITEMS"});if(closing&&!teamPhotos.length&&!teamVideo)invalid({"teamHandled.photoIds":"MIN_ITEMS"});
  if(teamPhotos.some(id=>photos.includes(id)))invalid({"teamHandled.photoIds":"INVALID"});
  const id=randomUUID();
  await transaction(async db=>{added.delete(db);
@@ -140,8 +163,8 @@ export async function create(u:User,b:Row) {
   const assets=assetCode?await rows("repair.ActiveAssetIDByCode",{code:assetCode},db):[];
   await query("repair.InsertTicket",{id,ticket_no:ticketNo,status:closing?"closed":opening?"team_working":"in_progress",closed_reason:closing?"team_handled":null,closed_at:closing?new Date():null,priority,priority_source:priorities.length?"symptom":"category",category_id:categoryId,category_other:nullable(categoryOther),symptom_other:nullable(symptomOther),building_id:buildingId,floor_id:floorId,room_id:roomId,location_detail:nullable(location),details:nullable(details),asset_code:nullable(assetCode),asset_id:assets[0]?.id??null,reporter_id:u.id,created_at:new Date()},db);
   await query("repair.InsertTicketSymptoms",{ticket_id:id,symptom_ids:symptoms},db);
-  await event(db,id,u,"created");await attach(db,id,u,photos,"report",null);
-  if(closing)await event(db,id,u,"team_handled",teamNote,{},teamPhotos,"team");
+  await event(db,id,u,"created");await attach(db,id,u,photos,"report",null);await attachVideo(db,id,u,video,"report",null);
+  if(closing)await event(db,id,u,"team_handled",teamNote,{},teamPhotos,"team",new Date(),teamVideo);
   await mail(db,id,u);
  });kickEmails();return repo.detail(id,u);
 }
@@ -165,7 +188,7 @@ export async function action(id:string,action:string,u:User,b:Row) {
    if(t.status!=="team_working")fail("NOT_TEAM_WORKING","conflict");
    if(!can(u,"repair.ticket.handover_any")&&!(t.reporter_id===u.id&&can(u,"repair.ticket.team_handle")))fail("FORBIDDEN","forbidden");
    const note=text(b.note,"note",500,true),photos=ids(b.photoIds,"photoIds",1,5);
-   await query("repair.TeamCloseTicket",{id,now},db);await event(db,id,u,"team_handled",note,{},photos,"team",now);await mail(db,id,u);return;
+   await query("repair.TeamCloseTicket",{id,now},db);await event(db,id,u,"team_handled",note,{},photos,"team",now,clip(b.videoId));await mail(db,id,u);return;
   }
   const state=(want:string)=>{if(t.status!==want)fail("INVALID_STATE","conflict");};
   if((action==="assess"||action==="resolve"||action==="repairer")&&!can(u,"repair.ticket.work"))fail("NOT_TECHNICIAN","forbidden");
@@ -203,23 +226,23 @@ export async function action(id:string,action:string,u:User,b:Row) {
    if(t.work_by==="contractor"&&!t.contractor_rating&&rating==null)invalid({contractorRating:"REQUIRED"});if(rating!=null&&(!Number.isInteger(rating)||rating<1||rating>5))invalid({contractorRating:"INVALID"});
    const comment=nullable(text(b.contractorRatingComment,"contractorRatingComment",500)),cost=costOf(b);
    await query("repair.ResolveTicket",{id,technician_id:u.id,note,contractor_rating:rating,contractor_rating_comment:comment,cost_type:cost.type,cost_budget:cost.budget,cost_po_no:cost.poNo,now,auto_close_at:new Date(Date.now()+config().repairAutoCloseMs)},db);
-   await event(db,id,u,"resolved",note,{},photos,"result");
+   await event(db,id,u,"resolved",note,{},photos,"result",new Date(),clip(b.videoId));
   }else if(action==="confirm"||action==="send-back"){
    if(t.reporter_id!==u.id)fail("NOT_REPORTER","forbidden");state("resolved");
    if(action==="confirm"){
     if(b.rating==null)invalid({rating:"REQUIRED"});if(!Number.isInteger(b.rating)||b.rating<1||b.rating>5)invalid({rating:"INVALID"});const comment=text(b.comment,"comment",500);
     await query("repair.ConfirmTicket",{id,rating:b.rating,rating_comment:nullable(comment),now},db);await event(db,id,u,"confirmed",nullable(comment),{rating:b.rating},[],null,now);await cancelOnClose(db,[id],now);
    }else{if(!(await sendBackEnabled(db)))fail("SEND_BACK_DISABLED","conflict"); // CR-066
-    const reason=text(b.reason,"reason",500,true);await query("repair.SendBackTicket",{id,now},db);await event(db,id,u,"sent_back",reason,{},ids(b.photoIds,"photoIds",0,5),"send_back");}
+    const reason=text(b.reason,"reason",500,true);await query("repair.SendBackTicket",{id,now},db);await event(db,id,u,"sent_back",reason,{},ids(b.photoIds,"photoIds",0,5),"send_back",new Date(),clip(b.videoId));}
   }else if(action==="progress"){
    // CR-059: a progress update (message 1–500 + 0–5 photos) while the job is in repair or reworking — after เริ่มดำเนินการ, before the result.
    await visible(id,u,db);state("in_progress");if(!t.work_by)fail("INVALID_STATE","conflict");if(!t.expected_done_on)fail("DATE_REQUIRED","conflict"); // CR-072
    const note=text(b.note,"note",500,true),photos=ids(b.photoIds,"photoIds",0,5);
-   await query("repair.TouchTicket",{id,now},db);await event(db,id,u,"progress_updated",note,{},photos,"progress");
+   await query("repair.TouchTicket",{id,now},db);await event(db,id,u,"progress_updated",note,{},photos,"progress",new Date(),clip(b.videoId));
   }else if(action==="close"){
    permit(u.permissions,"repair.ticket.close_any");const reason=text(b.reason,"reason",500,true);await query("repair.AdminCloseTicket",{id,now},db);await event(db,id,u,"admin_closed",reason,{},[],null,now);await cancelOnClose(db,[id],now);
   }else if(action==="follow"){
-   report(u);if(t.reporter_id===u.id)fail("ALREADY_FOLLOWING","conflict");const inserted=await query("repair.InsertSubscriber",{ticket_id:id,user_id:u.id,now},db);if(!inserted.rowCount)fail("ALREADY_FOLLOWING","conflict");await event(db,id,u,"subscribed",nullable(text(b.note,"note",500)),{},ids(b.photoIds,"photoIds",0,5),"follow");
+   report(u);if(t.reporter_id===u.id)fail("ALREADY_FOLLOWING","conflict");const inserted=await query("repair.InsertSubscriber",{ticket_id:id,user_id:u.id,now},db);if(!inserted.rowCount)fail("ALREADY_FOLLOWING","conflict");await event(db,id,u,"subscribed",nullable(text(b.note,"note",500)),{},ids(b.photoIds,"photoIds",0,5),"follow",new Date(),clip(b.videoId));
   }else fail("NOT_FOUND","not_found");
   await mail(db,id,u);
  });kickEmails();return getTicket(id,u);

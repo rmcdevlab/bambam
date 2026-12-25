@@ -17,7 +17,8 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, Di
 import { Mascot } from "@/components/shared/mascot";
 import { cn } from "@/lib/utils";
 import { GENERIC_ERROR } from "../errors";
-import type { OwnerAdmin, Photo, TicketDetail, TicketStep } from "../types";
+import type { OwnerAdmin, Photo, TicketDetail, TicketStep, Video } from "../types";
+import { ClipPlayer } from "./video-picker";
 import { CategoryTile } from "./category-icon";
 import { PhotoLightbox } from "./photo-gallery";
 import { HandoverButton, useTicketActions } from "./ticket-actions";
@@ -469,11 +470,12 @@ function InfoTab({ ticket, viewer, story }: { ticket: TicketDetail; viewer: Stor
       <ImageIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
       <div className="min-w-0">
         <h3 className="text-sm leading-6 font-semibold">รูปภาพประกอบการแจ้ง</h3>
-        {ticket.photos.length === 0 ? <p className="text-[13px] text-muted-foreground">ไม่มีรูปแนบ</p>
+        {ticket.photos.length === 0 ? <p className="text-[13px] text-muted-foreground">{ticket.video ? "แนบคลิปแทนรูป" : "ไม่มีรูปแนบ"}</p> /* CR-100 */
           : <div className="mt-2 flex flex-wrap gap-2">{ticket.photos.map((p, k) => <button key={p.id} type="button" onClick={() => setLightbox(k)} aria-label={`ขยายรูปที่แจ้ง ${k + 1} จาก ${ticket.photos.length}`}
             className="size-20 cursor-zoom-in overflow-hidden rounded-lg border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-24">
             <img src={p.thumbUrl} alt="" className="size-full object-cover" />
           </button>)}</div>}
+        {ticket.video && <ClipPlayer video={ticket.video} className="mt-3" />}
       </div>
       <PhotoLightbox photos={ticket.photos} index={lightbox} onIndexChange={setLightbox} />
     </Section>
@@ -546,9 +548,12 @@ function ResultTab({ ticket, viewer, story }: { ticket: TicketDetail; viewer: St
       <b className="font-semibold text-status-rework">เหตุผลที่ส่งกลับให้แก้</b><p className="mt-1 wrap-break-word">{story.sendBackReason}</p>
     </div>}
     <div className="grid gap-5 px-4 py-5 sm:grid-cols-2 sm:gap-x-8 sm:gap-y-4 sm:px-7">
-      <PhotoSet title="ก่อนซ่อม" from={`จาก${you}`} photos={ticket.photos} empty="ไม่มีรูปแนบ" />
+      <PhotoSet title="ก่อนซ่อม" from={`จาก${you}`} photos={ticket.photos} empty={ticket.video ? "แนบคลิปแทนรูป" : "ไม่มีรูปแนบ"} />
       <PhotoSet title={rework ? "หลังซ่อมครั้งก่อน" : "หลังซ่อม"} from={team ? "จากทีม" : "จากช่าง"} photos={result?.photos ?? team?.photos ?? []}
-        empty={result || closed ? "ไม่มีรูปหลังซ่อม" : "รอช่างบันทึกผลการซ่อม"} pending={!result && !closed} />
+        empty={(result?.video ?? team?.video) ? "แนบคลิปแทนรูป" : result || closed ? "ไม่มีรูปหลังซ่อม" : "รอช่างบันทึกผลการซ่อม"} pending={!result && !closed} />
+      {/* CR-099: the clips of the report and of the result, under their photos */}
+      {ticket.video && <ClipPlayer video={ticket.video} label="คลิปจากผู้แจ้ง" className="sm:col-start-1" />}
+      {(result?.video ?? team?.video) && <ClipPlayer video={(result?.video ?? team?.video)!} label={team ? "คลิปจากทีม" : "คลิปจากช่าง"} className="sm:col-start-2" />}
     </div>
     {closed && ticket.closedReason === "confirmed" && ticket.rating && <div className="mx-4 mb-5 rounded-lg bg-muted/60 px-4 py-3 text-sm sm:mx-7">
       <p className="font-semibold">คะแนนจาก{you} <span className="tabular-nums">{ticket.rating}/5</span> · {RATING_LABELS[ticket.rating]}</p>
@@ -644,14 +649,14 @@ function StageItem({ stage: s, next, onUpdate }: { stage: Stage; next?: Stage; o
         <span className="sr-only">{s.state === "done" ? " (เสร็จแล้ว)" : s.state === "later" ? " (ยังไม่ถึง)" : ""}</span>
       </h3>
       {s.desc && <p className={cn("mt-0.5 text-sm leading-5.5 wrap-break-word", s.state === "later" ? "text-muted-foreground/90" : "text-muted-foreground")}>{s.desc}</p>}
-      {s.photos && <EventPhotos photos={s.photos} />}
+      {(s.photos || s.video) && <EventPhotos photos={s.photos ?? []} video={s.video} />}
       {s.sub.length > 0 && <ul className="mt-2 grid gap-2 border-l border-border pl-3">{s.sub.map((e) => e.kind === "progress" ? <ProgressCard key={e.id} item={e} />
         : <li key={e.id} data-sub-activity className={cn("flex gap-2 text-[13px] leading-5", e.warn ? "text-status-rework" : "text-muted-foreground")}>
           {/* CR-066: a bullet in front of every sub-activity so the lines read as a list */}
           <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-current opacity-70" />
           <div className="min-w-0">
             <b className="font-semibold">{e.title}</b>{e.detail && ` · ${e.detail}`}<time className="block text-xs opacity-80">{dateTime(e.at)}</time>
-            {e.photos && <EventPhotos photos={e.photos} />}
+            {(e.photos || e.video) && <EventPhotos photos={e.photos ?? []} video={e.video} />}
           </div>
         </li>)}</ul>}
       {onUpdate && <button type="button" onClick={onUpdate}
@@ -669,15 +674,16 @@ function ProgressCard({ item }: { item: StoryItem }) {
       <time className="text-muted-foreground">{dateTime(item.at)}</time>
     </p>
     <p className="mt-1.5 text-sm leading-5.5 whitespace-pre-wrap wrap-break-word">{item.detail}</p>
-    {item.photos && <EventPhotos photos={item.photos} />}
+    {(item.photos || item.video) && <EventPhotos photos={item.photos ?? []} video={item.video} />}
     <p className="mt-1.5 text-xs leading-5 text-muted-foreground">โดย {item.by}</p>
   </li>;
 }
 
-function EventPhotos({ photos }: { photos: Photo[] }) {
+function EventPhotos({ photos, video }: { photos: Photo[]; video?: Video | null }) {
   const [selected, setSelected] = useState<number | null>(null);
-  if (!photos.length) return null;
+  if (!photos.length && !video) return null;
   return <div className="mt-2 flex flex-wrap gap-2">
+    {video && <ClipPlayer video={video} className="basis-full" />}
     {photos.map((photo, index) => <button key={photo.id} type="button" className="size-14 overflow-hidden rounded-lg border outline-none focus-visible:ring-2 focus-visible:ring-ring" aria-label={`ขยายรูปกิจกรรม ${index + 1}`} onClick={() => setSelected(index)}>
       <img src={photo.thumbUrl} alt="" className="size-full object-cover" />
     </button>)}
@@ -689,6 +695,6 @@ function HistoryTable({ story, ticketNo }: { story: Story; ticketNo: string }) {
   return <table className="w-full border-collapse text-sm"><caption className="sr-only">ประวัติงาน {ticketNo}</caption><tbody>{story.history.map((e) => <tr key={e.id} className="border-b align-top last:border-0">
     <td className="w-32 py-2.5 pr-3 text-xs text-muted-foreground tabular-nums">{dateTime(e.at, true)}</td>
     <td className="py-2.5"><b className="font-semibold">{e.title}</b>{e.detail && <small className="block text-[13px] whitespace-pre-wrap text-muted-foreground">{e.detail}</small>}
-      {e.by && <small className="block text-xs text-muted-foreground">โดย {e.by}</small>}{e.photos && <EventPhotos photos={e.photos} />}</td>
+      {e.by && <small className="block text-xs text-muted-foreground">โดย {e.by}</small>}{(e.photos || e.video) && <EventPhotos photos={e.photos ?? []} video={e.video} />}</td>
   </tr>)}</tbody></table>;
 }

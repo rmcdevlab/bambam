@@ -29,6 +29,12 @@ const schema = z.object({
   SSO_SCOPE: z.string().default("openid profile email offline_access"),
   ROLE_SWITCHER_ENABLED: z.enum(["true", "false"]).default("false"),
   PHOTO_STORAGE_DIR: z.string().optional(),
+  // repair CR-098: where new uploads go. local = PHOTO_STORAGE_DIR; cpacbox = CPAC BOX (needs CPACBOX_API_TOKEN). Photos
+  // already stored keep being read from where their row says, whatever this is set to.
+  FILE_STORAGE: z.enum(["local", "cpacbox"]).default("local"),
+  CPACBOX_API_URL: z.string().url().default("https://box.cipcloud.net/api/v1"),
+  CPACBOX_API_TOKEN: z.string().min(1).optional(),
+  CPACBOX_FOLDER_ID: z.string().uuid().optional(),
   MAINTENANCE_SCHEDULER: z.enum(["interval", "external"]).default("interval"),
   MAINTENANCE_JOB_SECRET: z.string().min(32).optional(),
   // repair CR-094: key that signs asset QR labels (`BAM1.<code>.<sig>`). Unset → derived from APP_SESSION_SECRET (then
@@ -106,6 +112,7 @@ export function parseConfig(source: Record<string, string | undefined>) {
   if (!parsed.success) throw new Error(`Invalid server configuration: ${parsed.error.issues.map(i => i.path.join(".")).join(", ")}`);
   const c = parsed.data;
   if (c.APP_ENV !== "development" && !c.PHOTO_STORAGE_DIR) throw new Error("PHOTO_STORAGE_DIR is required outside development");
+  if (c.FILE_STORAGE === "cpacbox" && !c.CPACBOX_API_TOKEN) throw new Error("CPACBOX_API_TOKEN is required with FILE_STORAGE=cpacbox");
   const sessionTTL = duration(c.APP_SESSION_TTL), clockSkew = duration(c.SSO_CLOCK_SKEW);
   const autoClose = duration(c.REPAIR_AUTO_CLOSE_AFTER);
   if (autoClose <= 0) throw new Error("Invalid REPAIR_AUTO_CLOSE_AFTER");

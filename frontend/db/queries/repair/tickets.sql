@@ -127,6 +127,16 @@ WHERE (@scope_all::boolean OR (
   AND (sqlc.narg('admin_owner')::uuid IS NULL OR CASE
         WHEN EXISTS (SELECT 1 FROM repair.admins o WHERE o.id = t.owner_admin_id) THEN t.owner_admin_id = sqlc.narg('admin_owner')::uuid
         ELSE EXISTS (SELECT 1 FROM repair.category_admins ca WHERE ca.category_id = t.category_id AND ca.user_id = sqlc.narg('admin_owner')::uuid) END)
+  -- CR-099 (แดชบอร์ด → S11): การแก้ไข · ประเภทช่าง · เลยกำหนด / ใกล้ครบกำหนด, the dashboard's own rules (DashboardTickets)
+  AND (@source::text = ''
+       OR (@source::text = 'team' AND (t.closed_reason = 'team_handled' OR t.status = 'team_working'))
+       OR (@source::text = 'technician' AND t.closed_reason IS DISTINCT FROM 'team_handled' AND t.status <> 'team_working'))
+  AND (@work_by::text = ''
+       OR (@work_by::text = 'in_house' AND t.work_by = 'in_house')
+       OR (@work_by::text = 'outside' AND t.work_by IN ('contractor', 'cpo')))
+  AND (@due_state::text = '' OR (t.status = 'in_progress' AND t.expected_done_on IS NOT NULL AND (
+        (@due_state::text IN ('overdue', 'watch') AND t.expected_done_on < sqlc.narg('due_today')::date)
+     OR (@due_state::text IN ('soon', 'watch') AND t.expected_done_on BETWEEN sqlc.narg('due_today')::date AND sqlc.narg('due_soon_to')::date))))
 ORDER BY
     -- BR-F06-2: resolved tickets awaiting the viewer's rating first
     (@awaiting_first::boolean AND t.status = 'resolved' AND t.reporter_id = @viewer_id) DESC,
@@ -227,7 +237,17 @@ WHERE (@scope_all::boolean OR (
   -- else the category's Admins (same rule as TicketAdminOwners, without the every-Admin fallback)
   AND (sqlc.narg('admin_owner')::uuid IS NULL OR CASE
         WHEN EXISTS (SELECT 1 FROM repair.admins o WHERE o.id = t.owner_admin_id) THEN t.owner_admin_id = sqlc.narg('admin_owner')::uuid
-        ELSE EXISTS (SELECT 1 FROM repair.category_admins ca WHERE ca.category_id = t.category_id AND ca.user_id = sqlc.narg('admin_owner')::uuid) END);
+        ELSE EXISTS (SELECT 1 FROM repair.category_admins ca WHERE ca.category_id = t.category_id AND ca.user_id = sqlc.narg('admin_owner')::uuid) END)
+  -- CR-099 (แดชบอร์ด → S11): การแก้ไข · ประเภทช่าง · เลยกำหนด / ใกล้ครบกำหนด, the dashboard's own rules (DashboardTickets)
+  AND (@source::text = ''
+       OR (@source::text = 'team' AND (t.closed_reason = 'team_handled' OR t.status = 'team_working'))
+       OR (@source::text = 'technician' AND t.closed_reason IS DISTINCT FROM 'team_handled' AND t.status <> 'team_working'))
+  AND (@work_by::text = ''
+       OR (@work_by::text = 'in_house' AND t.work_by = 'in_house')
+       OR (@work_by::text = 'outside' AND t.work_by IN ('contractor', 'cpo')))
+  AND (@due_state::text = '' OR (t.status = 'in_progress' AND t.expected_done_on IS NOT NULL AND (
+        (@due_state::text IN ('overdue', 'watch') AND t.expected_done_on < sqlc.narg('due_today')::date)
+     OR (@due_state::text IN ('soon', 'watch') AND t.expected_done_on BETWEEN sqlc.narg('due_today')::date AND sqlc.narg('due_soon_to')::date))));
 
 -- name: CountTicketsByStatus :one
 SELECT
@@ -268,7 +288,17 @@ WHERE (@scope_all::boolean OR (
   -- else the category's Admins (same rule as TicketAdminOwners, without the every-Admin fallback)
   AND (sqlc.narg('admin_owner')::uuid IS NULL OR CASE
         WHEN EXISTS (SELECT 1 FROM repair.admins o WHERE o.id = t.owner_admin_id) THEN t.owner_admin_id = sqlc.narg('admin_owner')::uuid
-        ELSE EXISTS (SELECT 1 FROM repair.category_admins ca WHERE ca.category_id = t.category_id AND ca.user_id = sqlc.narg('admin_owner')::uuid) END);
+        ELSE EXISTS (SELECT 1 FROM repair.category_admins ca WHERE ca.category_id = t.category_id AND ca.user_id = sqlc.narg('admin_owner')::uuid) END)
+  -- CR-099 (แดชบอร์ด → S11): การแก้ไข · ประเภทช่าง · เลยกำหนด / ใกล้ครบกำหนด, the dashboard's own rules (DashboardTickets)
+  AND (@source::text = ''
+       OR (@source::text = 'team' AND (t.closed_reason = 'team_handled' OR t.status = 'team_working'))
+       OR (@source::text = 'technician' AND t.closed_reason IS DISTINCT FROM 'team_handled' AND t.status <> 'team_working'))
+  AND (@work_by::text = ''
+       OR (@work_by::text = 'in_house' AND t.work_by = 'in_house')
+       OR (@work_by::text = 'outside' AND t.work_by IN ('contractor', 'cpo')))
+  AND (@due_state::text = '' OR (t.status = 'in_progress' AND t.expected_done_on IS NOT NULL AND (
+        (@due_state::text IN ('overdue', 'watch') AND t.expected_done_on < sqlc.narg('due_today')::date)
+     OR (@due_state::text IN ('soon', 'watch') AND t.expected_done_on BETWEEN sqlc.narg('due_today')::date AND sqlc.narg('due_soon_to')::date))));
 
 -- name: ListSymptomsForTickets :many
 SELECT ts.ticket_id, s.id, s.name FROM repair.ticket_symptoms ts

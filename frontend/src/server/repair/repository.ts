@@ -6,6 +6,8 @@ import type { User } from "../platform/service";
 import { cachedHolidays } from "../platform/holidays";
 import { bangkokDay, responseDueAt, workingDaysAfter } from "@/lib/working-calendar";
 export const photo = (id:string)=>({id,thumbUrl:appPath(`/api/v1/repair/photos/${id}?size=thumb`),url:appPath(`/api/v1/repair/photos/${id}?size=full`)});
+/** CR-099: a clip as the API shows it (#66 answer, ticket detail). */
+export const video = (r:{id:string;duration_ms:number|string;size_bytes:number|string})=>({id:r.id,url:appPath(`/api/v1/repair/videos/${r.id}`),durationSec:Math.round(Number(r.duration_ms)/100)/10,sizeBytes:Number(r.size_bytes)});
 export const staff=(r:Row,p:string)=>r[`${p}_id`]?{...ref(r,p),roleName:r[`${p}_role_name`]}:null;
 export const person=(r:Row,p:string)=>r[`${p}_id`]?{...ref(r,p),department:r[`${p}_department`]??null}:null;
 // CR-072: "awaiting assessment" = nobody started the job (no repairer chosen), not "no date" — a job may start without one.
@@ -60,6 +62,9 @@ export async function detail(id:string,u:User,db?:DB) {
  const r=await one("repair.GetTicket",{id,viewer_id:u.id},db,"TICKET_NOT_FOUND");
  const s=await summary(r,u,db),photos=await rows("repair.ListTicketPhotos",{ticket_id:id},db),allEvents=await rows("repair.ListTicketEvents",{ticket_id:id},db);
  const byEvent=(eventId:string)=>photos.filter(p=>p.event_id===eventId).map(p=>photo(p.photo_id));
+ // CR-099: at most one clip for the report and one per event.
+ const clips=await rows("repair.ListTicketVideos",{ticket_id:id},db);
+ const clipOf=(eventId:string|undefined|null,kind?:string)=>{const c=clips.find(v=>kind?v.kind===kind:eventId&&v.event_id===eventId);return c?video({id:c.video_id,duration_ms:c.duration_ms,size_bytes:c.size_bytes}):null;};
  const actions:string[]=[],blocked:Record<string,string>={},staff=u.permissions.includes("repair.ticket.view_all")||u.permissions.includes("repair.ticket.work");
  const events=u.permissions.includes("repair.ticket.transfer")?allEvents:allEvents.filter(e=>!TRANSFER_EVENTS.has(e.type));
  // CR-064: a CPO job (nobody named yet) records no result until the repairer is named; the repairer changes via #38.
@@ -86,12 +91,12 @@ export async function detail(id:string,u:User,db?:DB) {
  if(teamLead&&r.status==="team_working")actions.push("team_close");
  if(teamLead&&(r.closed_reason==="team_handled"||r.status==="team_working"))actions.push("handover");
  return {...s,details:r.details,asset:r.linked_asset_code?{code:r.linked_asset_code,name:r.linked_asset_name}:null,
- photos:photos.filter(p=>p.kind==="report").map(p=>photo(p.photo_id)),subscriberCount:Number(r.subscriber_count),ratingComment:r.rating_comment,
- result:r.result_note==null?null:{note:r.result_note,photos:byEvent(events.find(e=>e.type==="resolved")?.id),by:person(r,"resolved_by"),at:r.resolved_at,
+ photos:photos.filter(p=>p.kind==="report").map(p=>photo(p.photo_id)),video:clipOf(null,"report"),subscriberCount:Number(r.subscriber_count),ratingComment:r.rating_comment,
+ result:r.result_note==null?null:{note:r.result_note,photos:byEvent(events.find(e=>e.type==="resolved")?.id),video:clipOf(events.find(e=>e.type==="resolved")?.id),by:person(r,"resolved_by"),at:r.resolved_at,
  contractorRating:u.permissions.includes("repair.ticket.view_all")?r.contractor_rating:null,contractorRatingComment:u.permissions.includes("repair.ticket.view_all")?r.contractor_rating_comment:null,
  // CR-062: staff only (technician / Admin), like the contractor rating.
  cost:staff&&r.cost_type?{type:r.cost_type,budget:r.cost_budget==null?null:Number(r.cost_budget),poNo:r.cost_po_no}:null},
- timeline:events.map(e=>({id:e.id,type:e.type,actor:person(e,"actor"),at:e.created_at,note:e.note,photos:byEvent(e.id),data:eventData(e,u)})),allowedActions:actions,blockedActions:blocked,ownerAdmin};
+ timeline:events.map(e=>({id:e.id,type:e.type,actor:person(e,"actor"),at:e.created_at,note:e.note,photos:byEvent(e.id),video:clipOf(e.id),data:eventData(e,u)})),allowedActions:actions,blockedActions:blocked,ownerAdmin};
 }
 export async function buildings() {
  const [b,f,r]=await Promise.all([rows("repair.ListActiveBuildings"),rows("repair.ListActiveFloors"),rows("repair.ListActiveRooms")]);

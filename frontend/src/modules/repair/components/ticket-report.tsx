@@ -77,6 +77,9 @@ function Photos({ title, photos }: { title: string; photos: Photo[] }) {
   </figure>)}</div>;
 }
 
+/** CR-099: a clip cannot be printed — the report says one is attached. */
+const CLIP_ROW: Row = ["คลิปวิดีโอ", "มีคลิปแนบ 1 คลิป (ดูในระบบ)"];
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return <section className="tr-sec"><h2>{title}</h2>{children}</section>;
 }
@@ -124,7 +127,8 @@ export function TicketReport({ ticket, viewer, story }: { ticket: TicketDetail; 
             ["ประเภทผู้ดำเนินการซ่อม", workByText(ticket)],
             ["สิ่งที่ช่างดำเนินการ", r?.note ?? ""],
             ...(staff && r?.contractorRating ? [["คะแนนช่างภายนอก", [`${r.contractorRating}/5 · ${RATING_LABELS[r.contractorRating]}`, r.contractorRatingComment].filter(Boolean).join(" · ")] as Row] : []),
-            ...(staff && r?.cost ? [["ค่าใช้จ่าย", costText(r.cost)] as Row] : [])]} />
+            ...(staff && r?.cost ? [["ค่าใช้จ่าย", costText(r.cost)] as Row] : []),
+            ...(r?.video ? [CLIP_ROW] : [])]} />
           <Photos title="หลังซ่อม" photos={r?.photos ?? []} />
         </Section>;
       }
@@ -172,6 +176,7 @@ export function TicketReport({ ticket, viewer, story }: { ticket: TicketDetail; 
         ["อาการ", symptoms || ticketTitle(ticket)],
         ...(staff ? [["ความเร่งด่วน", PRIORITY_LABELS[ticket.priority]] as Row] : []),
         ["รายละเอียด", ticket.details ?? ""],
+        ...(ticket.video ? [CLIP_ROW] : []), // CR-099
         ...(created ? subRows(created) : []),
       ]} />
       <Photos title="ก่อนซ่อม" photos={ticket.photos} />

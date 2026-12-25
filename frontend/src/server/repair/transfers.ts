@@ -20,6 +20,11 @@ const personRef = async (id: string, db: DB) => {
 
 /** #39: Admins a ticket can be moved to (not the caller, not the ticket's owner Admin), with the categories they look after. */
 export async function admins(u: User, url: URL) {
+  // CR-099: `scope=all` = every Admin (S11 filter ผู้รับผิดชอบ, from the แดชบอร์ด), for whoever sees every ticket.
+  if (url.searchParams.get("scope") === "all") {
+    permit(u.permissions, "repair.ticket.view_all");
+    return (await rows("repair.ListAdmins")).map((p) => ({ id: p.id, name: p.name, department: p.department ?? null, categories: [] }));
+  }
   permit(u.permissions, TRANSFER);
   const ticketId = url.searchParams.get("ticketId") ? uuid(url.searchParams.get("ticketId"), "ticketId") : null;
   const [people, links] = await Promise.all([rows("repair.ListAdmins"), rows("repair.ListCategoryAdminLinks")]);

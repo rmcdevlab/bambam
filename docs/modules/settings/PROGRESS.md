@@ -4,6 +4,7 @@
 
 ## Now
 
+- Repair CR-100 (owner 2026-12-25, D-255): S25 ผู้ใช้งาน `แสดงหน้าละ` 20 / 50 / 100 คน (default 20, `?size=`), `…` between skipped page buttons. Built, waiting for owner review, not committed.
 - Owner's MySQL contact import completed: `192.168.1.52:3306`, read-only `bambam`, private env and workspace snapshots. Subsequent car_booking Stage 1A imported defaults into `bam_workspace.platform.user_booking_defaults` by email: 208 mappings / 129 phones / 86 Cost Centers; existing users unchanged. Report: `docs/modules/car_booking/changes/CR-030-031-stage-1A-report.md`. Stage 1B / CR-032 form/phone-save/SSO fallback subsequently deployed (release 88ec8fe, Actions 49458283137).
 - Repair CR-067 (built 2026-12-07, D-189): ตั้งค่างานซ่อม gets section อีเมลแจ้งเตือน — who gets which ticket e-mail (#62 / #63 / #64, `settings.repair_options.manage`, audited `repair_option` / `repair.email_rules`), fallback "no Admin ผู้ดูแล → every Admin / nobody", sample mail per row. Waiting for owner acceptance.
 - Repair CR-066 (built 2026-12-07): no technician role (S24 column, S25 / switcher option gone), new page ตั้งค่างานซ่อม (`settings.repair_options.manage`, #60 / #61, audited `repair_option`), add Role without "คัดลอกจาก Superadmin" (API refuses for everyone). Waiting for owner acceptance.

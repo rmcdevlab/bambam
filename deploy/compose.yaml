@@ -7,6 +7,8 @@ services:
     env_file: ./env/production.env
     extra_hosts:
       - 'rmc-sso.cipcloud.net:192.168.1.48'
+      # repair CR-098: CPAC BOX object storage (internal address; the URL keeps the hostname for HTTPS)
+      - 'box.cipcloud.net:192.168.1.75'
     volumes:
       - ./data/photos:/app/data/photos
     networks: [internal, portal]

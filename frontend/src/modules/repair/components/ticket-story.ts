@@ -1,6 +1,6 @@
 import { can, PERM } from "@/lib/platform/permissions";
 import type { Me } from "@/lib/platform/types";
-import type { PersonRef, Photo, Priority, RepairerSnapshot, TicketDetail, TimelineEvent, WorkBy } from "../types";
+import type { PersonRef, Photo, Video, Priority, RepairerSnapshot, TicketDetail, TimelineEvent, WorkBy } from "../types";
 import { CLOSED_LABELS, dateTime, dayLabel, PRIORITY_LABELS, RATING_LABELS } from "./ticket-presentation";
 
 // S07 (CR-009 / D-060) reads the ticket as stages — แจ้งงาน · รับเรื่อง · กำลังดำเนินการ · (ส่งกลับให้แก้) · เสร็จ ·
@@ -34,10 +34,12 @@ export function storyViewer(ticket: Pick<TicketDetail, "viewerRelation">, me: Pi
 
 export type StoryItem = {
   id: string; at: string; title: string; detail: string; warn?: boolean; photos?: Photo[];
+  /** CR-099: the clip sent with this step. */
+  video?: Video | null;
   /** CR-059: a progress update — `detail` is the message, `by` who posted it ("คุณ" for the viewer). */
   kind?: "progress"; by?: string;
 };
-export type Stage = { key: string; state: "done" | "now" | "later"; title: string; time?: string; desc: string; sub: StoryItem[]; photos?: Photo[] };
+export type Stage = { key: string; state: "done" | "now" | "later"; title: string; time?: string; desc: string; sub: StoryItem[]; photos?: Photo[]; video?: Video | null };
 
 export type Story = {
   stages: Stage[];
@@ -85,10 +87,10 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
     let warn = false;
     switch (e.type) {
       case "created":
-        title = "แจ้งงาน"; detail = `${ticket.reporter.name} · แนบรูป ${ticket.photos.length} รูป`; break;
+        title = "แจ้งงาน"; detail = `${ticket.reporter.name} · แนบรูป ${ticket.photos.length} รูป${ticket.video ? " · แนบคลิป" : ""}`; break;
       case "subscribed":
         title = e.actor?.id === meId ? "คุณติดตามงานนี้" : `${actor} ติดตามงานนี้`;
-        detail = [e.note, e.photos.length ? `แนบรูปเพิ่ม ${e.photos.length} รูป` : ""].filter(Boolean).join(" · ") || "แจ้งเรื่องเดียวกัน";
+        detail = [e.note, e.photos.length ? `แนบรูปเพิ่ม ${e.photos.length} รูป` : "", e.video ? "แนบคลิป" : ""].filter(Boolean).join(" · ") || "แจ้งเรื่องเดียวกัน";
         break;
       case "assessed":
         title = "เริ่มดำเนินการ";
@@ -124,7 +126,7 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
       }
       case "resolved":
         title = "ช่างแจ้งว่าซ่อมเสร็จ";
-        detail = [e.note, e.photos.length ? `แนบรูป ${e.photos.length} รูป` : ""].filter(Boolean).join(" · ");
+        detail = [e.note, e.photos.length ? `แนบรูป ${e.photos.length} รูป` : "", e.video ? "แนบคลิป" : ""].filter(Boolean).join(" · ");
         dateChange = null;
         break;
       case "sent_back":
@@ -169,10 +171,10 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
         title = "รับงานมาดูแลเอง"; detail = [`${admin(e.data.to) ?? actor} เป็น Admin ผู้ดูแลงาน`, from && `แทน ${from}`, e.note && `หมายเหตุ: ${e.note}`].filter(Boolean).join(" · "); break;
       }
       case "progress_updated":
-        items.set(e.id, { id: e.id, at: e.at, title: "อัปเดตความคืบหน้า", detail: e.note ?? "", photos: e.photos, kind: "progress", by: e.actor?.id === meId ? "คุณ" : actor || "ช่าง" });
+        items.set(e.id, { id: e.id, at: e.at, title: "อัปเดตความคืบหน้า", detail: e.note ?? "", photos: e.photos, video: e.video, kind: "progress", by: e.actor?.id === meId ? "คุณ" : actor || "ช่าง" });
         continue;
     }
-    items.set(e.id, { id: e.id, at: e.at, title, detail, warn, photos: e.photos });
+    items.set(e.id, { id: e.id, at: e.at, title, detail, warn, photos: e.photos, video: e.video });
   }
   /** Events that have an item (CR-064: a date save folded into a repairer change has none). */
   const list = (es: TimelineEvent[]) => es.flatMap((e) => items.get(e.id) ?? []);
@@ -239,7 +241,7 @@ export function ticketStory(ticket: TicketDetail, viewer: StoryViewer, meId: str
       sub: workSub,
     });
   } else if (closedNoRepair) {
-    stages.push({ key: "work", state: "done", title: ticket.closedReason ? CLOSED_LABELS[ticket.closedReason] : "ปิดงานแล้ว", time: teamOrAdmin ? dateTime(teamOrAdmin.at) : undefined, desc: teamOrAdmin?.note ?? "", sub: transfersIn("closing"), photos: teamOrAdmin?.photos });
+    stages.push({ key: "work", state: "done", title: ticket.closedReason ? CLOSED_LABELS[ticket.closedReason] : "ปิดงานแล้ว", time: teamOrAdmin ? dateTime(teamOrAdmin.at) : undefined, desc: teamOrAdmin?.note ?? "", sub: transfersIn("closing"), photos: teamOrAdmin?.photos, video: teamOrAdmin?.video });
   }
 
   // ส่งกลับให้แก้ appears only after a send back (CR-009).

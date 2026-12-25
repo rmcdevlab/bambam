@@ -12,9 +12,10 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { getBuildings, getCategories, getTicketCounts, getTickets } from "../api";
+import { getAdmins, getBuildings, getCategories, getTicketCounts, getTickets } from "../api";
+import { isDay, rangeLabel } from "@/lib/dashboard-period";
 import { errorCode } from "../errors";
-import { CLOSED_REASONS, PRIORITIES, type Building, type Category, type ClosedReason, type Priority, type TicketCounts, type TicketCountsQuery, type TicketSort, type TicketStep, type TicketSummary } from "../types";
+import { CLOSED_REASONS, PRIORITIES, type Building, type Category, type ClosedReason, type DashboardSource, type DashboardWorkBy, type Priority, type TicketCounts, type TicketCountsQuery, type TicketSort, type TicketStep, type TicketSummary, type TransferTarget } from "../types";
 import { DataTable, ListCard, ListChips, ListFooter, ListSkeleton, ListToolbar, ResultBar, type Column, type FilterDef } from "./list-ui";
 import { CloseTicketDialog, CLOSED_TOAST, HandoverDialog } from "./ticket-actions";
 import { autoCloseText } from "./ticket-progress";
@@ -37,6 +38,9 @@ import { addDays, CLOSED_LABELS, dateTime, dayLabel, listDate, ownerAdminText, P
 //     โยกงาน (menu), or — while a move waits — รอคุณรับ (menu รับงาน / ไม่รับ), รอ {B} รับ (the sender cancels) or a
 //     plain waiting mark; team jobs put ส่งต่อให้ช่าง there. So nothing shifts when a move starts or ends.
 // URL: `status=a,b` (none = ทั้งหมด) · `view=transfer` · the old `tab=` links (bookmarks) are rewritten once.
+// CR-099 (owner 2026-12-24): the แดชบอร์ด / Home numbers open this list with their filters — `reported=from..to` (วันที่แจ้ง,
+// Bangkok days), `floor`, `owner=<Admin id>` (besides `me`), `workBy`, `source`, `due` (overdue / soon / watch) — each one
+// in the filter sheet and a removable chip, so the list shows the tickets the number counted.
 
 type StatusKey = "assess" | "date" | "repair" | "rating" | "team" | "closed";
 type View = "all" | "transfer";
@@ -55,7 +59,21 @@ const TRANSFER_EMPTY = "ไม่มีงานที่โยกมาให�
 const PRIORITY_STEPS = new Set<TicketStep>(["awaiting_assessment", "awaiting_date", "in_repair", "reworking"]);
 const PAGE_SIZE = 20;
 const AGES = [{ value: "all", label: "ทั้งหมด" }, { value: "5", label: "5 วันขึ้นไป" }, { value: "7", label: "7 วันขึ้นไป" }];
-const FILTER_KEYS = ["owner", "category", "building", "priority", "age", "reason"] as const;
+const FILTER_KEYS = ["owner", "reported", "building", "floor", "category", "priority", "age", "reason", "source", "workBy", "due"] as const;
+const WORK_BY = [{ value: "all", label: "ทุกประเภท" }, { value: "in_house", label: "ช่างของบริษัท" }, { value: "outside", label: "ช่างภายนอก / CPO" }];
+const SOURCES = [{ value: "all", label: "ทั้งหมด" }, { value: "technician", label: "ส่งช่าง" }, { value: "team", label: "ทีมแก้เอง" }];
+const DUES = [{ value: "all", label: "ทั้งหมด" }, { value: "overdue", label: "เลยวันที่คาดว่าจะเสร็จ" }, { value: "soon", label: "ใกล้ครบกำหนด" }, { value: "watch", label: "เลยกำหนด หรือใกล้ครบกำหนด" }];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** CR-099 วันที่แจ้ง: `from..to` (Bangkok days, from ≤ to), else all. */
+const readRange = (v: string | null) => { const [from, to] = (v ?? "").split(".."); return isDay(from ?? "") && isDay(to ?? "") && from <= to ? `${from}..${to}` : "all"; };
+function reportedOptions(today: string, current: string) {
+  const presets = [
+    { value: `${today}..${today}`, label: "วันนี้" }, { value: `${addDays(today, -6)}..${today}`, label: "7 วันล่าสุด" },
+    { value: `${addDays(today, -29)}..${today}`, label: "30 วันล่าสุด" }, { value: `${today.slice(0, 8)}01..${today}`, label: "เดือนนี้" },
+  ];
+  const custom = current !== "all" && !presets.some((p) => p.value === current) ? [{ value: current, label: rangeLabel(...(current.split("..") as [string, string])) }] : [];
+  return [{ value: "all", label: "ทุกวัน" }, ...presets.filter((p, i) => presets.findIndex((x) => x.value === p.value) === i), ...custom];
+}
 type SortOption = { value: string; label: string; sort: TicketSort };
 const OPEN_SORTS: SortOption[] = [{ value: "oldest", label: "งานเก่าสุดก่อน", sort: "createdAt:asc" }, { value: "newest", label: "งานใหม่สุดก่อน", sort: "createdAt:desc" }];
 const ALL_SORTS: SortOption[] = [OPEN_SORTS[1], OPEN_SORTS[0]];
@@ -83,10 +101,18 @@ export function AdminTicketsScreen() {
   const picked = (params.get("status") ?? (legacy && legacy !== "transfer" ? legacy : "")).split(",");
   const statuses = view === "transfer" ? [] : STATUS_KEYS.filter((k) => picked.includes(k));
   const closedOnly = onlyClosed(statuses);
+  const owner = params.get("owner") ?? "";
+  const building = params.get("building") ?? "all";
   const values: Record<FilterKey, string> = {
-    owner: isAdmin && params.get("owner") === "me" ? "me" : "all",
+    owner: isAdmin && owner === "me" ? "me" : UUID.test(owner) ? owner : "all",
+    reported: readRange(params.get("reported")),
     category: params.get("category") ?? "all",
-    building: params.get("building") ?? "all",
+    building,
+    // ชั้น only with one อาคาร picked (CR-099; the dashboard's ชั้น needs its อาคาร too)
+    floor: building !== "all" && !building.includes(",") && UUID.test(params.get("floor") ?? "") ? params.get("floor")! : "all",
+    source: oneOf(["all", "technician", "team"], params.get("source"), "all"),
+    workBy: oneOf(["all", "in_house", "outside"], params.get("workBy"), "all"),
+    due: closedOnly ? "all" : oneOf(["all", "overdue", "soon", "watch"], params.get("due"), "all"),
     priority: oneOf(["all", ...PRIORITIES], params.get("priority"), "all"),
     age: closedOnly ? "all" : oneOf(["all", "5", "7"], params.get("age"), "all"),
     reason: closedOnly ? oneOf(["all", ...CLOSED_REASONS], params.get("reason"), "all") : "all",
@@ -99,10 +125,13 @@ export function AdminTicketsScreen() {
   const text = draft.query === q ? draft.value : q;
   const [categories, setCategories] = useState<Category[]>([]);
   const [buildings, setBuildings] = useState<Building[]>([]);
+  const [admins, setAdmins] = useState<TransferTarget[]>([]);
+  const viewer = seesRepairQueue(me);
   useEffect(() => {
     getCategories().then(setCategories, () => setCategories([]));
     getBuildings().then(setBuildings, () => setBuildings([]));
   }, []);
+  useEffect(() => { if (viewer) getAdmins().then(setAdmins, () => setAdmins([])); }, [viewer]);
   // Every filter change starts again at page 1; view / status / filters / search / page live in the URL.
   const change: Change = useCallback((next) => {
     const url = new URL(window.location.href);
@@ -124,17 +153,27 @@ export function AdminTicketsScreen() {
     return <><PageHeader title="งานทั้งหมด" variant="bar" /><ForbiddenState reason="หน้านี้สำหรับ Admin เท่านั้น" /></>;
   }
   const allow = { close: can(me, PERM.ticketCloseAny), handover: can(me, PERM.ticketHandoverAny), transfer: isAdmin };
+  const others = admins.filter((a) => !isAdmin || a.id !== me.id);
+  const floors = values.building === "all" || values.building.includes(",") ? [] : buildings.find((b) => b.id === values.building)?.floors ?? [];
   const defs: FilterDef[] = [
-    ...(isAdmin ? [{ key: "owner", label: "งานที่ดูแล", options: [{ value: "all", label: "ทุกงาน" }, { value: "me", label: "เฉพาะงานที่ฉันดูแล" }] }] : []),
+    ...(isAdmin || others.length || values.owner !== "all" ? [{ key: "owner", label: "งานที่ดูแล", options: [{ value: "all", label: "ทุกงาน" },
+      ...(isAdmin ? [{ value: "me", label: "เฉพาะงานที่ฉันดูแล" }] : []),
+      ...others.map((a) => ({ value: a.id, label: `งานของ ${a.name}` })),
+      ...(values.owner !== "all" && values.owner !== "me" && !others.some((a) => a.id === values.owner) ? [{ value: values.owner, label: "Admin ที่เลือก" }] : [])] }] : []),
+    { key: "reported", label: "วันที่แจ้ง", options: reportedOptions(todayBangkok(), values.reported) },
     { key: "building", label: "อาคาร", options: [{ value: "all", label: "ทุกอาคาร" }, ...buildings.map((b) => ({ value: b.id, label: b.name }))] },
+    ...(floors.length || values.floor !== "all" ? [{ key: "floor", label: "ชั้น", options: [{ value: "all", label: "ทุกชั้น" }, ...floors.map((f) => ({ value: f.id, label: `ชั้น ${f.name}` })),
+      ...(values.floor !== "all" && !floors.some((f) => f.id === values.floor) ? [{ value: values.floor, label: "ชั้นที่เลือก" }] : [])] }] : []),
     { key: "category", label: "หมวดงาน", options: [{ value: "all", label: "ทุกหมวดงาน" }, ...categories.map((c) => ({ value: c.id, label: c.name }))] },
     { key: "priority", label: "ความเร่งด่วน", options: [{ value: "all", label: "ทุกระดับ" }, ...PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))] },
     ...(closedOnly
       ? [{ key: "reason", label: "เหตุผลที่ปิด", options: [{ value: "all", label: "ทุกเหตุผล" }, ...CLOSED_REASONS.map((r) => ({ value: r, label: CLOSED_LABELS[r] }))] }]
-      : [{ key: "age", label: "ระยะเวลาที่แจ้ง", options: AGES }]),
+      : [{ key: "age", label: "ระยะเวลาที่แจ้ง", options: AGES }, { key: "due", label: "กำหนดเสร็จ", options: DUES }]),
+    { key: "source", label: "การแก้ไข", options: SOURCES },
+    { key: "workBy", label: "ประเภทช่าง", options: WORK_BY },
   ];
   const filtered = q !== "" || FILTER_KEYS.some((k) => values[k] !== "all");
-  const reset = () => { setDraft({ query: q, value: "" }); change({ q: null, owner: null, category: null, building: null, priority: null, age: null, reason: null }); };
+  const reset = () => { setDraft({ query: q, value: "" }); change({ q: null, ...Object.fromEntries(FILTER_KEYS.map((k) => [k, null])) }); };
 
   return <>
     <PageHeader title="งานทั้งหมด" variant="service" service="repair" hideTitle />
@@ -167,16 +206,23 @@ function Board({ view, statuses, q, values, sort, page, allow, filtered, change,
   useEffect(() => {
     let active = true;
     const f = JSON.parse(key) as { view: View; statuses: StatusKey[]; q: string; page: number; sort: TicketSort } & Record<FilterKey, string>;
+    const [from, to] = f.reported === "all" ? [] : f.reported.split("..");
     const base: TicketCountsQuery = {
       scope: "all",
-      adminOwner: f.owner === "me" ? "me" : undefined,
+      adminOwner: f.owner === "all" ? undefined : f.owner,
       q: f.q || undefined,
       categoryId: f.category === "all" ? undefined : f.category,
       buildingId: f.building === "all" ? undefined : f.building,
+      floorId: f.floor === "all" ? undefined : f.floor,
       priority: f.priority === "all" ? undefined : (f.priority as Priority),
+      source: f.source === "all" ? undefined : (f.source as DashboardSource),
+      workBy: f.workBy === "all" ? undefined : (f.workBy as DashboardWorkBy),
+      dueState: f.due === "all" ? undefined : (f.due as TicketCountsQuery["dueState"]),
+      createdFrom: from ? new Date(`${from}T00:00:00+07:00`).toISOString() : undefined,
     };
-    // "n วันขึ้นไป" = reported on or before the end of (today − n), Asia/Bangkok (#6 createdTo is inclusive).
-    const createdTo = f.age === "all" ? undefined : new Date(`${addDays(todayBangkok(), -Number(f.age))}T23:59:59+07:00`).toISOString();
+    // "n วันขึ้นไป" = reported on or before the end of (today − n), Asia/Bangkok (#6 createdTo is inclusive). CR-099: and วันที่แจ้ง.
+    const ends = [f.age === "all" ? null : addDays(todayBangkok(), -Number(f.age)), to ?? null].filter((d): d is string => !!d).sort();
+    const createdTo = ends.length ? new Date(`${ends[0]}T23:59:59.999+07:00`).toISOString() : undefined;
     // No status picked = every step, closed included (an empty `step` list).
     const step = f.view === "transfer" ? OPEN_STEPS : f.statuses.flatMap((s) => STATUSES[s].steps);
     Promise.all([

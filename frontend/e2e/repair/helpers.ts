@@ -99,7 +99,8 @@ export async function attachPhoto(page: Page) {
 export async function attachVia(page: Page, input: ReturnType<Page["locator"]>) {
   const ready = page.locator('[data-photo-status="ready"]');
   const before = await ready.count();
-  await input.setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: PNG });
+  // CR-099: forms also carry the clip input (accept video/…) — always the photo one.
+  await input.and(page.locator('input[accept="image/*"]')).first().setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: PNG });
   await expect(ready).toHaveCount(before + 1, { timeout: 15_000 });
 }
 
@@ -257,3 +258,21 @@ export async function submitReady(page: Page, name: string) {
   await button.focus();
   await button.press("Enter");
 }
+
+/**
+ * CR-099: a minimal MP4 (ftyp + moov/mvhd + mdat) of `seconds` — enough for the server, which reads the length from
+ * `mvhd`; browsers cannot play it (no tracks), so S07 shows ดาวน์โหลดคลิป for it.
+ */
+export function mp4(seconds: number, pad = 2048): Buffer {
+  const box = (type: string, body: Buffer) => { const head = Buffer.alloc(8); head.writeUInt32BE(8 + body.length); head.write(type, 4, "latin1"); return Buffer.concat([head, body]); };
+  const mvhd = Buffer.alloc(100); mvhd.writeUInt32BE(1000, 12); mvhd.writeUInt32BE(Math.round(seconds * 1000), 16);
+  return Buffer.concat([box("ftyp", Buffer.from("isom\0\0\x02\0isomiso2mp41", "latin1")), box("moov", box("mvhd", mvhd)), box("mdat", Buffer.alloc(pad, 7))]);
+}
+
+/** CR-099: uploads a clip (#66) as `api`'s user. */
+export async function uploadVideo(api: APIRequestContext, seconds = 5): Promise<string> {
+  const res = await api.post(`${API}/videos`, { multipart: { file: { name: "clip.mp4", mimeType: "video/mp4", buffer: mp4(seconds) } } });
+  expect(res.status(), await res.text()).toBe(201);
+  return (await res.json()).data.id;
+}
+

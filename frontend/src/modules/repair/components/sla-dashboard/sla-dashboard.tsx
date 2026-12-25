@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   ArrowRight, Building2, CalendarCheck, CalendarClock, CalendarSync, ChartColumn, ChartPie, CircleCheck, ClipboardList, Clock3, Download, HardHat,
@@ -33,6 +33,32 @@ import { AgingChart, Donut, TrendChart, type DonutPart } from "./sla-charts";
 // Order (owner 2026-12-09): KPIs · charts · Watchlist + ความพึงพอใจ · the three rankings · BAM Smart Insights last (full width).
 
 const QUEUE = "/repair/admin/queue";
+/** S11 status chips for every open step (งานคงค้าง). */
+const OPEN_STATUSES = "assess,date,repair,rating,team";
+
+/**
+ * repair CR-099 (owner 2026-12-24): every link to งานทั้งหมด (S11) carries the dashboard's filters, so the list shows the
+ * tickets the number counted — วันที่แจ้ง = the period, อาคาร / ชั้น / ประเภทงาน / ผู้รับผิดชอบ / ประเภทช่าง / การแก้ไข —
+ * plus the figure's own status (`status`) or SLA state (`due`).
+ */
+export function queueHref(data: Pick<SlaDashboard, "period">, q: DashboardQuery, extra: Record<string, string> = {}) {
+  const p = new URLSearchParams();
+  p.set("reported", `${data.period.from}..${data.period.to}`);
+  if (q.buildingId) p.set("building", q.buildingId);
+  if (q.buildingId && q.floorId) p.set("floor", q.floorId);
+  if (q.categoryId) p.set("category", q.categoryId);
+  if (q.adminId) p.set("owner", q.adminId);
+  if (q.workBy) p.set("workBy", q.workBy);
+  if (q.source) p.set("source", q.source);
+  for (const [k, v] of Object.entries(extra)) p.set(k, v);
+  return `${QUEUE}?${p.toString().replaceAll("%2C", ",")}`;
+}
+const QueueQuery = createContext<DashboardQuery>({});
+/** The S11 link for this dashboard view (the filters as picked). */
+function useQueueHref(data: SlaDashboard) {
+  const q = useContext(QueueQuery);
+  return (extra?: Record<string, string>) => queueHref(data, q, extra);
+}
 /** CR-076: the SLA e-mail conditions on settings อีเมลแจ้งเตือน. */
 export const SLA_RULES_HREF = "/settings/email#sla-reminder";
 const SLA_EXPLAINED = "SLA = รับเคสภายใน 24 ชม. ทำการ และซ่อมเสร็จภายในวันที่คาดว่าจะเสร็จที่ช่างกำหนด · นับเฉพาะวันทำการ (จันทร์–ศุกร์ ไม่รวมวันหยุด)"; // CR-095
@@ -93,6 +119,7 @@ export function SlaDashboardScreen({ initialPeriod = { period: "30d" } }: { init
       {error && !data ? <div className="rounded-2xl border bg-card shadow-card"><ErrorState onRetry={() => setRevision((r) => r + 1)} /></div>
         : !data ? <DashboardSkeleton />
           : <div className={cn("transition-opacity", loading && "opacity-60")} aria-busy={loading}>
+            <QueueQuery.Provider value={query}>
             <Kpis data={data} />
             <section aria-label="แนวโน้มและงานคงค้าง" className="mb-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               <TrendPanel data={data} />
@@ -111,6 +138,7 @@ export function SlaDashboardScreen({ initialPeriod = { period: "30d" } }: { init
               <SymptomsPanel data={data} />
             </section>
             <InsightsPanel data={data} />
+            </QueueQuery.Provider>
           </div>}
     </div>
   );
@@ -185,10 +213,10 @@ function DataTable({ head, rows }: { head: string[]; rows: (string | number)[][]
 
 function Kpis({ data }: { data: SlaDashboard }) {
   // owner 2026-12-09: no foot under จำนวนงาน (change vs previous period / ทีมแก้เอง) or รับเคสภายใน SLA (average hours · m of n). CR-095: 24 working hours.
-  const k = data.kpis;
+  const k = data.kpis, href = useQueueHref(data);
   const of = (m: { met: number; measured: number }) => (m.measured ? `${m.met} จาก ${m.measured} งาน` : "ยังไม่มีงานที่วัดได้");
   return <section aria-label="ตัวชี้วัดหลัก" className="mb-4 grid gap-4 md:grid-cols-2 xl:grid-cols-[1.08fr_1fr_1.25fr]">
-    <Panel id="kpi-reported" icon={ClipboardList} title="งานแจ้งทั้งหมด" sub={`งานที่แจ้งใน${gap(data.period.label)}`} end={<GoLink href={QUEUE} label="ดูรายการงานแจ้งทั้งหมด" />}>
+    <Panel id="kpi-reported" icon={ClipboardList} title="งานแจ้งทั้งหมด" sub={`งานที่แจ้งใน${gap(data.period.label)}`} end={<GoLink href={href()} label="ดูรายการงานแจ้งทั้งหมด" />}>
       <Metrics cols={2}>
         <Metric label="จำนวนงาน" value={k.reported} unit="งาน" />
         <Metric icon={Timer} label="รับเคสภายใน 24 ชม. ทำการ" tone="primary" value={pctText(k.response.met, k.response.measured)}
@@ -196,7 +224,7 @@ function Kpis({ data }: { data: SlaDashboard }) {
       </Metrics>
     </Panel>
     {/* CR-096: งานคงค้าง = reported in the period and still open (a month without reports has none) · + เลื่อนแผน */}
-    <Panel id="kpi-open" icon={Hourglass} tone="attention" title="งานคงค้าง" sub={`งานที่แจ้งใน${gap(data.period.label)} ที่ยังไม่ปิดงาน`} className="flex flex-col" end={<GoLink href={QUEUE} label="ดูงานคงค้าง" />}>
+    <Panel id="kpi-open" icon={Hourglass} tone="attention" title="งานคงค้าง" sub={`งานที่แจ้งใน${gap(data.period.label)} ที่ยังไม่ปิดงาน`} className="flex flex-col" end={<GoLink href={href({ status: OPEN_STATUSES })} label="ดูงานคงค้าง" />}>
       <Metrics cols={2}>
         <Metric label="จำนวนงาน" value={k.open} unit="งาน" foot={k.oldestOpenDays === null ? "ไม่มีงานคงค้าง" : `เก่าสุด ${k.oldestOpenDays < 1 ? "วันนี้" : `${k.oldestOpenDays} วัน`}`} />
         <Metric icon={TriangleAlert} label="เลยวันที่คาดว่าจะเสร็จ" tone="attention" value={k.overdueOpen} unit="งาน"
@@ -204,7 +232,7 @@ function Kpis({ data }: { data: SlaDashboard }) {
       </Metrics>
       <RescheduledRow count={k.rescheduledOpen} of={k.open} ofLabel="งานคงค้าง" />
     </Panel>
-    <Panel id="kpi-closed" icon={CircleCheck} tone="success" title="งานปิดแล้ว" sub={`งานที่แจ้งใน${gap(data.period.label)} ที่ปิดงานแล้ว`} className="flex flex-col md:col-span-2 xl:col-span-1" end={<GoLink href={`${QUEUE}?status=closed`} label="ดูงานปิดแล้ว" />}>
+    <Panel id="kpi-closed" icon={CircleCheck} tone="success" title="งานปิดแล้ว" sub={`งานที่แจ้งใน${gap(data.period.label)} ที่ปิดงานแล้ว`} className="flex flex-col md:col-span-2 xl:col-span-1" end={<GoLink href={href({ status: "closed" })} label="ดูงานปิดแล้ว" />}>
       <Metrics cols={3}>
         <Metric label="จำนวนงาน" value={k.closed} unit="งาน" />
         <Metric icon={Target} label="อัตราการปิดงาน" tone="success" value={pctText(k.closed, k.reported)} meter={k.reported ? pctNum(k.closed, k.reported) : undefined} foot={`${k.closed} จาก ${k.reported} งาน`} />
@@ -247,24 +275,24 @@ function TrendPanel({ data }: { data: SlaDashboard }) {
 }
 
 function StatusPanel({ data }: { data: SlaDashboard }) {
-  const s = data.steps, now = Date.parse(data.generatedAt);
+  const s = data.steps, now = Date.parse(data.generatedAt), href = useQueueHref(data);
   const oldest = s.oldestAwaitingAssessmentAt ? Math.floor((now - Date.parse(s.oldestAwaitingAssessmentAt)) / 86_400_000) : null;
   const close = s.nextAutoCloseAt ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok" }).format(new Date(s.nextAutoCloseAt)) : null;
   const parts: (DonutPart & { sub: string; dot: string; href: string })[] = [
-    { key: "assess", label: "รับเคส", count: s.awaitingAssessment, fill: "fill-status-new", dot: "bg-status-new", href: `${QUEUE}?status=assess`,
+    { key: "assess", label: "รับเคส", count: s.awaitingAssessment, fill: "fill-status-new", dot: "bg-status-new", href: href({ status: "assess" }),
       sub: oldest === null ? "รอช่างเริ่มดำเนินการ" : `รอช่างเริ่มดำเนินการ · เก่าสุด ${oldest < 1 ? "วันนี้" : `${oldest} วัน`}` },
-    { key: "date", label: "รอประเมินงาน", count: s.awaitingDate ?? 0, fill: "fill-status-awaiting-date", dot: "bg-status-awaiting-date", href: `${QUEUE}?status=date`,
+    { key: "date", label: "รอประเมินงาน", count: s.awaitingDate ?? 0, fill: "fill-status-awaiting-date", dot: "bg-status-awaiting-date", href: href({ status: "date" }),
       sub: "ยังไม่ระบุวันที่คาดว่าจะเสร็จ" }, // CR-081
-    { key: "repair", label: "รับเรื่อง/กำลังดำเนินการ", count: s.inRepair + s.reworking, fill: "fill-status-in-progress", dot: "bg-status-in-progress", href: `${QUEUE}?status=repair`,
+    { key: "repair", label: "รับเรื่อง/กำลังดำเนินการ", count: s.inRepair + s.reworking, fill: "fill-status-in-progress", dot: "bg-status-in-progress", href: href({ status: "repair" }),
       sub: `รวมส่งกลับให้แก้ ${s.reworking} งาน` },
     // CR-079 open team jobs (owner 2026-12-11): counted in งานคงค้าง, so the donut shows them too.
-    { key: "team", label: "ทีมกำลังแก้ไข", count: s.teamWorking ?? 0, fill: "fill-status-in-progress/45", dot: "bg-status-in-progress/45", href: `${QUEUE}?status=team`,
+    { key: "team", label: "ทีมกำลังแก้ไข", count: s.teamWorking ?? 0, fill: "fill-status-in-progress/45", dot: "bg-status-in-progress/45", href: href({ status: "team" }),
       sub: "หัวหน้าทีมเปิดเคสไว้ · ไม่ส่งถึงช่าง" },
-    { key: "rating", label: "รอประเมินความพึงพอใจ", count: s.awaitingRating, fill: "fill-status-resolved", dot: "bg-status-resolved", href: `${QUEUE}?status=rating`,
+    { key: "rating", label: "รอประเมินความพึงพอใจ", count: s.awaitingRating, fill: "fill-status-resolved", dot: "bg-status-resolved", href: href({ status: "rating" }),
       sub: close ? `ปิดอัตโนมัติเร็วสุด${close <= data.today ? "วันนี้" : dayLabel(close)}` : "ไม่มีงานรอประเมิน" },
   ];
   const total = parts.reduce((n, p) => n + p.count, 0);
-  return <Panel id="chart-status" icon={ChartPie} title="สถานะงานคงค้าง" sub="แยกตามขั้นตอนงาน">
+  return <Panel id="chart-status" icon={ChartPie} title="สถานะงานคงค้าง" sub="แยกตามขั้นตอนงาน" end={<GoLink href={href({ status: OPEN_STATUSES })} label="ดูงานคงค้าง" />}>
     <div className="grid items-center gap-4 px-4.5 pt-1.5 pb-4 min-[480px]:grid-cols-[148px_minmax(0,1fr)]">
       <div className="justify-self-center" role="img" aria-label={`งานคงค้าง ${total} งาน: ${parts.map((p) => `${p.label} ${p.count} งาน`).join(", ")}`}>
         <Donut parts={parts} centerLabel="งานคงค้าง" />
@@ -282,8 +310,9 @@ function StatusPanel({ data }: { data: SlaDashboard }) {
 
 function AgingPanel({ data }: { data: SlaDashboard }) {
   const [table, setTable] = useState(false);
-  const total = data.aging.reduce((n, a) => n + a.count, 0);
-  return <Panel id="chart-aging" icon={CalendarClock} tone="attention" title="อายุงานคงค้าง" sub="นับจากวันที่แจ้งถึงวันนี้" end={<ViewToggle table={table} onChange={setTable} />}>
+  const total = data.aging.reduce((n, a) => n + a.count, 0), href = useQueueHref(data);
+  return <Panel id="chart-aging" icon={CalendarClock} tone="attention" title="อายุงานคงค้าง" sub="นับจากวันที่แจ้งถึงวันนี้"
+    end={<div className="flex items-center gap-1"><ViewToggle table={table} onChange={setTable} /><GoLink href={href({ status: OPEN_STATUSES, sort: "oldest" })} label="ดูงานคงค้าง เก่าสุดก่อน" /></div>}>
     <div className="px-4.5 pb-4">
       {table ? <DataTable head={["อายุงาน", "จำนวน", "สัดส่วน"]} rows={data.aging.map((a) => [a.label, a.count, pctText(a.count, total)])} />
         : <AgingChart data={data.aging} total={total} />}
@@ -352,7 +381,7 @@ function WatchPanel({ data }: { data: SlaDashboard }) {
   const [tab, setTab] = useState<WatchTab>("all");
   const list = useMemo(() => data.watch.items.filter((w) => tab === "all" || w.status === tab), [data, tab]);
   const total = tab === "all" ? data.watch.overdue + data.watch.soon : tab === "overdue" ? data.watch.overdue : data.watch.soon;
-  const shown = list.slice(0, 6);
+  const shown = list.slice(0, 6), href = useQueueHref(data);
   const tabs: { key: WatchTab; label: string; n: number; tone?: string }[] = [
     { key: "all", label: "ทั้งหมด", n: data.watch.overdue + data.watch.soon },
     { key: "overdue", label: "เลยกำหนด", n: data.watch.overdue, tone: "bg-attention/10 text-attention" },
@@ -381,7 +410,7 @@ function WatchPanel({ data }: { data: SlaDashboard }) {
             <tbody className="max-md:block">{shown.map((w) => <WatchRow key={w.id} w={w} />)}</tbody>
           </table>
         </div>}
-    <Link href={QUEUE} className="mt-auto flex items-center gap-1.5 border-t px-4.5 py-3 text-[13px] font-semibold text-primary outline-none hover:bg-muted/50 focus-visible:bg-muted">
+    <Link href={href({ due: tab === "all" ? "watch" : tab })} className="mt-auto flex items-center gap-1.5 border-t px-4.5 py-3 text-[13px] font-semibold text-primary outline-none hover:bg-muted/50 focus-visible:bg-muted">
       <span className="mr-auto font-normal text-muted-foreground">แสดง {shown.length} จาก {total} งาน</span>
       ดูรายการทั้งหมด<ArrowRight className="size-3.5" aria-hidden />
     </Link>

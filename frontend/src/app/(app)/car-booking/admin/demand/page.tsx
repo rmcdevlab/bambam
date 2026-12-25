@@ -19,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { INITIAL_ADMIN_VEHICLES, type AdminVehicle } from "../vehicles/storage";
+import { INITIAL_ADMIN_VEHICLES, resolveVehicleImage, type AdminVehicle } from "../vehicles/storage";
 
 const THAI_MONTHS = [
   "มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน",
@@ -774,32 +774,36 @@ export default function VehicleDemandPage() {
                 </button>
               </div>
 
-              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
-                {[
-                  {
-                    label: "ฝั่งสำนักงานใหญ่",
-                    items: filtered.filter((v) => !(v.pickupLocation || "").toLowerCase().includes("riverside")),
-                  },
-                  {
-                    label: "ฝั่ง Riverside",
-                    items: filtered.filter((v) => (v.pickupLocation || "").toLowerCase().includes("riverside")),
-                  },
-                ]
-                  .filter((group) => group.items.length > 0)
-                  .map((group) => (
-                    <section key={group.label} className="space-y-2.5">
-                      <div className="flex items-center gap-2">
-                        <MapPin className="size-3.5 shrink-0 text-foreground" />
-                        <h4 className="text-xs font-bold text-foreground">{group.label}</h4>
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                          {group.items.length} คัน
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        {group.items.map((v) => (
-                          <div
-                            key={v.id}
-                            className={`rounded-xl border p-3 ${v.isAvailable ? "border-emerald-200/80 bg-emerald-50/30" : "border-rose-200/80 bg-rose-50/30"
+              <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {filtered.map((v, idx) => {
+                    const [, mNum] = month.split("-").map(Number);
+                    const mLabel = THAI_MONTHS_SHORT[(mNum || 1) - 1] || "";
+                    const yLabel = Number(month.split("-")[0]) + 543;
+                    const dayStr = String(availModalDay.day).padStart(2, "0");
+                    const retDayStr = String(availModalDay.day + (idx % 2 === 0 ? 0 : 1)).padStart(2, "0");
+                    return (
+                      <div
+                        key={v.id}
+                        className={`rounded-xl border p-3 ${v.isAvailable ? "border-emerald-200/80 bg-emerald-50/30" : "border-rose-200/80 bg-rose-50/30"
+                          }`}
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <img
+                              src={resolveVehicleImage(v.imageUrl)}
+                              alt={v.model}
+                              className="h-10 w-16 shrink-0 object-contain"
+                            />
+                            <div className="min-w-0">
+                              <div className="truncate text-xs font-bold text-foreground">{v.model}</div>
+                              <div className="text-[11px] font-semibold text-muted-foreground">{v.code}</div>
+                            </div>
+                          </div>
+                          <span
+                            className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${v.isAvailable
+                                ? "border-emerald-200/90 bg-gradient-to-t from-emerald-100/90 via-emerald-50 to-white text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(4,120,87,0.06)]"
+                                : "border-rose-200/90 bg-gradient-to-t from-rose-100/90 via-rose-50 to-white text-rose-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(190,18,60,0.06)]"
                               }`}
                           >
                             <div className="flex items-center justify-between gap-3">
