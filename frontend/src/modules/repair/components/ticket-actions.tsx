@@ -101,7 +101,8 @@ export function HandoverButton({ onClick, className, size = "default" }: { onCli
 type DialogProps = { ticket: TicketDetail; open: boolean; onOpenChange: (open: boolean) => void; onDone: (t: TicketDetail) => void };
 
 /** Bottom sheet on phones, centred dialog from `sm` (design-system.md "Dialog / sheet"). */
-const sheetLike = "top-auto bottom-0 max-h-[92dvh] w-full max-w-none translate-y-0 overflow-y-auto rounded-b-none rounded-t-xl sm:top-1/2 sm:bottom-auto sm:max-w-lg sm:-translate-y-1/2 sm:rounded-xl";
+// grid-cols-1 = minmax(0, 1fr): without it a long one-line (truncated) title widens the form past the dialog.
+const sheetLike = "grid-cols-1 top-auto bottom-0 max-h-[92dvh] w-full max-w-none translate-y-0 overflow-y-auto rounded-b-none rounded-t-xl sm:top-1/2 sm:bottom-auto sm:max-w-lg sm:-translate-y-1/2 sm:rounded-xl";
 
 function FieldError({ id, message }: { id: string; message?: string }) {
   if (!message) return null;
