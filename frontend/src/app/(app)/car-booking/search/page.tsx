@@ -8,7 +8,7 @@ import { useMe } from "@/components/shared/me-provider";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { useBookingContact } from "@/modules/car_booking/use-booking-contact";
 import { Navigation, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
-import { ParkingMap3D } from "../_components/parking-map-3d";
+import { ParkingMap3D, resolveParkingSpotId } from "../_components/parking-map-3d";
 import { loadAdminVehicles, resolveVehicleImage, type AdminVehicle } from "../admin/vehicles/storage";
 import {
   DEFAULT_MAX_AUTO_APPROVE_DAYS,

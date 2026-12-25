@@ -307,8 +307,8 @@ export default function VehicleDemandPage() {
                           setMonthOpen(false);
                         }}
                         className={`rounded-xl px-2 py-2 text-xs font-semibold transition ${active
-                            ? "bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] text-white shadow-sm"
-                            : "text-slate-700 hover:bg-slate-100"
+                          ? "bg-gradient-to-b from-[#465eff] via-[#2741fa] to-[#1a30d6] text-white shadow-sm"
+                          : "text-slate-700 hover:bg-slate-100"
                           }`}
                       >
                         {label}
@@ -753,63 +753,57 @@ export default function VehicleDemandPage() {
                 <button
                   type="button"
                   onClick={() => setAvailTab("available")}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                    availTab === "available"
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${availTab === "available"
                       ? "border-emerald-700 bg-gradient-to-b from-emerald-500 via-emerald-600 to-emerald-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_2px_6px_rgba(5,150,105,0.25)]"
                       : "border-emerald-200/90 bg-gradient-to-t from-emerald-100/90 via-emerald-50 to-white text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(4,120,87,0.06)] hover:brightness-95"
-                  }`}
+                    }`}
                 >
                   ว่าง ({availModalDay.available})
                 </button>
                 <button
                   type="button"
                   onClick={() => setAvailTab("unavailable")}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                    availTab === "unavailable"
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${availTab === "unavailable"
                       ? "border-rose-700 bg-gradient-to-b from-rose-500 via-rose-600 to-rose-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_2px_6px_rgba(225,29,72,0.25)]"
                       : "border-rose-200/90 bg-gradient-to-t from-rose-100/90 via-rose-50 to-white text-rose-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(190,18,60,0.06)] hover:brightness-95"
-                  }`}
+                    }`}
                 >
                   ไม่ว่าง ({availModalDay.unavailable})
                 </button>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {filtered.map((v, idx) => {
-                    const [, mNum] = month.split("-").map(Number);
-                    const mLabel = THAI_MONTHS_SHORT[(mNum || 1) - 1] || "";
-                    const yLabel = Number(month.split("-")[0]) + 543;
-                    const dayStr = String(availModalDay.day).padStart(2, "0");
-                    const retDayStr = String(availModalDay.day + (idx % 2 === 0 ? 0 : 1)).padStart(2, "0");
-                    return (
-                      <div
-                        key={v.id}
-                        className={`rounded-xl border p-3 ${v.isAvailable ? "border-emerald-200/80 bg-emerald-50/30" : "border-rose-200/80 bg-rose-50/30"
-                          }`}
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <img
-                              src={resolveVehicleImage(v.imageUrl)}
-                              alt={v.model}
-                              className="h-10 w-16 shrink-0 object-contain"
-                            />
-                            <div className="min-w-0">
-                              <div className="truncate text-xs font-bold text-foreground">{v.model}</div>
-                              <div className="text-[11px] font-semibold text-muted-foreground">{v.code}</div>
-                            </div>
-                          </div>
-                          <span
-                            className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${v.isAvailable
-                                ? "border-emerald-200/90 bg-gradient-to-t from-emerald-100/90 via-emerald-50 to-white text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(4,120,87,0.06)]"
-                                : "border-rose-200/90 bg-gradient-to-t from-rose-100/90 via-rose-50 to-white text-rose-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(190,18,60,0.06)]"
+              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+                {[
+                  {
+                    label: "ฝั่งสำนักงานใหญ่",
+                    items: filtered.filter((v) => !(v.pickupLocation || "").toLowerCase().includes("riverside")),
+                  },
+                  {
+                    label: "ฝั่ง Riverside",
+                    items: filtered.filter((v) => (v.pickupLocation || "").toLowerCase().includes("riverside")),
+                  },
+                ]
+                  .filter((group) => group.items.length > 0)
+                  .map((group) => (
+                    <section key={group.label} className="space-y-2.5">
+                      <div className="flex items-center gap-2">
+                        <MapPin className="size-3.5 shrink-0 text-foreground" />
+                        <h4 className="text-xs font-bold text-foreground">{group.label}</h4>
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                          {group.items.length} คัน
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        {group.items.map((v) => (
+                          <div
+                            key={v.id}
+                            className={`rounded-xl border p-3 ${v.isAvailable ? "border-emerald-200/80 bg-emerald-50/30" : "border-rose-200/80 bg-rose-50/30"
                               }`}
                           >
                             <div className="flex items-center justify-between gap-3">
                               <div className="flex min-w-0 items-center gap-2.5">
                                 <img
-                                  src={v.imageUrl}
+                                  src={resolveVehicleImage(v.imageUrl)}
                                   alt={v.model}
                                   className="h-10 w-16 shrink-0 object-contain"
                                 />
@@ -820,8 +814,8 @@ export default function VehicleDemandPage() {
                               </div>
                               <span
                                 className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${v.isAvailable
-                                    ? "border-emerald-200/90 bg-gradient-to-t from-emerald-100/90 via-emerald-50 to-white text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(4,120,87,0.06)]"
-                                    : "border-rose-200/90 bg-gradient-to-t from-rose-100/90 via-rose-50 to-white text-rose-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(190,18,60,0.06)]"
+                                  ? "border-emerald-200/90 bg-gradient-to-t from-emerald-100/90 via-emerald-50 to-white text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(4,120,87,0.06)]"
+                                  : "border-rose-200/90 bg-gradient-to-t from-rose-100/90 via-rose-50 to-white text-rose-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(190,18,60,0.06)]"
                                   }`}
                               >
                                 {v.isAvailable ? "ว่าง" : "ไม่ว่าง"}
