@@ -28,7 +28,7 @@ import {
   saveAdminVehicles,
 } from "./storage";
 import { AnimatedDropdown } from "./dropdown";
-import { ParkingMap3D } from "../../_components/parking-map-3d";
+import { ParkingMap3D, resolveParkingSpotId } from "../../_components/parking-map-3d";
 
 export default function AdminVehiclesPage() {
   const [vehicles, setVehicles] = useState<AdminVehicle[]>([]);
@@ -61,13 +61,7 @@ export default function AdminVehiclesPage() {
     }
   };
 
-  const getInitialSpotId = (v: AdminVehicle) => {
-    const loc = v.pickupLocation.toLowerCase();
-    if (loc.includes("riverside") || loc.includes("cctc")) return "rv-cctc";
-    if (loc.includes("พยาบาล")) return "nurse";
-    if (loc.includes("อาคาร 2")) return "bldg2";
-    return "bldg1";
-  };
+  const getInitialSpotId = (v: AdminVehicle) => resolveParkingSpotId(v.pickupLocation);
 
   // Edit form state
   const editFileInputRef = useRef<HTMLInputElement | null>(null);

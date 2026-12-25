@@ -6,7 +6,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Calendar,
-  CarFront,
+  Car,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -146,6 +146,7 @@ export default function VehicleDemandPage() {
   const [department, setDepartment] = useState<string>("ทั่วไป");
   const [deptOpen, setDeptOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [animKey, setAnimKey] = useState(0);
   const [searchModalDay, setSearchModalDay] = useState<DayStat | null>(null);
   const [availModalDay, setAvailModalDay] = useState<DayStat | null>(null);
   const [availTab, setAvailTab] = useState<"all" | "available" | "unavailable">("all");
@@ -195,6 +196,7 @@ export default function VehicleDemandPage() {
 
   const handleRefresh = () => {
     setRefreshing(true);
+    setAnimKey((k) => k + 1);
     setTimeout(() => setRefreshing(false), 500);
   };
 
@@ -223,10 +225,10 @@ export default function VehicleDemandPage() {
       <div className="space-y-1">
         <Link
           href="/dashboard/car"
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+          aria-label="กลับหน้าแดชบอร์ดจองรถ"
+          className="size-11 shrink-0 place-items-center rounded-full text-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/30 motion-reduce:transition-none -ml-2.5 hidden lg:inline-grid"
         >
-          <ArrowLeft className="size-4" />
-          กลับหน้าแดชบอร์ดจองรถ
+          <ArrowLeft className="size-5" />
         </Link>
         <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-end sm:justify-between">
           <div>
@@ -301,6 +303,7 @@ export default function VehicleDemandPage() {
                         type="button"
                         onClick={() => {
                           setMonth(val);
+                          setAnimKey((k) => k + 1);
                           setMonthOpen(false);
                         }}
                         className={`rounded-xl px-2 py-2 text-xs font-semibold transition ${active
@@ -336,6 +339,7 @@ export default function VehicleDemandPage() {
                     type="button"
                     onClick={() => {
                       setVehicleGroup(g);
+                      setAnimKey((k) => k + 1);
                       setGroupOpen(false);
                     }}
                     className={`block w-full rounded-lg px-3 py-2 text-left text-sm font-medium transition ${vehicleGroup === g ? "bg-blue-50 font-semibold text-primary" : "text-slate-700 hover:bg-slate-50"
@@ -367,6 +371,7 @@ export default function VehicleDemandPage() {
                     type="button"
                     onClick={() => {
                       setDepartment(d);
+                      setAnimKey((k) => k + 1);
                       setDeptOpen(false);
                     }}
                     className={`block w-full rounded-lg px-3 py-2 text-left text-sm font-medium transition ${department === d ? "bg-blue-50 font-semibold text-primary" : "text-slate-700 hover:bg-slate-50"
@@ -383,25 +388,59 @@ export default function VehicleDemandPage() {
       </section>
 
       {/* 4 KPI Cards */}
+      <style jsx>{`
+        @keyframes dashNumFade {
+          from {
+            opacity: 0;
+            transform: translateY(6px);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+        .dash-num {
+          animation: dashNumFade 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+      `}</style>
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-2xl border bg-card p-4 shadow-card">
           <div className="text-xs font-medium text-muted-foreground">จำนวนการค้นหาที่ไม่สำเร็จ</div>
-          <div className="mt-2 flex items-center gap-1.5 text-2xl font-bold tabular-nums text-rose-600">
+          <div
+            key={`k1-${animKey}-${month}`}
+            className="dash-num mt-2 flex items-center gap-1.5 text-2xl font-bold tabular-nums text-rose-600"
+          >
             <AlertTriangle className="size-5 shrink-0" />
             <span>{summary.totalFailed} ครั้ง</span>
           </div>
         </div>
         <div className="rounded-2xl border bg-card p-4 shadow-card">
           <div className="text-xs font-medium text-muted-foreground">วันที่มีการค้นหา</div>
-          <div className="mt-2 text-2xl font-bold tabular-nums text-foreground">{summary.activeDays} วัน</div>
+          <div
+            key={`k2-${animKey}-${month}`}
+            className="dash-num mt-2 text-2xl font-bold tabular-nums text-foreground"
+            style={{ animationDelay: "40ms" }}
+          >
+            {summary.activeDays} วัน
+          </div>
         </div>
         <div className="rounded-2xl border bg-card p-4 shadow-card">
           <div className="text-xs font-medium text-muted-foreground">เฉลี่ยต่อวัน</div>
-          <div className="mt-2 text-2xl font-bold tabular-nums text-foreground">{summary.avgPerDay} ครั้ง</div>
+          <div
+            key={`k3-${animKey}-${month}`}
+            className="dash-num mt-2 text-2xl font-bold tabular-nums text-foreground"
+            style={{ animationDelay: "80ms" }}
+          >
+            {summary.avgPerDay} ครั้ง
+          </div>
         </div>
         <div className="rounded-2xl border bg-card p-4 shadow-card">
           <div className="text-xs font-medium text-muted-foreground">วันที่มีการค้นหาสูงสุด</div>
-          <div className="mt-2 text-2xl font-bold tabular-nums text-foreground">
+          <div
+            key={`k4-${animKey}-${month}`}
+            className="dash-num mt-2 text-2xl font-bold tabular-nums text-foreground"
+            style={{ animationDelay: "120ms" }}
+          >
             {summary.maxDay ? `${summary.maxDay.failedSearches} ครั้ง` : "0 ครั้ง"}
           </div>
           {summary.maxDay && (
@@ -442,9 +481,11 @@ export default function VehicleDemandPage() {
                       </div>
                       {cell.failedSearches > 0 && (
                         <button
+                          key={`f-${animKey}-${month}-${cell.day}`}
                           type="button"
                           onClick={() => setSearchModalDay(cell)}
-                          className={`w-full rounded-md border px-2 py-1 text-center text-[11px] font-bold transition hover:brightness-95 active:scale-[0.98] ${getHeatBadgeClass(cell.failedSearches, summary.maxCount)}`}
+                          className={`dash-num w-full rounded-md border px-2 py-1 text-center text-[11px] font-bold transition hover:brightness-95 active:scale-[0.98] ${getHeatBadgeClass(cell.failedSearches, summary.maxCount)}`}
+                          style={{ animationDelay: `${Math.min(idx * 12, 260)}ms` }}
                         >
                           {cell.failedSearches} ครั้ง
                         </button>
@@ -459,11 +500,23 @@ export default function VehicleDemandPage() {
                       >
                         <div className="bg-emerald-50/80 pt-1.5 pb-0.5 text-emerald-700">
                           <div className="text-[9px] leading-tight">ว่าง</div>
-                          <div className="font-bold tabular-nums">{cell.available}</div>
+                          <div
+                            key={`av-${animKey}-${month}-${cell.day}`}
+                            className="dash-num font-bold tabular-nums"
+                            style={{ animationDelay: `${Math.min(idx * 12, 260)}ms` }}
+                          >
+                            {cell.available}
+                          </div>
                         </div>
                         <div className="border-l border-slate-200 bg-rose-50/80 pt-1.5 pb-0.5 text-rose-700">
                           <div className="text-[9px] leading-tight">ไม่ว่าง</div>
-                          <div className="font-bold tabular-nums">{cell.unavailable}</div>
+                          <div
+                            key={`un-${animKey}-${month}-${cell.day}`}
+                            className="dash-num font-bold tabular-nums"
+                            style={{ animationDelay: `${Math.min(idx * 12, 260)}ms` }}
+                          >
+                            {cell.unavailable}
+                          </div>
                         </div>
                       </button>
                     </div>
@@ -669,7 +722,7 @@ export default function VehicleDemandPage() {
             >
               <div className="flex items-center justify-between border-b px-4 py-3 sm:px-5">
                 <div className="flex items-start gap-2 text-base font-bold text-foreground sm:items-center">
-                  <CarFront className="mt-1 size-4.5 shrink-0 text-primary sm:mt-0" />
+                  <Car className="mt-1 size-4.5 shrink-0 text-foreground sm:mt-0" />
                   <div className="leading-snug">
                     <span>สถานะรถว่าง / ไม่ว่าง</span>
                     <span className="hidden sm:inline"> - </span>
@@ -721,55 +774,70 @@ export default function VehicleDemandPage() {
                 </button>
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {filtered.map((v, idx) => {
-                    const [, mNum] = month.split("-").map(Number);
-                    const mLabel = THAI_MONTHS_SHORT[(mNum || 1) - 1] || "";
-                    const yLabel = Number(month.split("-")[0]) + 543;
-                    const dayStr = String(availModalDay.day).padStart(2, "0");
-                    const retDayStr = String(availModalDay.day + (idx % 2 === 0 ? 0 : 1)).padStart(2, "0");
-                    return (
-                      <div
-                        key={v.id}
-                        className={`rounded-xl border p-3 ${v.isAvailable ? "border-emerald-200/80 bg-emerald-50/30" : "border-rose-200/80 bg-rose-50/30"
-                          }`}
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <img
-                              src={v.imageUrl}
-                              alt={v.model}
-                              className="h-10 w-16 shrink-0 object-contain"
-                            />
-                            <div className="min-w-0">
-                              <div className="truncate text-xs font-bold text-foreground">{v.model}</div>
-                              <div className="text-[11px] font-semibold text-muted-foreground">{v.code}</div>
-                            </div>
-                          </div>
-                          <span
-                            className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${v.isAvailable
-                                ? "border-emerald-200/90 bg-gradient-to-t from-emerald-100/90 via-emerald-50 to-white text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(4,120,87,0.06)]"
-                                : "border-rose-200/90 bg-gradient-to-t from-rose-100/90 via-rose-50 to-white text-rose-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(190,18,60,0.06)]"
+              <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
+                {[
+                  {
+                    label: "ฝั่งสำนักงานใหญ่",
+                    items: filtered.filter((v) => !(v.pickupLocation || "").toLowerCase().includes("riverside")),
+                  },
+                  {
+                    label: "ฝั่ง Riverside",
+                    items: filtered.filter((v) => (v.pickupLocation || "").toLowerCase().includes("riverside")),
+                  },
+                ]
+                  .filter((group) => group.items.length > 0)
+                  .map((group) => (
+                    <section key={group.label} className="space-y-2.5">
+                      <div className="flex items-center gap-2">
+                        <MapPin className="size-3.5 shrink-0 text-foreground" />
+                        <h4 className="text-xs font-bold text-foreground">{group.label}</h4>
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                          {group.items.length} คัน
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                        {group.items.map((v) => (
+                          <div
+                            key={v.id}
+                            className={`rounded-xl border p-3 ${v.isAvailable ? "border-emerald-200/80 bg-emerald-50/30" : "border-rose-200/80 bg-rose-50/30"
                               }`}
                           >
-                            {v.isAvailable ? "ว่าง" : "ไม่ว่าง"}
-                          </span>
-                        </div>
-                        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-slate-200/70 pt-2 text-[11px] text-slate-600">
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="size-3 shrink-0 text-emerald-600" />
-                            <span>รับรถ: {(v.pickupLocation || "").split("/")[0]?.trim() || "—"}</span>
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="size-3 shrink-0 text-rose-500" />
-                            <span>คืนรถ: {(v.pickupLocation || "").split("/")[0]?.trim() || "—"}</span>
-                          </span>
-                        </div>
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="flex min-w-0 items-center gap-2.5">
+                                <img
+                                  src={v.imageUrl}
+                                  alt={v.model}
+                                  className="h-10 w-16 shrink-0 object-contain"
+                                />
+                                <div className="min-w-0">
+                                  <div className="truncate text-xs font-bold text-foreground">{v.model}</div>
+                                  <div className="text-[11px] font-semibold text-muted-foreground">{v.code}</div>
+                                </div>
+                              </div>
+                              <span
+                                className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${v.isAvailable
+                                    ? "border-emerald-200/90 bg-gradient-to-t from-emerald-100/90 via-emerald-50 to-white text-emerald-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(4,120,87,0.06)]"
+                                    : "border-rose-200/90 bg-gradient-to-t from-rose-100/90 via-rose-50 to-white text-rose-800 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_1px_2px_rgba(190,18,60,0.06)]"
+                                  }`}
+                              >
+                                {v.isAvailable ? "ว่าง" : "ไม่ว่าง"}
+                              </span>
+                            </div>
+                            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-slate-200/70 pt-2 text-[11px] text-slate-600">
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="size-3 shrink-0 text-emerald-600" />
+                                <span>รับรถ: {(v.pickupLocation || "").split("/")[0]?.trim() || "—"}</span>
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="size-3 shrink-0 text-rose-500" />
+                                <span>คืนรถ: {(v.pickupLocation || "").split("/")[0]?.trim() || "—"}</span>
+                              </span>
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                    );
-                  })}
-                </div>
+                    </section>
+                  ))}
               </div>
 
             </div>

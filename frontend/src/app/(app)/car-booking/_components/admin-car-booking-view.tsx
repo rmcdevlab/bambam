@@ -26,7 +26,7 @@ import {
 import { appPath } from "@/lib/app-path";
 import { useMe } from "@/components/shared/me-provider";
 import { UserAvatar } from "@/components/shared/user-avatar";
-import { ParkingMap3D } from "./parking-map-3d";
+import { ParkingMap3D, resolveParkingSpotId } from "./parking-map-3d";
 import { sweepExpiredBookings } from "./booking-availability";
 
 type AdminBookingRow = {
@@ -491,7 +491,7 @@ export function AdminCarBookingView() {
   }, []);
 
   useEffect(() => {
-    setHeroImgSrc(`/brand/ezgif.com-video-to-webp-converter (1).webp?v=${Date.now()}`);
+    setHeroImgSrc(`/brand/bam-leopard-driving.webp?v=${Date.now()}`);
     const preload2 = new Image();
     preload2.src = appPath("/brand/video_1_40frames_transparent-v2-ezgif.com-gif-to-webp-converter.webp");
     const endTimer = setTimeout(() => {
@@ -536,6 +536,35 @@ export function AdminCarBookingView() {
   return (
     <div className="mx-auto w-full px-4 pb-24 pt-3 lg:px-0 lg:pb-10 lg:pt-4">
       <style jsx>{`
+        .hero-car-drive-in {
+          animation: heroCarDriveIn 4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .hero-bubble-pop {
+          animation: heroBubblePop 0.45s cubic-bezier(0.22, 1, 0.36, 1) 2.5s both;
+        }
+        @keyframes heroBubblePop {
+          from {
+            opacity: 0;
+            transform: translateY(8px) scale(0.92);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+        @keyframes heroCarDriveIn {
+          from {
+            transform: translate(-235px, -110px);
+            opacity: 0;
+          }
+          15% {
+            opacity: 1;
+          }
+          to {
+            transform: translate(0, 0);
+            opacity: 1;
+          }
+        }
         .license-plate {
           position: relative;
           display: inline-flex;
@@ -606,19 +635,19 @@ export function AdminCarBookingView() {
         }
       `}</style>
       {/* Hero Banner (คงดีไซน์เดิม + ปุ่มจัดการรถ & จัดการบัญชีผู้ใช้สำหรับ Admin) */}
-      <section className="mb-6 rounded-[22px] bg-[#2741FA] px-5 py-6 text-white shadow-sm lg:px-9 lg:py-8">
+      <section className="mb-6 overflow-hidden rounded-[22px] bg-[#2741FA] px-5 py-6 text-white shadow-sm lg:px-9 lg:py-8">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-4 lg:gap-6">
             <div className="hero-rise flex shrink-0 flex-col items-start lg:items-center" style={{ animationDelay: "0ms" }}>
-              <div className="relative mb-2 rounded-2xl bg-white px-3.5 py-2 text-[11px] font-medium leading-snug text-[#1833cd] shadow-md lg:text-[13px]">
+              <div className="hero-bubble-pop relative mb-2 rounded-2xl bg-white px-3.5 py-2 text-[11px] font-medium leading-snug text-[#1833cd] shadow-md lg:text-[13px]">
                 มาจองรถกับ BAM ไหม? <span className="font-semibold"><br />ไปไหนดี</span>
                 <span className="absolute -bottom-1.5 left-8 h-3 w-3 rotate-45 bg-white lg:left-1/2 lg:-translate-x-1/2" />
               </div>
-              <div className="grid h-32 w-32 place-items-center rounded-full border border-white/25 shadow-[0_0_0_10px_rgba(255,255,255,0.06)] lg:h-44 lg:w-44">
+              <div className="relative grid h-32 w-32 place-items-center rounded-full border border-white/25 shadow-[0_0_0_10px_rgba(255,255,255,0.06)] lg:h-44 lg:w-44">
                 <img
-                  src={appPath(heroImgSrc)}
+                  src={appPath("/brand/video_1_40frames_transparent-v2-ezgif.com-gif-to-webp-converter.webp")}
                   alt="BAMBAM จองรถ"
-                  className="h-34 w-34 object-contain drop-shadow-md lg:-mt-6 lg:ml-10 lg:h-60 lg:w-60"
+                  className="hero-car-drive-in h-34 w-34 object-contain drop-shadow-md lg:-mt-4 lg:h-52 lg:w-52"
                 />
               </div>
             </div>
@@ -839,24 +868,19 @@ export function AdminCarBookingView() {
                         </span>
                       </div>
 
-                      <div className="relative -mt-1 flex items-end justify-between gap-2">
-                        <div
-                          className={`license-plate z-40 shrink-0 ${b.vehicle.toLowerCase().includes("camry") || b.vehicle.toLowerCase().includes("vios")
-                            ? "mb-4"
-                            : "mb-8"
-                            }`}
-                        >
+                      <div className="relative -mt-1 flex h-[104px] items-center justify-between gap-2">
+                        <div className="license-plate z-40 shrink-0">
                           <span className="plate-number">{plateNum}</span>
                           <span className="plate-province">{plateProv}</span>
                         </div>
                         <img
                           src={getVehicleImage(b.vehicle)}
                           alt={b.vehicle}
-                          className={`relative z-20 -ml-16 w-[82%] object-contain object-right drop-shadow-md ${b.vehicle.toLowerCase().includes("camry")
-                            ? "-mt-2 h-30"
-                            : b.vehicle.toLowerCase().includes("vios")
-                              ? "h-24 mt-4"
-                              : "h-34"
+                          className={`relative z-20 max-w-[70%] flex-1 object-contain object-right drop-shadow-md ${/altis|jazz/i.test(b.vehicle)
+                              ? "h-30 mt-5"
+                              : /yaris/i.test(b.vehicle)
+                                ? "h-30 -mt-1"
+                                : "h-26 -mt-1"
                             }`}
                         />
                       </div>
@@ -1169,15 +1193,20 @@ export function AdminCarBookingView() {
 
               <div className="relative min-h-0 flex-1 overflow-hidden">
                 <ParkingMap3D
-                  initialSpotId={
-                    pickupIsRiverside
+                  initialSpotId={(() => {
+                    const loc =
+                      (mapBooking as { pickupLocation?: string; parkingSpot?: string; pickupPoint?: string }).pickupLocation ||
+                      (mapBooking as { pickupLocation?: string; parkingSpot?: string; pickupPoint?: string }).parkingSpot ||
+                      (mapBooking as { pickupLocation?: string; parkingSpot?: string; pickupPoint?: string }).pickupPoint;
+                    if (loc) return resolveParkingSpotId(loc);
+                    return pickupIsRiverside
                       ? "rv-cctc"
                       : mapBooking.vehicle.toLowerCase().includes("yaris")
                         ? "nurse"
                         : mapBooking.vehicle.toLowerCase().includes("vios")
                           ? "bldg2"
-                          : "bldg1"
-                  }
+                          : "bldg1";
+                  })()}
                   navigating={false}
                   originLabel="จุดรับรถ"
                   carLabel="จุดคืนรถ"

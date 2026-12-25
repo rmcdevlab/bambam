@@ -7,7 +7,7 @@ import { ArrowRight, ArrowUpDown, CarFront, ChevronRight, Clock, Inbox, Phone, P
 import { X, ZoomIn, ZoomOut, Navigation, RotateCcw } from "lucide-react";
 import { useMe } from "@/components/shared/me-provider";
 import { AdminCarBookingView } from "./_components/admin-car-booking-view";
-import { ParkingMap3D } from "./_components/parking-map-3d";
+import { ParkingMap3D, resolveParkingSpotId } from "./_components/parking-map-3d";
 import { sweepExpiredBookings } from "./_components/booking-availability";
 
 
@@ -52,22 +52,228 @@ const gpsToMapPercent = (lat: number, lng: number) => ({
   y: Math.min(92, Math.max(8, REF_Y - (lat - REF_LAT) * 65134)),
 });
 
-const PARKING_ZONES = [
-  { id: "bldg2", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนอาคาร 2", short: "ที่จอดอาคาร 2", color: "#10b981", x: 32, y: 50, lat: 13.818746484967514, lng: 100.514719299754 },
-  { id: "canteen", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนหน้าโรงอาหาร", short: "ที่จอดหน้าโรงอาหาร", color: "#10b981", x: 34, y: 32, lat: 13.818997315817473, lng: 100.51486641521224 },
-  { id: "bldg1", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนหน้าอาคาร 1", short: "ที่จอดหน้าอาคาร 1", color: "#10b981", x: 46, y: 46, lat: 13.818734857037771, lng: 100.51522907195326 },
-  { id: "nurse", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนห้องพยาบาล", short: "ที่จอดโซนห้องพยาบาล", color: "#10b981", x: 38, y: 50, lat: 13.818789674401598, lng: 100.51545316643588 },
-  { id: "extra", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนเพิ่มเติม", short: "ที่จอดโซนเพิ่มเติม", color: "#10b981", x: 50, y: 28, lat: 13.818927548323824, lng: 100.51527012740577 },
-  { id: "slot5", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 5", short: "ที่จอดโซนช่อง 5", color: "#10b981", x: 58, y: 32, lat: 13.819162292410058, lng: 100.51576830182955 },
-  { id: "slot4", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 4", short: "ที่จอดโซนช่อง 4", color: "#10b981", x: 60, y: 40, lat: 13.819031971637425, lng: 100.51573439288561 },
-  { id: "slot3", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 3", short: "ที่จอดโซนช่อง 3", color: "#10b981", x: 62, y: 48, lat: 13.818894325692523, lng: 100.5157131844495 },
-  { id: "slot2", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 2", short: "ที่จอดโซนช่อง 2", color: "#10b981", x: 62, y: 56, lat: 13.818762265716497, lng: 100.51568239284196 },
-  { id: "slot1", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 1", short: "ที่จอดโซนช่อง 1", color: "#10b981", x: 64, y: 62, lat: 13.818627713965987, lng: 100.51567726090738 },
-  { id: "bldg3", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนอาคาร 3", short: "ที่จอดโซนอาคาร 3", color: "#10b981", x: 52, y: 66, lat: 13.818500637246842, lng: 100.51575081863648 },
-  { id: "bldg4", label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนอาคาร 4", short: "ที่จอดโซนอาคาร 4", color: "#10b981", x: 68, y: 48, lat: 13.818704956652041, lng: 100.51602623245942 },
+type LatLng = [number, number];
+type ParkingSegment = [LatLng, LatLng];
+
+type ParkingZone = {
+  id: string;
+  label: string;
+  short: string;
+  color: string;
+  x: number;
+  y: number;
+  lat: number | null;
+  lng: number | null;
+  segments: ParkingSegment[];
+};
+
+const PARKING_ZONES: ParkingZone[] = [
+  {
+    id: "bldg2",
+    label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนอาคาร 2",
+    short: "ที่จอดอาคาร 2",
+    color: "#10b981",
+    x: 32,
+    y: 50,
+    lat: 13.818582354829775,
+    lng: 100.51482171979137,
+    segments: [
+      [[13.818582354829775, 100.51482171979137], [13.818674895002685, 100.51453115301423]],
+      [[13.818707556231415, 100.51438727107313], [13.8188744913289, 100.51446762072855]],
+      [[13.818750197273115, 100.51450032116972], [13.818896265463245, 100.51456105056043]],
+      [[13.818915317829118, 100.51461150266964], [13.818853624448261, 100.51481611400145]],
+    ],
+  },
+  {
+    id: "canteen",
+    label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนหน้าโรงอาหาร",
+    short: "ที่จอดหน้าโรงอาหาร",
+    color: "#10b981",
+    x: 34,
+    y: 32,
+    lat: 13.818997315817473,
+    lng: 100.51486641521224,
+    segments: [],
+  },
+  {
+    id: "bldg1",
+    label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนหน้าอาคาร 1",
+    short: "ที่จอดหน้าอาคาร 1",
+    color: "#10b981",
+    x: 46,
+    y: 46,
+    lat: 13.818668144297625,
+    lng: 100.51509894121826,
+    segments: [
+      [[13.818668144297625, 100.51509894121826], [13.818623125088779, 100.51535326472724]],
+    ],
+  },
+  {
+    id: "nurse",
+    label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนห้องพยาบาล",
+    short: "ที่จอดโซนห้องพยาบาล",
+    color: "#10b981",
+    x: 38,
+    y: 50,
+    lat: null,
+    lng: null,
+    segments: [],
+  },
+  {
+    id: "extra",
+    label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนเพิ่มเติม",
+    short: "ที่จอดโซนเพิ่มเติม",
+    color: "#10b981",
+    x: 50,
+    y: 28,
+    lat: 13.819361563973791,
+    lng: 100.51560609926776,
+    segments: [
+      [[13.819361563973791, 100.51560609926776], [13.81931529402833, 100.51578081305335]],
+    ],
+  },
+  {
+    id: "slot5",
+    label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 5",
+    short: "ที่จอดโซนช่อง 5",
+    color: "#10b981",
+    x: 58,
+    y: 32,
+    lat: 13.819149023055777,
+    lng: 100.51564096206702,
+    segments: [
+      [[13.819149023055777, 100.51564096206702], [13.81912543443575, 100.51590163129794]],
+      [[13.819201643814914, 100.51566245092835], [13.819183498726897, 100.51586706226016]],
+    ],
+  },
+  {
+    id: "slot4",
+    label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 4",
+    short: "ที่จอดโซนช่อง 4",
+    color: "#10b981",
+    x: 60,
+    y: 40,
+    lat: 13.819006584042159,
+    lng: 100.51559891864281,
+    segments: [
+      [[13.819006584042159, 100.51559891864281], [13.818981180897277, 100.51587079945355]],
+      [[13.819069184637879, 100.51561199881924], [13.819043781499817, 100.51589041971825]],
+    ],
+  },
+  {
+    id: "slot3",
+    label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 3",
+    short: "ที่จอดโซนช่อง 3",
+    color: "#10b981",
+    x: 62,
+    y: 48,
+    lat: 13.8188714029893,
+    lng: 100.51558023267643,
+    segments: [
+      [[13.8188714029893, 100.51558023267643], [13.818848721596911, 100.51585585068045]],
+      [[13.818933096365447, 100.51558116697475], [13.818911322234552, 100.51587173375188]],
+    ],
+  },
+  {
+    id: "slot2",
+    label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 2",
+    short: "ที่จอดโซนช่อง 2",
+    color: "#10b981",
+    x: 62,
+    y: 56,
+    lat: 13.818747108927203,
+    lng: 100.51551670039106,
+    segments: [
+      [[13.818747108927203, 100.51551670039106], [13.81870900416639, 100.51584277050432]],
+      [[13.818805173312649, 100.5155335177608], [13.81877432660969, 100.5158577192774]],
+    ],
+  },
+  {
+    id: "slot1",
+    label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนช่อง 1",
+    short: "ที่จอดโซนช่อง 1",
+    color: "#10b981",
+    x: 64,
+    y: 62,
+    lat: 13.818616464006713,
+    lng: 100.51549801442472,
+    segments: [
+      [[13.818616464006713, 100.51549801442472], [13.81857563745413, 100.5158409019077]],
+      [[13.818674528424724, 100.51550455451294], [13.81864095993482, 100.5158409019077]],
+    ],
+  },
+  {
+    id: "bldg3",
+    label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนอาคาร 3",
+    short: "ที่จอดโซนอาคาร 3",
+    color: "#10b981",
+    x: 52,
+    y: 66,
+    lat: 13.818524831068249,
+    lng: 100.51557462688625,
+    segments: [
+      [[13.818524831068249, 100.51557462688625], [13.818483097242444, 100.51595301770536]],
+    ],
+  },
+  {
+    id: "bldg4",
+    label: "จอดฝั่งอาคารสำนักงานใหญ่ โซนอาคาร 4",
+    short: "ที่จอดโซนอาคาร 4",
+    color: "#10b981",
+    x: 68,
+    y: 48,
+    lat: 13.818898213837112,
+    lng: 100.5159707067885,
+    segments: [
+      [[13.818898213837112, 100.5159707067885], [13.818627851527154, 100.51593987494397]],
+      [[13.818815653567691, 100.51604825354896], [13.818628758783747, 100.51602489609097]],
+    ],
+  },
 ];
 
+const distanceToSegmentMeters = (lat: number, lng: number, [[aLat, aLng], [bLat, bLng]]: ParkingSegment) => {
+  const cosLat = Math.cos((REF_LAT * Math.PI) / 180);
+  const toMeters = (pLat: number, pLng: number) => ({
+    x: (pLng - REF_LNG) * 111320 * cosLat,
+    y: (pLat - REF_LAT) * 110540,
+  });
+  const p = toMeters(lat, lng);
+  const a = toMeters(aLat, aLng);
+  const b = toMeters(bLat, bLng);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  const t = lenSq === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / lenSq));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+};
+
+const findNearestParkingZone = (lat: number, lng: number): ParkingZone | null => {
+  let best: ParkingZone | null = null;
+  let bestDist = Infinity;
+  for (const z of PARKING_ZONES) {
+    const dist = z.segments.length > 0
+      ? Math.min(...z.segments.map((seg) => distanceToSegmentMeters(lat, lng, seg)))
+      : z.lat !== null && z.lng !== null
+        ? distanceToSegmentMeters(lat, lng, [[z.lat, z.lng], [z.lat, z.lng]])
+        : Infinity;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = z;
+    }
+  }
+  return best;
+};
+
 const getParkingZone = (r: BookingRecord) => {
+  const loc =
+    (r as { pickupLocation?: string; parkingSpot?: string; pickupPoint?: string }).pickupLocation ||
+    (r as { pickupLocation?: string; parkingSpot?: string; pickupPoint?: string }).parkingSpot ||
+    (r as { pickupLocation?: string; parkingSpot?: string; pickupPoint?: string }).pickupPoint;
+  if (loc) {
+    const id = resolveParkingSpotId(loc);
+    const matched = PARKING_ZONES.find((z) => z.id === id);
+    if (matched) return matched;
+  }
   const idx = Math.abs(r.id.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0)) % PARKING_ZONES.length;
   return PARKING_ZONES[idx];
 };
@@ -343,7 +549,7 @@ export default function CarBookingPage() {
   };
 
   useEffect(() => {
-    setHeroImgSrc(`/brand/ezgif.com-video-to-webp-converter (1).webp?v=${Date.now()}`);
+    setHeroImgSrc(`/brand/bam-leopard-driving.webp?v=${Date.now()}`);
     const preload2 = new Image();
     preload2.src = "/brand/video_1_40frames_transparent-v2-ezgif.com-gif-to-webp-converter.webp";
     const endTimer = setTimeout(() => {
@@ -446,6 +652,35 @@ export default function CarBookingPage() {
     <div className="mx-auto w-full px-4 pb-24 pt-3 lg:px-0 lg:pb-10 lg:pt-4">
 
       <style jsx>{`
+        .hero-car-drive-in {
+          animation: heroCarDriveIn 4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .hero-bubble-pop {
+          animation: heroBubblePop 0.45s cubic-bezier(0.22, 1, 0.36, 1) 2.5s both;
+        }
+        @keyframes heroBubblePop {
+          from {
+            opacity: 0;
+            transform: translateY(8px) scale(0.92);
+          }
+          to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+          }
+        }
+        @keyframes heroCarDriveIn {
+          from {
+            transform: translate(-235px, -110px);
+            opacity: 0;
+          }
+          15% {
+            opacity: 1;
+          }
+          to {
+            transform: translate(0, 0);
+            opacity: 1;
+          }
+        }
         .license-plate {
           position: relative;
           display: inline-flex;
@@ -551,20 +786,20 @@ export default function CarBookingPage() {
         }
       `}</style>
       {/* Hero Banner */}
-      <section className="mb-6 rounded-[22px] bg-[#2741FA] px-5 py-6 text-white shadow-sm lg:px-9 lg:py-8">
+      <section className="mb-6 overflow-hidden rounded-[22px] bg-[#2741FA] px-5 py-6 text-white shadow-sm lg:px-9 lg:py-8">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center gap-4 lg:gap-6">
             <div className="hero-rise flex shrink-0 flex-col items-start lg:items-center" style={{ animationDelay: "0ms" }}>
-              <div className="relative mb-2.5 rounded-2xl bg-white px-3.5 py-2 text-left text-[13px] font-medium leading-snug text-[#1833cd] shadow-md lg:text-center">
+              <div className="hero-bubble-pop relative mb-2.5 rounded-2xl bg-white px-3.5 py-2 text-left text-[13px] font-medium leading-snug text-[#1833cd] shadow-md lg:text-center">
                 มาจองรถกับ BAM ไหม? <span className="font-semibold"><br></br>ไปไหนดี</span>
 
                 <span className="absolute -bottom-1.5 left-8 h-3 w-3 rotate-45 bg-white lg:left-1/2 lg:-translate-x-1/2" />
               </div>
-              <div className="grid h-32 w-32 place-items-center rounded-full border border-white/25 shadow-[0_0_0_10px_rgba(255,255,255,0.06)] lg:h-44 lg:w-44">
+              <div className="relative grid h-32 w-32 place-items-center rounded-full border border-white/25 shadow-[0_0_0_10px_rgba(255,255,255,0.06)] lg:h-44 lg:w-44">
                 <img
-                  src={appPath(heroImgSrc)}
+                  src={appPath("/brand/video_1_40frames_transparent-v2-ezgif.com-gif-to-webp-converter.webp")}
                   alt="BAMBAM จองรถ"
-                  className="h-34 w-34 object-contain drop-shadow-md lg:-mt-6 lg:ml-10 lg:h-60 lg:w-60"
+                  className="hero-car-drive-in h-34 w-34 object-contain drop-shadow-md lg:-mt-4 lg:h-52 lg:w-52"
                 />
               </div>
             </div>
@@ -740,8 +975,8 @@ export default function CarBookingPage() {
                           {getStatusLabel(r, meta.label)}
                         </span>
                       </div>
-                      <div className="relative mt-2 flex h-28 items-center justify-between gap-2">
-                        <div className="license-plate shrink-0 z-30 mt-16">
+                      <div className="relative -mt-1 flex h-[104px] items-center justify-between gap-2">
+                        <div className="license-plate z-30 shrink-0">
                           {(() => {
                             const hasProv = Boolean(r.vehicleProvince?.trim());
                             const normalized = r.plate.trim().replace(/\s*(กรุงเทพมหานคร|กรุงเทพฯ|กรุงเทพ)\s*$/, " $1").trim();
@@ -759,7 +994,12 @@ export default function CarBookingPage() {
                         <img
                           src={appPath(getVehicleImage(r.vehicle))}
                           alt={r.vehicle}
-                          className="relative z-20  mt-6 -ml-10 h-38 w-auto object-contain drop-shadow-sm"
+                          className={`relative z-20 max-w-[70%] flex-1 object-contain object-right drop-shadow-md ${/altis|jazz/i.test(r.vehicle)
+                            ? "h-30 mt-5"
+                            : /yaris/i.test(r.vehicle)
+                              ? "h-30 -mt-1"
+                              : "h-26 -mt-1"
+                            }`}
                         />
                       </div>
                     </div>
@@ -1027,8 +1267,8 @@ export default function CarBookingPage() {
                       {getStatusLabel(r, meta.label)}
                     </span>
                   </div>
-                  <div className="relative mt-2 flex h-28 items-center justify-between gap-2">
-                    <div className="license-plate shrink-0 z-10 mt-16">
+                  <div className="relative -mt-1 flex h-[104px] items-center justify-between gap-2">
+                    <div className="license-plate z-10 shrink-0">
                       {(() => {
                         const hasProv = Boolean(r.vehicleProvince?.trim());
                         const normalized = r.plate.trim().replace(/\s*(กรุงเทพมหานคร|กรุงเทพฯ|กรุงเทพ)\s*$/, " $1").trim();
@@ -1046,7 +1286,12 @@ export default function CarBookingPage() {
                     <img
                       src={appPath(getVehicleImage(r.vehicle))}
                       alt={r.vehicle}
-                      className="h-38 w-auto object-contain drop-shadow-sm -ml-20"
+                      className={`relative z-20 max-w-[70%] flex-1 object-contain object-right drop-shadow-md ${/altis|jazz/i.test(r.vehicle)
+                        ? "h-30 mt-5"
+                        : /yaris/i.test(r.vehicle)
+                          ? "h-30 -mt-1"
+                          : "h-26 -mt-1"
+                        }`}
                     />
                   </div>
                 </div>

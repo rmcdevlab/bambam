@@ -58,17 +58,17 @@ const HQ_PARKING_FILTERS: ParkingSpotSpec[] = [
   { id: "visitor", label: "ที่จอด Visitor", detail: "หน้าอาคาร 1 · 9 คัน (จุดสีเขียว)", color: "#16a34a", side: 1, x: -3.3, z: 24.5 },
   { id: "pink-canteen", label: "สติ๊กเกอร์สีชมพู (CARPARK)", detail: "หน้าโรงอาหาร · 10 คัน (จ2 up)", color: "#ec4899", side: 1, x: -46, z: -2 },
   { id: "pink-b2", label: "สติ๊กเกอร์สีชมพู (ข้างอาคาร 2)", detail: "ฝั่งตะวันออกอาคาร 2 · 6 คัน (จ2 up)", color: "#ec4899", side: 1, x: -35, z: 22 },
-  { id: "bldg1", label: "ที่จอดหน้าอาคาร 1", detail: "แถวหน้าอาคาร 1 · 11 คัน + ข้างตึก 2 คัน", color: "#10b981", side: 1, x: -3.3, z: 31.0 },
-  { id: "bldg2", label: "ที่จอดรอบอาคาร 2", detail: "รอบอาคาร 2 & ริมรั้วตะวันตก · 36 คัน", color: "#10b981", side: 1, x: -62, z: 18 },
+  { id: "bldg1", label: "ที่จอดหน้าอาคาร 1", detail: "แถวหน้าอาคาร 1 · 11 คัน + ข้างตึก 2 คัน", color: "#10b981", side: 1, x: -11.6, z: 29.9 },
+  { id: "bldg2", label: "ที่จอดรอบอาคาร 2", detail: "รอบอาคาร 2 & ริมรั้วตะวันตก · 36 คัน", color: "#10b981", side: 1, x: -54.7, z: 36.1 },
   { id: "nurse", label: "หน้าอาคารสถานพยาบาล", detail: "หน้าอาคารสถานพยาบาล · 7 คัน", color: "#10b981", side: 1, x: 26, z: 46 },
-  { id: "slot1", label: "ที่จอดช่อง 1", detail: "13 + 10 คัน (ซ้อนคันได้ +10 คัน)", color: "#ef4444", side: 1, x: 46.1, z: 33.2 },
-  { id: "slot2", label: "ที่จอดช่อง 2", detail: "12 + 12 คัน (ซ้อนคันได้ +8 คัน)", color: "#f97316", side: 1, x: 46.5, z: 18.6 },
-  { id: "slot3", label: "ที่จอดช่อง 3", detail: "10 + 11 คัน (ซ้อนคันได้ +7 คัน)", color: "#eab308", side: 1, x: 50.1, z: 4.6 },
-  { id: "slot4", label: "ที่จอดช่อง 4", detail: "10 + 10 คัน (ซ้อนคันได้ +6 คัน)", color: "#22c55e", side: 1, x: 52.4, z: -10.4 },
-  { id: "slot5", label: "ที่จอดช่อง 5", detail: "9 + 10 คัน (ซ้อนคันได้ +6 คัน)", color: "#0ea5e9", side: 1, x: 60.0, z: -23.5 },
-  { id: "extra", label: "พื้นที่จอดรถเพิ่มเติม", detail: "พื้นที่ อ.Trial mix เดิม (เหนือช่อง 5)", color: "#dc2626", side: 1, x: 64, z: -40 },
-  { id: "bldg3", label: "ที่จอดหน้าอาคาร 3", detail: "หน้าอาคาร 3 · 6 คัน (มอเตอร์ไซค์ 15 คัน)", color: "#ea580c", side: 1, x: 64, z: 46 },
-  { id: "bldg4", label: "ที่จอดหน้าอาคาร 4", detail: "หน้าอาคาร 4 · 9 + 7 + 6 คัน", color: "#a855f7", side: 1, x: 86, z: 26 },
+  { id: "slot1", label: "ที่จอดช่อง 1", detail: "13 + 10 คัน (ซ้อนคันได้ +10 คัน)", color: "#ef4444", side: 1, x: 32.0, z: 35.3 },
+  { id: "slot2", label: "ที่จอดช่อง 2", detail: "12 + 12 คัน (ซ้อนคันได้ +8 คัน)", color: "#f97316", side: 1, x: 55.6, z: 23.4 },
+  { id: "slot3", label: "ที่จอดช่อง 3", detail: "10 + 11 คัน (ซ้อนคันได้ +7 คัน)", color: "#eab308", side: 1, x: 41.0, z: 6.8 },
+  { id: "slot4", label: "ที่จอดช่อง 4", detail: "10 + 10 คัน (ซ้อนคันได้ +6 คัน)", color: "#22c55e", side: 1, x: 57.6, z: -6.6 },
+  { id: "slot5", label: "ที่จอดช่อง 5", detail: "9 + 10 คัน (ซ้อนคันได้ +6 คัน)", color: "#0ea5e9", side: 1, x: 48.5, z: -23.7 },
+  { id: "extra", label: "พื้นที่จอดรถเพิ่มเติม", detail: "พื้นที่ อ.Trial mix เดิม (เหนือช่อง 5)", color: "#dc2626", side: 1, x: 50.5, z: -44.2 },
+  { id: "bldg3", label: "ที่จอดหน้าอาคาร 3", detail: "หน้าอาคาร 3 · 6 คัน (มอเตอร์ไซค์ 15 คัน)", color: "#ea580c", side: 1, x: 61.5, z: 47.7 },
+  { id: "bldg4", label: "ที่จอดหน้าอาคาร 4", detail: "หน้าอาคาร 4 · 9 + 7 + 6 คัน", color: "#a855f7", side: 1, x: 74.9, z: 10.7 },
   { id: "moto", label: "ที่จอดมอเตอร์ไซค์", detail: "หลังอาคาร 1 (40 คัน) · หน้าอาคาร 3 (15 คัน)", color: "#475569", side: 1, x: 8, z: -14 },
 ];
 
@@ -125,6 +125,29 @@ function gpsTo3D(lat: number, lng: number): { x: number; z: number } {
   const x = (lng - REF_LNG) * 111320 * Math.cos((REF_LAT * Math.PI) / 180);
   const z = -(lat - REF_LAT) * 110540;
   return { x, z };
+}
+
+export function resolveParkingSpotId(locationText?: string): string {
+  const loc = (locationText || "").toLowerCase();
+  if (loc.includes("wh3") || loc.includes("warehouse 3")) return "rv-wh3";
+  if (loc.includes("wh2") || loc.includes("warehouse 2") || loc.includes("โรงตาข่าย")) return "rv-wh2";
+  if (loc.includes("gate4") || loc.includes("ประตู 4") || loc.includes("ประตู4")) return "rv-gate4";
+  if (loc.includes("gate3") || loc.includes("ประตู 3") || loc.includes("ประตู3")) return "rv-gate3";
+  if (loc.includes("riverside") || loc.includes("cctc")) return "rv-cctc";
+  if (loc.includes("slot5") || loc.includes("slot 5") || loc.includes("ช่อง 5") || loc.includes("ช่อง5")) return "slot5";
+  if (loc.includes("slot4") || loc.includes("slot 4") || loc.includes("ช่อง 4") || loc.includes("ช่อง4")) return "slot4";
+  if (loc.includes("slot3") || loc.includes("slot 3") || loc.includes("ช่อง 3") || loc.includes("ช่อง3")) return "slot3";
+  if (loc.includes("slot2") || loc.includes("slot 2") || loc.includes("ช่อง 2") || loc.includes("ช่อง2")) return "slot2";
+  if (loc.includes("slot1") || loc.includes("slot 1") || loc.includes("ช่อง 1") || loc.includes("ช่อง1")) return "slot1";
+  if (loc.includes("extra") || loc.includes("เพิ่มเติม") || loc.includes("trial mix")) return "extra";
+  if (loc.includes("bldg4") || loc.includes("อาคาร 4") || loc.includes("อาคาร4")) return "bldg4";
+  if (loc.includes("bldg3") || loc.includes("อาคาร 3") || loc.includes("อาคาร3")) return "bldg3";
+  if (loc.includes("bldg2") || loc.includes("อาคาร 2") || loc.includes("อาคาร2")) return "bldg2";
+  if (loc.includes("nurse") || loc.includes("พยาบาล")) return "nurse";
+  if (loc.includes("visitor")) return "visitor";
+  if (loc.includes("โรงอาหาร") || loc.includes("canteen") || loc.includes("carpark")) return "pink-canteen";
+  if (loc.includes("มอเตอร์ไซค์") || loc.includes("moto")) return "moto";
+  return "bldg1";
 }
 
 export function ParkingMap3D({
@@ -471,7 +494,7 @@ export function ParkingMap3D({
           </Anchor>
         )}
 
-        {engine && activeSpot && activeSpot.side === side && (
+        {engine && activeSpot && activeSpot.side === side && !(showCarPin && carSpot && activeSpot.id === carSpot.id) && (
           <Anchor
             key={`spot-${activeSpot.id}`}
             engine={engine}
@@ -582,22 +605,27 @@ export function ParkingMap3D({
           aria-hidden
           className="pointer-events-none absolute inset-0 z-30 flex flex-col items-center justify-center overflow-hidden bg-slate-950/35 backdrop-blur-[2px]"
         >
-          <div className="relative flex w-full max-w-xl flex-col items-center px-4">
+          <div className="relative flex w-full flex-col items-center">
             <div className="mb-2 rounded-full border border-white/25 bg-slate-900/85 px-4 py-1.5 text-sm font-semibold text-white shadow-lg">
               {crossingAnim.to === 2 ? "กำลังข้ามไปฝั่ง Riverside..." : "กำลังกลับฝั่งสำนักงานใหญ่..."}
             </div>
-            <div className="relative h-72 w-full overflow-hidden">
+            <div className="relative h-88 w-full overflow-hidden sm:h-[480px]">
               <div
                 className={
                   crossingAnim.dir === "right"
-                    ? "leopard-run-right absolute bottom-2 left-0"
-                    : "leopard-run-left absolute right-0 bottom-2"
+                    ? "leopard-run-right absolute bottom-6 sm:bottom-4"
+                    : "leopard-run-left absolute bottom-6 sm:bottom-4"
                 }
               >
-                <div
-                  className={`leopard-sprite ${crossingAnim.dir === "left" ? "scale-x-[-1]" : ""}`}
-                  style={{ backgroundImage: `url("${appPath("/brand/bam-leopard-walking.webp")}")` }}
-                />
+                <div className="origin-bottom scale-125 sm:scale-[1.7]">
+                  <div
+                    className="leopard-sprite"
+                    style={{
+                      backgroundImage: `url("${appPath("/brand/bam-leopard-walk.webp")}")`,
+                      transform: crossingAnim.dir === "left" ? "scaleX(-1)" : undefined,
+                    }}
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -620,25 +648,27 @@ export function ParkingMap3D({
               }
             }
             .leopard-run-right {
+              left: -200px;
               animation: leopardRunRight 1.6s linear forwards;
             }
             .leopard-run-left {
+              right: -200px;
               animation: leopardRunLeft 1.6s linear forwards;
             }
             @keyframes leopardRunRight {
               from {
-                transform: translateX(-180px);
+                left: -200px;
               }
               to {
-                transform: translateX(620px);
+                left: calc(100% + 20px);
               }
             }
             @keyframes leopardRunLeft {
               from {
-                transform: translateX(180px);
+                right: -200px;
               }
               to {
-                transform: translateX(-620px);
+                right: calc(100% + 20px);
               }
             }
           `}</style>

@@ -9,7 +9,7 @@ import { useMe } from "@/components/shared/me-provider";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { useBookingContact } from "@/modules/car_booking/use-booking-contact";
 import { Navigation, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
-import { ParkingMap3D } from "../_components/parking-map-3d";
+import { ParkingMap3D, resolveParkingSpotId } from "../_components/parking-map-3d";
 import { loadAdminVehicles, type AdminVehicle } from "../admin/vehicles/storage";
 import {
   DEFAULT_MAX_AUTO_APPROVE_DAYS,
@@ -1598,17 +1598,7 @@ function CarBookingSearchForm({
 
               <div className="relative min-h-0 flex-1 overflow-hidden">
                 <ParkingMap3D
-                  initialSpotId={
-                    mapVehicle.parkingSpot.toLowerCase().includes("riverside") || mapVehicle.id === "v4"
-                      ? "rv-cctc"
-                      : mapVehicle.parkingSpot.includes("พยาบาล") || mapVehicle.id === "v3"
-                        ? "nurse"
-                        : mapVehicle.parkingSpot.includes("อาคาร 2") || mapVehicle.id === "v2"
-                          ? "bldg2"
-                          : mapVehicle.parkingSpot.includes("ช่อง 3")
-                            ? "slot3"
-                            : "bldg1"
-                  }
+                  initialSpotId={resolveParkingSpotId(mapVehicle.parkingSpot)}
                   navigating={navigating}
                 />
               </div>
